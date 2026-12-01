@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"입고 계획에 입고처 추가", items:["등록 제품을 선택하면 업체명이 표시됩니다. 직접 입력한 제품은 입고처를 입력할 수 있습니다."] },
   { date:"2026-12-01", title:"입출고 계획 추가 시 자동 저장", items:["입고·출고 추가를 누르면 작성이 끝난 행을 서버에 자동 저장합니다. 새 빈 행은 같은 탭에서 이어서 작성할 수 있습니다."] },
   { date:"2026-12-01", title:"입출고 계획 화면 조정", items:["계획표 글씨를 직전 버전보다 1pt 줄였습니다. 제품 선택창에서 직접 입력을 열어도 제품 수, 정렬 메뉴와 검색 결과가 겹치지 않도록 수정했습니다."] },
   { date:"2026-12-01", title:"입출고 계획 글자 크기 조정", items:["입고·출고 계획표의 제목, 항목명, 입력값과 단위를 2pt 키웠습니다."] },
@@ -2854,6 +2855,7 @@ const movementPlan = window.SeungjinMovementPlan?.create({
   view: document.querySelector("#movementPlanView"),
   today: getLocalDateInputValue,
   request: requestApi,
+  getProductByCode,
   escape: escapeAttribute,
   storageKey: `seungjinMovementPlan:v1:${window.SEUNGJIN_CONFIG?.ENV}:${session?.accountId || session?.name || "admin"}`,
   chooseProduct(onSelect, manualName) {
@@ -9920,6 +9922,7 @@ function applyProductsResult(result, {preserveProductionPlan = false} = {}) {
   renderInboundProductPicker();
   applyFilters();
   syncRegisteredFinalProcessesFromProducts();
+  if (getCurrentView() === "movement-plan") movementPlan?.refreshInboundCompanies();
   if (getCurrentView() === "production-plan") {
     if (preserveProductionPlan) {
       refreshProductionPlanTargets();

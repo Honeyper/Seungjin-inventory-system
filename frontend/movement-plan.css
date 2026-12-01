@@ -77,6 +77,14 @@
 .movement-plan-confirm { width: 3.8rem; }
 .movement-plan-remove { width: 3.55rem; }
 
+.movement-plan-inbound-table .movement-plan-product { width: 25%; }
+.movement-plan-company { width: 16%; }
+
+.movement-plan-inbound-table input[data-movement-field="inboundCompany"][readonly] {
+  background: #f7f9fc;
+  text-overflow: ellipsis;
+}
+
 .movement-plan-table th,
 .movement-plan-table td {
   padding: 0.35rem 0.42rem;
@@ -176,6 +184,11 @@
 }
 
 @media (orientation: landscape) and (max-width: 1360px) {
+  .movement-plan-inbound-table .movement-plan-time { width: 7rem; }
+  .movement-plan-inbound-table .movement-plan-quantity { width: 6.2rem; }
+  .movement-plan-inbound-table .movement-plan-confirm { width: 3.2rem; }
+  .movement-plan-inbound-table .movement-plan-remove { width: 3rem; }
+
   #movementPlanView > .management-page-heading {
     min-height: 2.6rem;
     margin-bottom: 0.65rem;
