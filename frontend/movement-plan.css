@@ -1,0 +1,187 @@
+.movement-plan-toolbar {
+  flex-wrap: wrap;
+}
+
+.movement-plan-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.65rem 1.15rem 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.movement-plan-feedback:has(p:empty) {
+  display: none;
+}
+
+.movement-plan-feedback p {
+  margin: 0;
+}
+
+.movement-plan-feedback p[data-error="true"] {
+  color: #a22519;
+}
+
+.movement-plan-section + .movement-plan-section {
+  border-top: 1px solid var(--line);
+}
+
+.movement-plan-table {
+  min-width: 39rem;
+}
+
+.movement-plan-time { width: 7.2rem; }
+.movement-plan-product { width: 31%; }
+.movement-plan-quantity { width: 5.4rem; }
+.movement-plan-confirm { width: 3.8rem; }
+.movement-plan-remove { width: 3.55rem; }
+
+.movement-plan-table th,
+.movement-plan-table td {
+  padding: 0.35rem 0.42rem;
+  text-align: center;
+}
+
+.movement-plan-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  white-space: nowrap;
+  background: #f4f7fb;
+}
+
+.movement-plan-table input:not([type="checkbox"]),
+.movement-plan-picker {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.55rem;
+  padding: 0.35rem 0.48rem;
+  border: 1px solid #d7e0eb;
+  border-radius: 0.4rem;
+  color: var(--navy-dark);
+  background: #fff;
+  font: inherit;
+}
+
+.movement-plan-table input[type="number"] {
+  appearance: textfield;
+  text-align: right;
+}
+
+.movement-plan-table input[type="number"]::-webkit-inner-spin-button,
+.movement-plan-table input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.movement-plan-table input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: middle;
+  accent-color: var(--navy);
+}
+
+.movement-plan-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.movement-plan-picker span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.movement-plan-picker i { color: var(--accent); }
+
+.movement-plan-delete {
+  display: inline-grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.4rem;
+  color: #a22519;
+  background: transparent;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.movement-plan-delete:hover { background: #fff1ee; }
+
+.movement-plan-table td.movement-plan-empty {
+  padding: 0.75rem 0.45rem;
+  color: var(--muted);
+}
+
+@media (orientation: landscape) and (max-width: 1360px) {
+  #movementPlanView > .management-page-heading {
+    min-height: 2.6rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .movement-plan-view .movement-plan-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .movement-plan-view .production-plan-toolbar,
+  .movement-plan-section {
+    padding: 0.62rem 0.75rem;
+  }
+
+  .movement-plan-view .production-plan-section-heading {
+    margin-bottom: 0.4rem;
+  }
+
+  .movement-plan-table-wrap {
+    max-height: max(6rem, calc((100dvh - 23rem) / 2));
+  }
+}
+
+@media (orientation: landscape) and (min-width: 800px) and (max-width: 1100px) {
+  .admin-body:has(.movement-plan-view:not([hidden])) {
+    overflow: hidden;
+  }
+
+  .admin-body:has(.movement-plan-view:not([hidden])) .admin-shell {
+    grid-template-columns: 6.25rem minmax(0, 1fr);
+    grid-template-rows: 3.85rem minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .admin-shell:has(.movement-plan-view:not([hidden])) .admin-sidebar {
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .admin-shell:has(.movement-plan-view:not([hidden])) .side-nav {
+    display: flex;
+    flex-direction: column;
+    padding: 0.3rem 0;
+  }
+
+  .admin-shell:has(.movement-plan-view:not([hidden])) .side-nav-row {
+    min-height: 2.75rem;
+    padding: 0;
+  }
+
+  .admin-shell:has(.movement-plan-view:not([hidden])) .admin-main {
+    padding: 0.9rem 0.85rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .movement-plan-view .production-plan-toolbar,
+  .movement-plan-section {
+    padding-inline: 0.6rem;
+  }
+}

@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"입출고 계획 추가", items:["작업관리에서 날짜별 입고 계획과 출고 계획을 한 화면에서 작성하고 저장할 수 있습니다. 태블릿 가로 모드에서도 두 표를 함께 볼 수 있습니다."] },
   { date:"2026-12-01", title:"서버 사용량 자동 갱신", items:["관리자 알림창을 열어 두면 서버 사용량을 1분마다 다시 확인합니다. 오전 9시에는 새 날짜의 사용량을 조회합니다."] },
   { date:"2026-11-24", title:"공용용기 출고 제품 선택 추가", items:["공용용기 출고 제품 목록 맨 위에 미등록을 추가했습니다. 선택한 수량이 출고 이력에 미등록으로 기록됩니다."] },
   { date:"2026-11-24", title:"서버 일일 한도 표시", items:["관리자 알림창에 Cloudflare의 일일 조회·쓰기 한도와 사용량을 표시합니다. 집계 시각과 오전 9시 초기화 시각도 함께 확인할 수 있습니다."] },
@@ -2816,6 +2817,19 @@ setCurrentInboundDate();
 setCurrentInboundListDateRange();
 setCurrentShippingSettlementDate();
 initializeProductionPlan();
+let selectMovementPlanProduct;
+const movementPlan = window.SeungjinMovementPlan?.create({
+  view: document.querySelector("#movementPlanView"),
+  today: getLocalDateInputValue,
+  request: requestApi,
+  escape: escapeAttribute,
+  async chooseProduct(onSelect) {
+    await ensureProductsLoaded();
+    if (getCurrentView() !== "movement-plan") return;
+    selectMovementPlanProduct = onSelect;
+    openInboundProductPicker("movementPlan");
+  }
+});
 state.productsLoadPromise = loadProducts().finally(() => {
   state.productsLoadPromise = null;
 });
@@ -4591,7 +4605,7 @@ async function refreshActiveAdminList(context, canApply) {
 
 function getCurrentView() {
   const view = location.hash.replace("#", "");
-  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status"].includes(view) ? view : "inbound";
+  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status"].includes(view) ? view : "inbound";
 }
 
 function setWorkMenuExpanded(expanded) {
@@ -4615,7 +4629,7 @@ function setActiveView(view) {
     }
   });
 
-  const isWorkView = ["production-plan", "work-status"].includes(view);
+  const isWorkView = ["production-plan", "movement-plan", "work-status"].includes(view);
   workMenuButton?.classList.toggle("active", isWorkView);
   setWorkMenuExpanded(isWorkView);
 
@@ -4635,6 +4649,9 @@ function setActiveView(view) {
     loadProductionPlanDraft();
     void loadProductionPlanStaff();
   }
+
+  if (view === "movement-plan") movementPlan?.activate();
+  else movementPlan?.deactivate();
 
   if (view === "shipping") {
     if (!state.inventoryLoaded) {
@@ -9390,9 +9407,10 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
   const isExistingStockTarget = target === "existingStock";
   const isPurchaseOrderTarget = target === "purchaseOrder";
   const isProductionPlanTarget = target === "productionPlan";
+  const isMovementPlanTarget = target === "movementPlan";
   document.querySelector("#inboundProductPickerTitle").textContent = "제품 선택";
   const description = document.querySelector("#inboundProductPickerTitle").nextElementSibling;
-  description.hidden = isProductionPlanTarget;
+  description.hidden = isProductionPlanTarget || isMovementPlanTarget;
   description.textContent = isProductionPlanTarget
     ? ""
     : isPurchaseOrderTarget
@@ -9401,7 +9419,9 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
       ? "제품관리에 등록된 제품 목록에서 기존 재고 제품을 선택하세요."
       : "제품관리에 등록된 제품 목록에서 입고할 제품을 선택하세요.";
   if (inboundProductPickerHint) {
-    inboundProductPickerHint.textContent = isProductionPlanTarget
+    inboundProductPickerHint.textContent = isMovementPlanTarget
+      ? "선택한 제품을 계획에 추가합니다."
+      : isProductionPlanTarget
       ? "선택하면 거래처·발주 잔량·납기일을 함께 불러옵니다."
       : isPurchaseOrderTarget
       ? "선택하면 발주 정보에 자동으로 반영됩니다."
@@ -9409,7 +9429,7 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
         ? "선택하면 기존 재고 정보에 자동으로 반영됩니다."
         : "선택하면 입고 정보에 자동으로 반영됩니다.";
   }
-  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget;
+  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget || isMovementPlanTarget;
   renderInboundProductPicker();
   inboundProductPickerModal.hidden = false;
   if (restore) inboundProductPickerList.scrollTop = restore.scrollTop;
@@ -9420,6 +9440,7 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
 
 function closeInboundProductPicker() {
   inboundProductPickerModal.hidden = true;
+  selectMovementPlanProduct = undefined;
   if (
     productModal.hidden
     && productDetailModal.hidden
@@ -9439,6 +9460,7 @@ function renderPickerProductImage(product) {
 }
 
 function renderInboundProductPicker() {
+  const isMovementPlanTarget = state.inboundProductPickerTarget === "movementPlan";
   const query = state.inboundProductPickerQuery;
   const filteredProducts = state.products.filter((product) => {
     if (!query) {
@@ -9478,7 +9500,7 @@ function renderInboundProductPicker() {
         <em class="picker-product-code">${escapeHtml(product.productCode)}</em>
         <i class="ti ti-chevron-right picker-product-chevron" aria-hidden="true"></i>
       </button>
-      <button
+      ${isMovementPlanTarget ? "" : `<button
         class="picker-product-edit"
         type="button"
         data-edit-picker-product="${escapeHtml(product.productCode)}"
@@ -9486,8 +9508,8 @@ function renderInboundProductPicker() {
       >
         <i class="ti ti-pencil" aria-hidden="true"></i>
         <span>수정</span>
-      </button>
-      ${state.inboundProductPickerTarget === "productionPlan" ? "" : `
+      </button>`}
+      ${isMovementPlanTarget || state.inboundProductPickerTarget === "productionPlan" ? "" : `
       <button
         class="picker-product-edit picker-product-copy"
         type="button"
@@ -9518,6 +9540,10 @@ function renderInboundProductPicker() {
           selectPurchaseOrderProduct(product);
         } else if (state.inboundProductPickerTarget === "productionPlan") {
           selectProductionPlanProduct(product);
+        } else if (isMovementPlanTarget) {
+          const select = selectMovementPlanProduct;
+          closeInboundProductPicker();
+          select?.(product);
         } else {
           selectInboundProduct(product);
         }

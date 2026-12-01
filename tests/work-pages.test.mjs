@@ -5,7 +5,8 @@ import test from "node:test";
 
 const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
-const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status"];
+const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status"];
+const workRoutes = ["production-plan", "movement-plan", "work-status"];
 
 function navigation() {
   const pages = routes.map((view) => ({ dataset: { view }, hidden: true }));
@@ -22,6 +23,7 @@ function navigation() {
     closeRowActionMenu() {}, closeInboundRowActionMenu() {},
     document: { querySelector: () => ({ scrollTo() {} }) },
     state: {},
+    movementPlan: { activate() {}, deactivate() {} },
     loadInventoryDashboard() { throw new Error("Work pages must not load inventory"); },
     loadPurchaseOrders() { throw new Error("Work pages must not load orders"); },
   });
@@ -34,18 +36,18 @@ function navigation() {
   return { context, pages, links };
 }
 
-test("작업 메뉴는 활성화되고 생산계획과 작업현황은 별도 페이지로 연결된다", () => {
+test("작업 메뉴는 생산계획, 입출고 계획, 작업현황을 별도 페이지로 연결한다", () => {
   assert.match(html, /id="workMenuButton" type="button" aria-expanded="false" aria-controls="workSubmenu"/);
   assert.match(html, /<span>작업관리 /);
   assert.match(html, /id="workSubmenu" hidden/);
   assert.doesNotMatch(html, /work-page-nav/);
-  for (const route of ["production-plan", "work-status"]) {
+  for (const route of workRoutes) {
     assert.match(html, new RegExp(`data-view="${route}" hidden`));
     assert.match(html, new RegExp(`href="#${route}" data-view-link="${route}"`));
   }
 });
 
-test("직접 주소와 새로고침에서 두 작업 경로를 유지하고 알 수 없는 경로는 입고로 보낸다", () => {
+test("직접 주소와 새로고침에서 작업 경로를 유지하고 알 수 없는 경로는 입고로 보낸다", () => {
   const { context } = navigation();
   for (const route of routes) {
     context.location.hash = `#${route}`;
@@ -57,7 +59,7 @@ test("직접 주소와 새로고침에서 두 작업 경로를 유지하고 알 
 
 test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재 페이지 표시를 유지한다", () => {
   const { context, pages, links } = navigation();
-  for (const route of ["production-plan", "work-status", "production-plan", "products"]) {
+  for (const route of [...workRoutes, "products"]) {
     context.setActiveView(route);
     assert.equal(context.workMenuButton.classList.active, route !== "products");
     assert.equal(context.workSubmenu.hidden, route === "products");

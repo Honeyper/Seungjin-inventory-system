@@ -6,6 +6,7 @@
   const readActions = new Set([
     "getProductionPlanReference",
     "getProductionPlanStaff",
+    "getMovementPlan",
     "getAdditionalProductionSources",
     "getProducts",
     "getPurchaseOrders",
@@ -20,6 +21,7 @@
     "getD1Quota"
   ]);
   const mutationActions = new Set([
+    "saveMovementPlan",
     "createProduct",
     "updateProduct",
     "deleteProduct",
