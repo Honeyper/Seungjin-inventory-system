@@ -1,6 +1,8 @@
 (function () {
   const directions = { inbound: "입고 계획", outbound: "출고 계획" };
   const maxRows = 100;
+  const quantityFields = new Set(["quantity", "boxes"]);
+  const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
   function create({ view, today, request, chooseProduct, escape }) {
     const dateInput = view.querySelector("#movementPlanDate");
@@ -58,13 +60,14 @@
     function renderRow(row, title, index, canEdit) {
       const label = `${title} ${index + 1}행`;
       const disabled = canEdit ? "" : "disabled";
-      const input = (field, type, fieldLabel, attributes = "") => `<input data-movement-field="${field}" type="${type}" aria-label="${label} ${fieldLabel}" value="${escape(row[field])}" ${attributes} ${disabled} />`;
-      const quantity = 'min="0" max="999999999" step="1" inputmode="numeric"';
+      const input = (field, type, fieldLabel, attributes = "", value = row[field]) => `<input data-movement-field="${field}" type="${type}" aria-label="${label} ${fieldLabel}" value="${escape(value)}" ${attributes} ${disabled} />`;
+      const quantity = 'inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}|[0-9]{1,9}" maxlength="11"';
+      const inputWithUnit = (field, fieldLabel, unit) => `<span class="movement-plan-quantity-field">${input(field, "text", fieldLabel, quantity, formatQuantity(row[field]))}<span aria-hidden="true">${unit}</span></span>`;
       return `<tr data-movement-row="${escape(row.id)}">
         <td>${input("time", "time", "시간")}</td>
         <td><button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button></td>
-        <td>${input("quantity", "number", "수량 EA", quantity)}</td>
-        <td>${input("boxes", "number", "박스", quantity)}</td>
+        <td>${inputWithUnit("quantity", "수량 EA", "EA")}</td>
+        <td>${inputWithUnit("boxes", "박스", "box")}</td>
         <td><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /></td>
         <td>${input("note", "text", "특이사항", 'maxlength="300"')}</td>
         <td><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
@@ -118,10 +121,10 @@
         return;
       }
       for (const row of [...day.rows.inbound, ...day.rows.outbound]) {
-        if (!row.productId || (row.quantity === "" && row.boxes === "")) {
-          day.message = !row.productId ? "제품을 선택해 주세요." : "EA 수량 또는 박스 수를 입력해 주세요.";
+        if (!row.productName || (row.quantity === "" && row.boxes === "")) {
+          day.message = !row.productName ? "제품을 선택하거나 이름을 직접 입력해 주세요." : "EA 수량 또는 박스 수를 입력해 주세요.";
           updateStatus();
-          tables.querySelector(`${rowSelector(row.id)} ${!row.productId ? "[data-movement-choose]" : '[data-movement-field="quantity"]'}`)?.focus();
+          tables.querySelector(`${rowSelector(row.id)} ${!row.productName ? "[data-movement-choose]" : '[data-movement-field="quantity"]'}`)?.focus();
           return;
         }
       }
@@ -170,7 +173,24 @@
       const row = findRow(day, input.closest("[data-movement-row]")?.dataset.movementRow);
       const field = input.dataset.movementField;
       if (!row || !field) return;
-      row[field] = field === "confirmed" ? input.checked : input.value;
+      if (quantityFields.has(field)) {
+        const digits = input.value.replace(/[^0-9]/g, "").slice(0, 9);
+        const digitsBeforeCaret = input.value.slice(0, input.selectionStart).replace(/[^0-9]/g, "").length;
+        const formatted = formatQuantity(digits);
+        if (input.value !== formatted) {
+          input.value = formatted;
+          let caret = 0;
+          let digitsSeen = 0;
+          while (caret < formatted.length && digitsSeen < digitsBeforeCaret) {
+            if (formatted[caret] !== ",") digitsSeen++;
+            caret++;
+          }
+          input.setSelectionRange(caret, caret);
+        }
+        row[field] = digits;
+      } else {
+        row[field] = field === "confirmed" ? input.checked : input.value;
+      }
       update(day);
     });
 
@@ -180,9 +200,10 @@
       if (!button || !day?.loaded || day.saving) return;
       const direction = button.dataset.movementAdd;
       if (direction) {
-        if (day.rows[direction].length >= maxRows) return;
+        const rows = day.rows[direction];
+        if (rows.length >= maxRows) return;
         const id = crypto.randomUUID();
-        day.rows[direction].push({ id, time: "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
+        rows.push({ id, time: rows.at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
         update(day);
         render();
         tables.querySelector(`${rowSelector(id)} [data-movement-field="time"]`)?.focus();
@@ -199,7 +220,7 @@
           update(day);
           render();
           tables.querySelector(`${rowSelector(id)} [data-movement-choose]`)?.focus();
-        });
+        }, row.productId ? "" : row.productName);
       } else if (button.hasAttribute("data-movement-delete")) {
         const rows = Object.values(day.rows).find(rows => rows.includes(row));
         rows.splice(rows.indexOf(row), 1);

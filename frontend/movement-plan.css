@@ -12,6 +12,29 @@
   font-size: 0.82rem;
 }
 
+.movement-plan-manual:not([hidden]),
+.movement-plan-manual form:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.movement-plan-manual form { flex: 1; }
+
+.movement-plan-manual input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #d7e0eb;
+  border-radius: 0.45rem;
+  color: var(--navy-dark);
+  background: #fff;
+  font: inherit;
+}
+
 .movement-plan-feedback:has(p:empty) {
   display: none;
 }
@@ -34,7 +57,7 @@
 
 .movement-plan-time { width: 7.2rem; }
 .movement-plan-product { width: 31%; }
-.movement-plan-quantity { width: 5.4rem; }
+.movement-plan-quantity { width: 7rem; }
 .movement-plan-confirm { width: 3.8rem; }
 .movement-plan-remove { width: 3.55rem; }
 
@@ -65,15 +88,27 @@
   font: inherit;
 }
 
-.movement-plan-table input[type="number"] {
-  appearance: textfield;
+.movement-plan-quantity-field {
+  position: relative;
+  display: block;
+}
+
+.movement-plan-table .movement-plan-quantity-field input {
+  padding-inline: 0.23rem 2rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
-.movement-plan-table input[type="number"]::-webkit-inner-spin-button,
-.movement-plan-table input[type="number"]::-webkit-outer-spin-button {
-  margin: 0;
-  appearance: none;
+.movement-plan-quantity-field > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+  pointer-events: none;
 }
 
 .movement-plan-table input[type="checkbox"] {

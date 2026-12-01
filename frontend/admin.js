@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"입출고 계획 입력 개선", items:["수량에 천 단위 쉼표와 EA·box 단위를 표시합니다. 제품 선택창에서 이름을 직접 입력할 수 있고, 행을 추가하면 바로 위 행의 시간이 자동으로 들어갑니다."] },
   { date:"2026-12-01", title:"관리자 웹앱 설치", items:["PC 관리자 화면을 갤럭시탭의 Chrome에서 ‘승진 관리자’ 앱으로 설치할 수 있습니다. 가로와 세로 모드를 모두 지원합니다."] },
   { date:"2026-12-01", title:"입출고 계획 추가", items:["작업관리에서 날짜별 입고 계획과 출고 계획을 한 화면에서 작성하고 저장할 수 있습니다. 태블릿 가로 모드에서도 두 표를 함께 볼 수 있습니다."] },
   { date:"2026-12-01", title:"서버 사용량 자동 갱신", items:["관리자 알림창을 열어 두면 서버 사용량을 1분마다 다시 확인합니다. 오전 9시에는 새 날짜의 사용량을 조회합니다."] },
@@ -1040,6 +1041,32 @@ const inboundProductPickerList = document.querySelector("#inboundProductPickerLi
 const inboundProductPickerEmpty = document.querySelector("#inboundProductPickerEmpty");
 const inboundProductPickerHint = document.querySelector("#inboundProductPickerHint");
 const createProductFromPickerButton = document.querySelector("#createProductFromPickerButton");
+const movementPlanManualProduct = document.querySelector("#movementPlanManualProduct");
+const movementPlanManualToggle = document.querySelector("#movementPlanManualToggle");
+const movementPlanManualForm = document.querySelector("#movementPlanManualForm");
+const movementPlanManualName = document.querySelector("#movementPlanManualName");
+movementPlanManualToggle?.addEventListener("click", () => {
+  const opening = movementPlanManualForm.hidden;
+  movementPlanManualForm.hidden = !opening;
+  movementPlanManualToggle.setAttribute("aria-expanded", String(opening));
+  if (!opening) return;
+  movementPlanManualName.value ||= inboundProductPickerSearch.value.trim().slice(0, 500);
+  movementPlanManualName.setCustomValidity("");
+  movementPlanManualName.focus();
+});
+movementPlanManualName?.addEventListener("input", () => movementPlanManualName.setCustomValidity(""));
+movementPlanManualForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const productName = movementPlanManualName.value.trim();
+  if (!productName) {
+    movementPlanManualName.setCustomValidity("제품명을 입력해 주세요.");
+    movementPlanManualName.reportValidity();
+    return;
+  }
+  const select = selectMovementPlanProduct;
+  closeInboundProductPicker();
+  select?.({ productCode: "", productName });
+});
 const inboundInvoiceFile = document.querySelector("#inboundInvoiceFile");
 const inboundInvoiceUploadButton = document.querySelector("#inboundInvoiceUploadButton");
 const inboundInvoicePreview = document.querySelector("#inboundInvoicePreview");
@@ -2824,11 +2851,10 @@ const movementPlan = window.SeungjinMovementPlan?.create({
   today: getLocalDateInputValue,
   request: requestApi,
   escape: escapeAttribute,
-  async chooseProduct(onSelect) {
-    await ensureProductsLoaded();
-    if (getCurrentView() !== "movement-plan") return;
+  chooseProduct(onSelect, manualName) {
     selectMovementPlanProduct = onSelect;
-    openInboundProductPicker("movementPlan");
+    openInboundProductPicker("movementPlan", { manualName });
+    void ensureProductsLoaded();
   }
 });
 state.productsLoadPromise = loadProducts().finally(() => {
@@ -9395,7 +9421,7 @@ function resumeInboundProductPicker(target) {
   openInboundProductPicker(target, {restore: restore?.target === target ? restore : null});
 }
 
-function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
+function openInboundProductPicker(target = "inbound", {restore = null, manualName = ""} = {}) {
   state.inboundProductPickerTarget = target;
   state.inboundProductPickerQuery = restore?.query || "";
   inboundProductPickerSearch.value = restore?.searchText || "";
@@ -9409,6 +9435,13 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
   const isPurchaseOrderTarget = target === "purchaseOrder";
   const isProductionPlanTarget = target === "productionPlan";
   const isMovementPlanTarget = target === "movementPlan";
+  if (movementPlanManualProduct) {
+    movementPlanManualProduct.hidden = !isMovementPlanTarget;
+    movementPlanManualForm.hidden = !manualName;
+    movementPlanManualToggle.setAttribute("aria-expanded", String(Boolean(manualName)));
+    movementPlanManualName.value = manualName;
+    movementPlanManualName.setCustomValidity("");
+  }
   document.querySelector("#inboundProductPickerTitle").textContent = "제품 선택";
   const description = document.querySelector("#inboundProductPickerTitle").nextElementSibling;
   description.hidden = isProductionPlanTarget || isMovementPlanTarget;
@@ -9436,7 +9469,7 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
   if (restore) inboundProductPickerList.scrollTop = restore.scrollTop;
   else resetModalScrollPosition(inboundProductPickerModal);
   document.body.classList.add("modal-open");
-  window.setTimeout(() => inboundProductPickerSearch.focus(), 0);
+  window.setTimeout(() => (manualName ? movementPlanManualName : inboundProductPickerSearch).focus(), 0);
 }
 
 function closeInboundProductPicker() {

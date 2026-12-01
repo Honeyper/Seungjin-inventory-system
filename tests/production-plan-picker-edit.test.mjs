@@ -38,6 +38,7 @@ test('복귀 시 검색어·정렬·목록 스크롤을 복원하며 새로 열 
   state:{inboundProductPickerSort:'registered',inboundProductPickerSortDirection:'desc'},
   inboundProductPickerSearch:{value:'',focus(){}},inboundProductPickerSort:{},inboundProductPickerSortDirection:{},
   inboundProductPickerList:{scrollTop:0},inboundProductPickerHint:{},createProductFromPickerButton:{},inboundProductPickerModal:{hidden:true},
+  movementPlanManualProduct:{},movementPlanManualToggle:{setAttribute(){}},movementPlanManualForm:{},movementPlanManualName:{setCustomValidity(){}},
   getProductionPlanPickerProcess:()=> '실크 인쇄',renderInboundProductPicker(){},resetModalScrollPosition(){resets++;},
   document:{querySelector:()=>title,body:{classList:{add(){}}}},window:{setTimeout(){}}
  });
