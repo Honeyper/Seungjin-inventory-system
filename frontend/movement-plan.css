@@ -1,5 +1,5 @@
 .movement-plan-view {
-  --movement-plan-text-increase: 2pt;
+  --movement-plan-text-increase: 1pt;
 }
 
 .movement-plan-toolbar {
@@ -30,6 +30,10 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.movement-plan-manual:not([hidden]) {
+  margin-bottom: 0.65rem;
 }
 
 .movement-plan-manual form { flex: 1; }
