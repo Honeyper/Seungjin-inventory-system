@@ -100,10 +100,10 @@
             </button>
           </div>
           <div class="production-plan-table-wrap movement-plan-table-wrap" tabindex="0" role="region" aria-label="${title} 표">
-            <table class="production-plan-table movement-plan-table${isInbound ? " movement-plan-inbound-table" : ""}" aria-labelledby="movement-${direction}-title">
+            <table class="production-plan-table movement-plan-table${isInbound ? " movement-plan-inbound-table" : ""}" role="table" aria-labelledby="movement-${direction}-title">
               <colgroup><col class="movement-plan-time"><col class="movement-plan-product">${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-quantity"><col class="movement-plan-confirm"><col><col class="movement-plan-remove"></colgroup>
               <thead><tr><th scope="col">시간</th><th scope="col">제품명</th>${isInbound ? '<th scope="col">입고처</th>' : ""}<th scope="col">수량 (EA)</th><th scope="col">박스</th><th scope="col">확인</th><th scope="col">특이사항</th><th scope="col" aria-label="삭제"></th></tr></thead>
-              <tbody>${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr><td colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
+              <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
             </table>
           </div>
         </section>`;
@@ -121,15 +121,15 @@
       const quantity = 'inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}|[0-9]{1,9}" maxlength="11"';
       const inputWithUnit = (field, fieldLabel, unit) => `<span class="movement-plan-quantity-field">${input(field, "text", fieldLabel, quantity, formatQuantity(row[field]))}<span aria-hidden="true">${unit}</span></span>`;
       const company = isInbound ? inboundCompany(row) : "";
-      return `<tr data-movement-row="${escape(row.id)}">
-        <td>${input("time", "time", "시간")}</td>
-        <td><button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button></td>
-        ${isInbound ? `<td>${input("inboundCompany", "text", "입고처", `maxlength="200" ${row.productId ? `readonly title="${escape(company)}"` : ""}`, company)}</td>` : ""}
-        <td>${inputWithUnit("quantity", "수량 EA", "EA")}</td>
-        <td>${inputWithUnit("boxes", "박스", "box")}</td>
-        <td><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /></td>
-        <td>${input("note", "text", "특이사항", 'maxlength="300"')}</td>
-        <td><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
+      return `<tr role="row" data-movement-row="${escape(row.id)}">
+        <td role="cell" class="movement-plan-cell-time">${input("time", "time", "시간", 'title="시간"')}</td>
+        <td role="cell" class="movement-plan-cell-product"><button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button></td>
+        ${isInbound ? `<td role="cell" class="movement-plan-cell-company">${input("inboundCompany", "text", "입고처", `maxlength="200" placeholder="입고처" ${row.productId ? `readonly title="${escape(company)}"` : ""}`, company)}</td>` : ""}
+        <td role="cell" class="movement-plan-cell-quantity">${inputWithUnit("quantity", "수량 EA", "EA")}</td>
+        <td role="cell" class="movement-plan-cell-boxes">${inputWithUnit("boxes", "박스", "box")}</td>
+        <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /></label></td>
+        <td role="cell" class="movement-plan-cell-note">${input("note", "text", "특이사항", 'maxlength="300" placeholder="특이사항"')}</td>
+        <td role="cell" class="movement-plan-cell-delete"><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
       </tr>`;
     }
 
