@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"서버 사용량 자동 갱신", items:["관리자 알림창을 열어 두면 서버 사용량을 1분마다 다시 확인합니다. 오전 9시에는 새 날짜의 사용량을 조회합니다."] },
   { date:"2026-11-24", title:"공용용기 출고 제품 선택 추가", items:["공용용기 출고 제품 목록 맨 위에 미등록을 추가했습니다. 선택한 수량이 출고 이력에 미등록으로 기록됩니다."] },
   { date:"2026-11-24", title:"서버 일일 한도 표시", items:["관리자 알림창에 Cloudflare의 일일 조회·쓰기 한도와 사용량을 표시합니다. 집계 시각과 오전 9시 초기화 시각도 함께 확인할 수 있습니다."] },
   { date:"2026-11-24", title:"알림창 정리", items:["서버 저장 용량 표시와 자동 조회를 알림창에서 제거했습니다."] },
@@ -1522,6 +1523,7 @@ function setBackupNotificationTab(tabName) {
   if (refreshBackupNotificationsButton) refreshBackupNotificationsButton.hidden = !isNotifications;
 
   if (!isNotifications) renderSystemUpdateHistory();
+  syncServerQuotaRefresh();
 }
 
 function renderBackupNotifications() {
@@ -1565,28 +1567,55 @@ function renderBackupNotifications() {
   updateBackupNotificationBadge();
 }
 
+const SERVER_QUOTA_RESET_TEXT = "매일 오전 9시 초기화";
 let serverQuotaRequest;
+let serverQuotaRefreshTimer;
+let serverQuotaDay;
 
-function loadServerQuota() {
+function syncServerQuotaRefresh() {
+  clearTimeout(serverQuotaRefreshTimer);
   const card = document.querySelector("#serverQuotaCard");
-  if (!card || !window.SeungjinDataGateway?.canRead("getD1Quota")) return;
-  card.hidden = false;
-  if (serverQuotaRequest) return serverQuotaRequest;
+  if (!card || !backupNotificationPanel || backupNotificationPanel.hidden || document.hidden
+      || state.backupNotificationActiveTab !== "notifications"
+      || !window.SeungjinDataGateway?.canRead("getD1Quota")) return;
 
+  loadServerQuota(card);
+  // Cloudflare starts a new quota day at 00:00 UTC (09:00 KST).
+  const dayMs = 24 * 60 * 60 * 1000;
+  const untilReset = dayMs - Date.now() % dayMs;
+  serverQuotaRefreshTimer = setTimeout(syncServerQuotaRefresh, Math.min(60_000, untilReset));
+}
+
+function renderServerQuotaCounts(card, quota) {
+  for (const [id, used, limit] of [
+    ["serverQuotaRead", quota?.rowsRead, quota?.readLimit ?? 5_000_000],
+    ["serverQuotaWrite", quota?.rowsWritten, quota?.writeLimit ?? 100_000]
+  ]) {
+    const field = card.querySelector("#" + id);
+    const hasCount = Number.isSafeInteger(used) && used >= 0;
+    field.textContent = hasCount
+      ? `${formatNumber(used)} / ${formatNumber(limit)}행 · 잔여 ${formatNumber(Math.max(0, limit - used))}행`
+      : `— / ${formatNumber(limit)}행`;
+    field.classList.toggle("is-at-limit", hasCount && used >= limit);
+  }
+}
+
+function loadServerQuota(card) {
+  const day = new Date().toISOString().slice(0, 10);
+  const isCurrentDay = () => new Date().toISOString().slice(0, 10) === day;
   const status = card.querySelector("#serverQuotaStatus");
-  status.textContent = "사용량 확인 중 · 매일 오전 9시(한국시간) 초기화";
+  card.hidden = false;
+  if (serverQuotaDay !== day) {
+    serverQuotaDay = day;
+    renderServerQuotaCounts(card);
+    status.textContent = `오늘 사용량 확인 중 · ${SERVER_QUOTA_RESET_TEXT}`;
+  }
+  if (serverQuotaRequest) return;
+
   serverQuotaRequest = requestApi("getD1Quota").then(quota => {
-    for (const [id, used, limit] of [
-      ["serverQuotaRead", quota.rowsRead, quota.readLimit],
-      ["serverQuotaWrite", quota.rowsWritten, quota.writeLimit]
-    ]) {
-      const field = card.querySelector("#" + id);
-      const remaining = Math.max(0, limit - used);
-      field.textContent = Number.isSafeInteger(used)
-        ? `${formatNumber(used)} / ${formatNumber(limit)}행 · 잔여 ${formatNumber(remaining)}행`
-        : `— / ${formatNumber(limit)}행`;
-      field.classList.toggle("is-at-limit", Number.isSafeInteger(used) && used >= limit);
-    }
+    if (!isCurrentDay()) return;
+    if (quota.quotaDate !== day) throw new Error("Quota date mismatch");
+    renderServerQuotaCounts(card, quota);
     const checkedAt = quota.checkedAt && new Date(quota.checkedAt);
     const checked = checkedAt && Number.isFinite(checkedAt.getTime())
       ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric",
@@ -1594,12 +1623,14 @@ function loadServerQuota() {
       : "";
     const detail = checked
       ? `${checked} 확인${quota.source === "snapshot" ? " · 마지막 확인값" : ""}`
-      : "현재 사용량은 Cloudflare 통계에서 확인";
-    status.textContent = detail + " · 매일 오전 9시 초기화";
+      : "오늘 사용량을 가져오지 못했습니다. Cloudflare 통계에서 확인할 수 있습니다.";
+    status.textContent = `${detail} · ${SERVER_QUOTA_RESET_TEXT}`;
   }).catch(() => {
-    status.textContent = "사용량 조회 실패 · 표시된 값은 이전 확인값입니다. 최신 값은 Cloudflare 통계에서 확인하세요.";
-  }).finally(() => { serverQuotaRequest = null; });
-  return serverQuotaRequest;
+    if (isCurrentDay()) status.textContent = `사용량 새로고침 실패 · ${SERVER_QUOTA_RESET_TEXT}`;
+  }).finally(() => {
+    serverQuotaRequest = null;
+    if (!isCurrentDay()) syncServerQuotaRefresh();
+  });
 }
 
 function updateNotificationRefreshButton() {
@@ -1645,7 +1676,8 @@ function setBackupNotificationPanelOpen(shouldOpen) {
     setBackupNotificationTab(state.backupNotificationActiveTab);
     markBackupNotificationsRead();
     loadBackupNotifications({ showLoading: true });
-    if (state.backupNotificationActiveTab === "notifications") loadServerQuota();
+  } else {
+    syncServerQuotaRefresh();
   }
 }
 
@@ -1655,17 +1687,18 @@ backupNotificationButton?.addEventListener("click", () => {
 
 refreshBackupNotificationsButton?.addEventListener("click", () => {
   loadBackupNotifications({ showLoading: true });
-  loadServerQuota();
+  syncServerQuotaRefresh();
 });
 
 backupNotificationsTab?.addEventListener("click", () => {
   setBackupNotificationTab("notifications");
-  loadServerQuota();
 });
 
 updateHistoryTab?.addEventListener("click", () => {
   setBackupNotificationTab("updates");
 });
+
+document.addEventListener("visibilitychange", syncServerQuotaRefresh);
 
 [backupNotificationsTab, updateHistoryTab].forEach((tab) => {
   tab?.addEventListener("keydown", (event) => {
