@@ -39,8 +39,9 @@
     }
 
     function persistDraft(day) {
-      return writeStored(`${storageKey}:${day.date}`, day.dirty ? {
-        rows: day.rows, revision: day.revision, saveId: day.saveId
+      const hasDraftRows = Object.values(day.rows).some(items => items.some(row => !isReady(row)));
+      return writeStored(`${storageKey}:${day.date}`, day.dirty || hasDraftRows ? {
+        rows: day.rows, revision: day.revision, saveId: day.saveId, dirty: day.dirty
       } : null);
     }
 
@@ -134,7 +135,7 @@
       }
       const draft = force ? null : readStored(`${storageKey}:${value}`);
       const day = { date: value, rows: draft?.rows || { inbound: [], outbound: [] }, revision: draft?.revision ?? null,
-        saveId: draft?.saveId ?? null, dirty: Boolean(draft), pending: true, message: "계획을 불러오는 중입니다." };
+        saveId: draft?.saveId ?? null, dirty: draft?.dirty ?? Boolean(draft), pending: true, message: "계획을 불러오는 중입니다." };
       days.set(value, day);
       render();
       try {
@@ -142,14 +143,14 @@
         day.savedRows = result.rows;
         day.loaded = true;
         day.message = "";
-        if (!draft) {
+        if (!draft || (!day.dirty && day.revision !== result.revision)) {
           day.rows = result.rows;
           day.revision = result.revision;
           persistDraft(day);
         } else if (day.saveId && day.saveId === result.revision) {
           finishSave(day, result);
         } else if (day.revision === result.revision) {
-          day.message = "작성 중이던 계획을 복원했습니다. 계획 저장을 눌러 주세요.";
+          if (day.dirty) day.message = "작성 중이던 계획을 복원했습니다. 계획 저장을 눌러 주세요.";
         } else {
           markConflict(day);
         }
@@ -175,23 +176,27 @@
       day.message = "다른 화면에서 이 날짜의 계획을 저장했습니다. 변경한 내용을 확인한 뒤 다시 불러와 주세요.";
     }
 
-    function finishSave(day, result) {
+    function finishSave(day, result, automatic = false) {
       const rows = mergeSavedRows(day.rows, result.rows);
       day.rows = rows;
       day.revision = result.revision;
       day.savedRows = result.rows;
       day.dirty = Object.values(rows).some(items => items.some(isIncomplete));
       day.saveId = null;
-      day.message = day.dirty ? "완성된 계획을 저장했습니다. 입력이 덜 된 행은 이 탭에 보관했습니다." : "계획을 저장했습니다.";
+      if (automatic) {
+        day.message = day.dirty ? "완성된 계획을 자동 저장했습니다. 입력 중인 행은 이 탭에 보관했습니다." : "계획을 자동 저장했습니다.";
+      } else {
+        day.message = day.dirty ? "완성된 계획을 저장했습니다. 입력이 덜 된 행은 이 탭에 보관했습니다." : "계획을 저장했습니다.";
+      }
       persistDraft(day);
     }
 
-    async function saveDay() {
+    async function saveDay({ automatic = false } = {}) {
       const day = current();
       if (!day?.dirty || day.saving || day.error === "conflict") return;
       const invalid = tables.querySelector(":invalid");
       if (invalid) {
-        invalid.reportValidity();
+        if (!automatic) invalid.reportValidity();
         return;
       }
       const rows = Object.fromEntries(Object.entries(day.rows).map(([direction, items]) => {
@@ -201,6 +206,7 @@
           return previous.has(row.id) ? [previous.get(row.id)] : [];
         })];
       }));
+      if (automatic && !day.saveId && JSON.stringify(rows) === JSON.stringify(day.savedRows)) return;
       if (!hasRows(rows) && (!hasRows(day.savedRows) || Object.values(day.rows).some(items => items.some(isIncomplete)))) {
         day.message = "제품명과 EA 수량 또는 박스 수를 입력한 행만 저장할 수 있습니다.";
         updateStatus();
@@ -216,7 +222,7 @@
       try {
         const result = await request("saveMovementPlan", { date: selectedDate, baseRevision: day.revision, revision: day.saveId, rows });
         if (result.date !== selectedDate || result.revision !== day.saveId) throw new Error("서버 저장을 확인하지 못했습니다. 다시 시도해 주세요.");
-        finishSave(day, result);
+        finishSave(day, result, automatic);
       } catch (error) {
         if (error.status === 409) markConflict(day);
         else {
@@ -283,9 +289,13 @@
         if (rows.length >= maxRows) return;
         const id = crypto.randomUUID();
         rows.push({ id, time: rows.at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
-        update(day);
+        if (!persistDraft(day) && !day.error) day.message = "이 탭에 임시 보관할 수 없습니다.";
         render();
-        tables.querySelector(`${rowSelector(id)} [data-movement-field="time"]`)?.focus();
+        void saveDay({ automatic: true }).finally(() => {
+          if (active && current() === day && document.activeElement === document.body) {
+            tables.querySelector(`${rowSelector(id)} [data-movement-field="time"]`)?.focus();
+          }
+        });
         return;
       }
       const id = button.closest("[data-movement-row]")?.dataset.movementRow;
