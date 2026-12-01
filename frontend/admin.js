@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"입출고 계획 저장 개선", items:["작성한 행부터 서버에 저장하고, 입력이 덜 된 행과 선택한 날짜는 같은 탭에서 새로고침해도 유지합니다."] },
   { date:"2026-12-01", title:"입출고 계획 입력 개선", items:["수량에 천 단위 쉼표와 EA·box 단위를 표시합니다. 제품 선택창에서 이름을 직접 입력할 수 있고, 행을 추가하면 바로 위 행의 시간이 자동으로 들어갑니다."] },
   { date:"2026-12-01", title:"관리자 웹앱 설치", items:["PC 관리자 화면을 갤럭시탭의 Chrome에서 ‘승진 관리자’ 앱으로 설치할 수 있습니다. 가로와 세로 모드를 모두 지원합니다."] },
   { date:"2026-12-01", title:"입출고 계획 추가", items:["작업관리에서 날짜별 입고 계획과 출고 계획을 한 화면에서 작성하고 저장할 수 있습니다. 태블릿 가로 모드에서도 두 표를 함께 볼 수 있습니다."] },
@@ -2851,6 +2852,7 @@ const movementPlan = window.SeungjinMovementPlan?.create({
   today: getLocalDateInputValue,
   request: requestApi,
   escape: escapeAttribute,
+  storageKey: `seungjinMovementPlan:v1:${window.SEUNGJIN_CONFIG?.ENV}:${session?.accountId || session?.name || "admin"}`,
   chooseProduct(onSelect, manualName) {
     selectMovementPlanProduct = onSelect;
     openInboundProductPicker("movementPlan", { manualName });
