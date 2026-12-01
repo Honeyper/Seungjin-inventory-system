@@ -19,6 +19,12 @@ body {
   min-height: 100%;
 }
 
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 720px) and (max-width: 1360px) {
+  .admin-root {
+    font-size: 93.75%;
+  }
+}
+
 body {
   margin: 0;
   color: var(--ink);
