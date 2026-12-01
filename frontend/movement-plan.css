@@ -1,5 +1,17 @@
+.movement-plan-view {
+  --movement-plan-text-increase: 2pt;
+}
+
 .movement-plan-toolbar {
   flex-wrap: wrap;
+}
+
+.movement-plan-view .production-plan-section-heading h2 {
+  font-size: calc(1rem + var(--movement-plan-text-increase));
+}
+
+.movement-plan-view .production-plan-button {
+  font-size: calc(0.86rem + var(--movement-plan-text-increase));
 }
 
 .movement-plan-feedback {
@@ -9,7 +21,7 @@
   gap: 0.6rem;
   padding: 0.65rem 1.15rem 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: calc(0.82rem + var(--movement-plan-text-increase));
 }
 
 .movement-plan-manual:not([hidden]),
@@ -55,9 +67,9 @@
   min-width: 39rem;
 }
 
-.movement-plan-time { width: 7.2rem; }
+.movement-plan-time { width: 7.5rem; }
 .movement-plan-product { width: 31%; }
-.movement-plan-quantity { width: 7rem; }
+.movement-plan-quantity { width: 7.7rem; }
 .movement-plan-confirm { width: 3.8rem; }
 .movement-plan-remove { width: 3.55rem; }
 
@@ -73,6 +85,11 @@
   z-index: 1;
   white-space: nowrap;
   background: #f4f7fb;
+  font-size: calc(0.73rem + var(--movement-plan-text-increase));
+}
+
+.movement-plan-table td {
+  font-size: calc(0.78rem + var(--movement-plan-text-increase));
 }
 
 .movement-plan-table input:not([type="checkbox"]),
@@ -94,8 +111,8 @@
 }
 
 .movement-plan-table .movement-plan-quantity-field input {
-  padding-inline: 0.23rem 2rem;
-  font-size: 0.82rem;
+  padding-inline: 0.23rem 2.2rem;
+  font-size: calc(0.82rem + var(--movement-plan-text-increase));
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -107,7 +124,7 @@
   display: grid;
   align-items: center;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: calc(0.75rem + var(--movement-plan-text-increase));
   pointer-events: none;
 }
 
