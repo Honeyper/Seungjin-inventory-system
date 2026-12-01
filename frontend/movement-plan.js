@@ -11,10 +11,12 @@
     const status = view.querySelector("#movementPlanStatus");
     const save = view.querySelector("[data-movement-save]");
     const reload = view.querySelector("[data-movement-reload]");
+    const viewButtons = view.querySelectorAll("[data-movement-view]");
     const days = new Map();
     const dateKey = `${storageKey}:date`;
     let date = readStored(dateKey) || today();
     let active = false;
+    let planView = "all";
 
     const current = () => days.get(date);
     const rowSelector = (id) => `[data-movement-row="${CSS.escape(id)}"]`;
@@ -83,6 +85,16 @@
       reload.hidden = !["load", "conflict"].includes(day?.error);
     }
 
+    function updatePlanView() {
+      tables.dataset.planView = planView;
+      for (const button of viewButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.movementView === planView));
+      }
+      tables.querySelectorAll("[data-movement-section]").forEach(section => {
+        section.hidden = planView !== "all" && planView !== section.dataset.movementSection;
+      });
+    }
+
     function render() {
       const day = current();
       const canEdit = day?.loaded && !day.saving;
@@ -92,7 +104,7 @@
       tables.innerHTML = Object.entries(directions).map(([direction, title]) => {
         const rows = day?.rows[direction] || [];
         const isInbound = direction === "inbound";
-        return `<section class="production-plan-panel movement-plan-section" aria-labelledby="movement-${direction}-title">
+        return `<section class="production-plan-panel movement-plan-section" data-movement-section="${direction}" aria-labelledby="movement-${direction}-title">
           <div class="production-plan-section-heading">
             <h2 id="movement-${direction}-title">${title}</h2>
             <button class="production-plan-button secondary" type="button" data-movement-add="${direction}" ${canEdit && rows.length < maxRows ? "" : "disabled"}>
@@ -108,6 +120,7 @@
           </div>
         </section>`;
       }).join("");
+      updatePlanView();
       tables.querySelectorAll(".movement-plan-table-wrap").forEach((wrapper, index) => {
         wrapper.scrollTop = scrollPositions[index] || 0;
       });
@@ -262,6 +275,10 @@
       void showDate(next.toISOString().slice(0, 10));
     }));
     view.querySelector("[data-movement-today]").addEventListener("click", () => void showDate(today()));
+    viewButtons.forEach(button => button.addEventListener("click", () => {
+      planView = button.dataset.movementView;
+      updatePlanView();
+    }));
     save.addEventListener("click", () => void saveDay());
     reload.addEventListener("click", () => {
       const day = current();

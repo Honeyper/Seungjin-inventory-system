@@ -6,6 +6,35 @@
   flex-wrap: wrap;
 }
 
+.movement-plan-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: #f2f5fa;
+}
+
+.movement-plan-views button {
+  min-height: 2.3rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0.35rem;
+  color: var(--navy-dark);
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.movement-plan-views button[aria-pressed="true"] {
+  color: var(--navy-dark);
+  background: #dbeafe;
+}
+
 .movement-plan-view .production-plan-section-heading h2 {
   font-size: calc(1rem + var(--movement-plan-text-increase));
 }
@@ -210,42 +239,11 @@
 
 }
 
-@media (orientation: landscape) and (min-width: 800px) and (max-width: 1100px) {
-  .admin-body:has(.movement-plan-view:not([hidden])) {
-    overflow: hidden;
-  }
-
-  .admin-body:has(.movement-plan-view:not([hidden])) .admin-shell {
-    grid-template-columns: 6.25rem minmax(0, 1fr);
-    grid-template-rows: 3.85rem minmax(0, 1fr);
-    height: 100dvh;
-    min-height: 0;
-  }
-
-  .admin-shell:has(.movement-plan-view:not([hidden])) .admin-sidebar {
-    min-height: 0;
-    overflow-y: auto;
-    border-right: 1px solid var(--line);
-    border-bottom: 0;
-  }
-
-  .admin-shell:has(.movement-plan-view:not([hidden])) .side-nav {
-    display: flex;
-    flex-direction: column;
-    padding: 0.3rem 0;
-  }
-
-  .admin-shell:has(.movement-plan-view:not([hidden])) .side-nav-row {
-    min-height: 2.75rem;
-    padding: 0;
-  }
-
-  .admin-shell:has(.movement-plan-view:not([hidden])) .admin-main {
-    padding: 0.9rem 0.85rem;
-  }
-}
-
 @media (orientation: landscape) and (min-width: 720px) and (max-width: 1360px) {
+  .movement-plan-view {
+    --movement-plan-text-increase: 0.5pt;
+  }
+
   .movement-plan-view:not([hidden]),
   .movement-plan-view .production-plan-shell {
     display: flex;
@@ -271,7 +269,11 @@
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .movement-plan-section {
+  #movementPlanTables:not([data-plan-view="all"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .movement-plan-section:not([hidden]) {
     display: flex;
     min-width: 0;
     min-height: 0;
@@ -280,6 +282,9 @@
 
   .movement-plan-section + .movement-plan-section {
     border-top: 0;
+  }
+
+  #movementPlanTables[data-plan-view="all"] .movement-plan-section + .movement-plan-section {
     border-left: 1px solid var(--line);
   }
 
@@ -291,26 +296,26 @@
     scrollbar-width: thin;
   }
 
-  .movement-plan-table,
-  .movement-plan-table tbody {
+  #movementPlanTables[data-plan-view="all"] .movement-plan-table,
+  #movementPlanTables[data-plan-view="all"] tbody {
     display: block;
     min-width: 0;
   }
 
-  .movement-plan-table colgroup,
-  .movement-plan-table thead {
+  #movementPlanTables[data-plan-view="all"] colgroup,
+  #movementPlanTables[data-plan-view="all"] thead {
     display: none;
   }
 
-  .movement-plan-table tr {
+  #movementPlanTables[data-plan-view="all"] tr {
     display: grid;
     grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr)) 2.7rem;
-    gap: 0.25rem 0.4rem;
-    padding: 0.4rem 0.1rem;
+    gap: 0.2rem 0.4rem;
+    padding: 0.35rem 0.1rem;
     border-bottom: 1px solid var(--line);
   }
 
-  .movement-plan-table td {
+  #movementPlanTables[data-plan-view="all"] td {
     min-width: 0;
     padding: 0;
     border: 0;
@@ -329,13 +334,14 @@
 
   .movement-plan-table input:not([type="checkbox"]),
   .movement-plan-picker {
-    min-height: 2.7rem;
-    font-size: 0.92rem;
+    min-height: 2.45rem;
+    padding-block: 0.24rem;
+    font-size: 0.86rem;
   }
 
   .movement-plan-cell-confirm label {
     display: flex;
-    min-height: 2.7rem;
+    min-height: 2.45rem;
     align-items: center;
     justify-content: center;
     cursor: pointer;

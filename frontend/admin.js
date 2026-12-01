@@ -98,6 +98,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-01", title:"입출고 계획 개별 보기", items:["전체, 입고 계획, 출고 계획을 전환해 볼 수 있습니다. 태블릿에서는 계획표의 입력칸과 글자 크기를 줄였으며, 작업관리 하위 메뉴까지 스크롤할 수 있습니다."] },
   { date:"2026-12-01", title:"태블릿 입출고 계획 화면 개선", items:["가로 화면에서 입고·출고 계획을 좌우에 배치하고 제품명과 입력칸을 넓혔습니다."] },
   { date:"2026-12-01", title:"입고 계획에 입고처 추가", items:["등록 제품을 선택하면 업체명이 표시됩니다. 직접 입력한 제품은 입고처를 입력할 수 있습니다."] },
   { date:"2026-12-01", title:"입출고 계획 추가 시 자동 저장", items:["입고·출고 추가를 누르면 작성이 끝난 행을 서버에 자동 저장합니다. 새 빈 행은 같은 탭에서 이어서 작성할 수 있습니다."] },
@@ -1867,7 +1868,14 @@ inboundPurchaseOrder?.addEventListener("change", () => {
 });
 
 workMenuButton?.addEventListener("click", () => {
-  setWorkMenuExpanded(workMenuButton.getAttribute("aria-expanded") !== "true");
+  const expanded = workMenuButton.getAttribute("aria-expanded") !== "true";
+  setWorkMenuExpanded(expanded);
+  if (!expanded || !workSubmenu) return;
+
+  const sidebar = workMenuButton.closest(".admin-sidebar");
+  if (!sidebar || sidebar.scrollHeight <= sidebar.clientHeight) return;
+  const hiddenHeight = workSubmenu.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().bottom;
+  if (hiddenHeight > 0) sidebar.scrollTop += Math.ceil(hiddenHeight);
 });
 
 productionPlanDate?.addEventListener("change", () => {
