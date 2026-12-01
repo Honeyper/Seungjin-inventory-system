@@ -1,0 +1,26 @@
+{
+  "id": "./admin.html",
+  "name": "승진 관리자 프로그램",
+  "short_name": "승진 관리자",
+  "description": "승진 관리자용 입출고, 재고 및 작업계획 관리",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./assets/seungjin-app-192-r123.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/seungjin-app-512-r123.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
