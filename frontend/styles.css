@@ -19,9 +19,19 @@ body {
   min-height: 100%;
 }
 
-@media (orientation: landscape) and (pointer: coarse) and (min-width: 720px) and (max-width: 1360px) {
+@media (orientation: landscape) and (any-pointer: coarse) and (min-width: 720px) and (max-width: 1360px) {
   .admin-root {
     font-size: 93.75%;
+  }
+
+  .admin-root .admin-body {
+    --tablet-admin-scale: 0.75;
+    zoom: var(--tablet-admin-scale);
+  }
+
+  .admin-root .admin-shell {
+    height: calc(100dvh / var(--tablet-admin-scale));
+    min-height: 0;
   }
 }
 
