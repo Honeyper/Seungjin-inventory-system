@@ -108,7 +108,7 @@
 
       const title = directions[planView] || "입출고 계획";
       const dateLabel = new Intl.DateTimeFormat("ko-KR", { dateStyle: "full" }).format(new Date(`${date}T12:00:00`));
-      printSheet.innerHTML = `<h1>${title}</h1><p>${escape(dateLabel)}</p>` + Object.entries(directions)
+      printSheet.innerHTML = `<header class="movement-plan-print-heading"><h1>${title}</h1><time datetime="${escape(date)}">${escape(dateLabel)}</time></header>` + Object.entries(directions)
         .filter(([direction]) => planView === "all" || direction === planView)
         .map(([direction, heading]) => {
           const isInbound = direction === "inbound";

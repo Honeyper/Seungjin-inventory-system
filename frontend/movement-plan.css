@@ -392,14 +392,21 @@
     visibility: visible;
   }
 
-  #movementPlanPrint h1 {
-    margin: 0 0 2mm;
+  .movement-plan-print-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 5mm;
+    margin-bottom: 3mm;
+    break-after: avoid;
+  }
+
+  .movement-plan-print-heading h1 {
+    margin: 0;
     font-size: 18pt;
   }
 
-  #movementPlanPrint p {
-    margin: 0 0 5mm;
-  }
+  .movement-plan-print-heading time { white-space: nowrap; }
 
   .movement-plan-print-table {
     width: 100%;
