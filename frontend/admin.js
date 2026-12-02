@@ -76,6 +76,8 @@ let adminLargeCacheDatabasePromise = null;
 const BACKUP_NOTIFICATION_POLL_MS = 60 * 1000;
 const BACKUP_NOTIFICATION_READ_KEY = `seungjinBackupNotificationRead:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}:${session?.name || "admin"}`;
 const PRODUCTION_PLAN_STORAGE_PREFIX = `seungjinProductionPlan:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
+const PRODUCTION_AUTO_PLAN_FRESH_MS = 30_000;
+const PRODUCTION_AUTO_PLAN_CLIENT_CACHE = `${PRODUCTION_PLAN_STORAGE_PREFIX}:auto-plan-clients:${session?.accountId || session?.name || "admin"}`;
 const PRODUCTION_PROCESS_ORDER = ["박 인쇄", "실크 인쇄", "자동화"];
 const PRODUCTION_PLAN_PRODUCT_ID = "NP-0001";
 const PRODUCTION_PLAN_DEFAULT_STAGE = 2;
@@ -98,6 +100,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
   { date:"2026-12-02", title:"업체별 자동 생산계획", items:["선택한 업체의 남은 발주량과 납기를 기준으로 오늘부터 공정별로 기계와 작업을 배치합니다. 날짜별 배치를 확인하고 적용한 뒤 계획 저장을 누르면 배치한 날짜를 함께 저장합니다."] },
   { date:"2026-12-02", title:"입출고 계획 인쇄", items:["선택한 날짜와 보기 범위에 맞춰 입출고 계획을 A4 가로로 인쇄할 수 있습니다. 인쇄물의 날짜는 제목과 같은 줄 오른쪽에 표시됩니다. 수량과 박스의 단위를 표시하고, 미입력 시간은 수기로 적을 수 있게 표시합니다."] },
   { date:"2026-12-02", title:"일일 서버 사용량 표시 복구", items:["관리자 알림창에서 Cloudflare의 당일 조회·쓰기 사용량과 남은 한도를 다시 표시합니다. 오전 9시 이후에는 새 날짜의 집계로 자동 전환됩니다."] },
@@ -1901,6 +1904,7 @@ saveProductionPlanButton?.addEventListener("click", saveProductionPlanDraft);
 printProductionPlanButton?.addEventListener("click", printProductionPlan);
 document.querySelector("#autoProductionPlanButton")?.addEventListener("click", openProductionAutoPlan);
 productionAutoPlanDialog?.addEventListener("change", updateProductionAutoPlanSelection);
+document.querySelector("#retryProductionAutoPlan")?.addEventListener("click", () => loadProductionAutoPlanInputs({force:true}));
 document.querySelector("#previewProductionAutoPlan")?.addEventListener("click", previewProductionAutoPlan);
 document.querySelector("#applyProductionAutoPlan")?.addEventListener("click", applyProductionAutoPlan);
 window.addEventListener("afterprint", () => document.body.classList.remove("printing-production-plan"));
@@ -4518,36 +4522,106 @@ function selectProductionPlanProduct(product) {
 }
 
 let productionAutoPlanPreview;
+let productionAutoPlanLoad;
 
 function getProductionAutoPlanOrders() {
   return state.purchaseOrders.filter(order => order.clientName?.trim() && getProductionPlanBalance(order) > 0
     && ![order.status, order.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status)));
 }
 
-async function openProductionAutoPlan() {
-  if (!productionAutoPlanDialog || productionAutoPlanDialog.open) return;
-  const dialog = productionAutoPlanDialog;
-  dialog.querySelector("#productionAutoPlanContext").textContent = `${getLocalDateInputValue()}부터 · ${state.productionPlanFactory}`;
-  dialog.querySelector("#productionAutoPlanClients").hidden = true;
-  dialog.querySelector("#productionAutoPlanStatus").textContent = "발주와 납품 수량을 불러오는 중입니다.";
-  dialog.querySelector("#productionAutoPlanClientList").replaceChildren();
-  dialog.showModal();
-  updateProductionAutoPlanSelection();
-  const [loaded] = await Promise.all([loadPurchaseOrders({preserveProductionPlan:true}), ensureProductsLoaded()]);
-  if (!dialog.open) return;
-  const orders = getProductionAutoPlanOrders();
+function getProductionAutoPlanClientCounts() {
   const counts = new Map();
-  for (const order of orders) {
+  for (const order of getProductionAutoPlanOrders()) {
     const name = order.clientName.trim();
     counts.set(name, (counts.get(name) || 0) + 1);
   }
-  dialog.querySelector("#productionAutoPlanClientList").innerHTML = [...counts].sort(([a],[b]) => a.localeCompare(b,"ko"))
-    .map(([name,count]) => `<label><input type="checkbox" name="autoPlanClient" value="${escapeAttribute(name)}">
-      <span>${escapeHtml(name)}</span><small>${count}건</small></label>`).join("");
-  dialog.querySelector("#productionAutoPlanClients").hidden = !loaded || !counts.size;
-  dialog.querySelector("#productionAutoPlanStatus").textContent = !loaded
-    ? "최신 발주 정보를 불러오지 못했습니다. 창을 다시 열어주세요."
-    : !counts.size ? "미완료 발주가 있는 업체가 없습니다." : "선택한 업체만 계산합니다. 이미 배정된 작업을 반영하며 작업자 배정은 미지정으로 둡니다.";
+  return [...counts].sort(([a], [b]) => a.localeCompare(b, "ko"));
+}
+
+function readProductionAutoPlanClientCache() {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(PRODUCTION_AUTO_PLAN_CLIENT_CACHE) || "null");
+    return Date.now() - cached?.savedAt <= ADMIN_CACHE_MAX_AGE_MS && Array.isArray(cached.clients)
+      ? cached.clients.filter(entry => Array.isArray(entry) && typeof entry[0] === "string" && Number.isSafeInteger(entry[1])) : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function renderProductionAutoPlanClients(clients) {
+  const dialog = productionAutoPlanDialog;
+  const list = dialog.querySelector("#productionAutoPlanClientList");
+  const selected = new Set([...list.querySelectorAll("input:checked")].map(input => input.value));
+  // Only previously displayed, explicitly selected companies stay checked after a refresh.
+  list.innerHTML = clients.map(([name, count]) => `<label><input type="checkbox" name="autoPlanClient" value="${escapeAttribute(name)}"${selected.has(name) ? " checked" : ""}>
+    <span>${escapeHtml(name)}</span><small>${formatNumber(count)}건</small></label>`).join("");
+  dialog.querySelector("#productionAutoPlanClients").hidden = !clients.length;
+}
+
+function renderProductionAutoPlanLoad(load) {
+  const dialog = productionAutoPlanDialog;
+  const noOrders = load.orders === "ready" && !dialog.querySelector("[name=autoPlanClient]");
+  const failed = load.orders === "failed" || (load.orders === "ready" && !noOrders && load.products === "failed");
+  dialog.querySelector("#retryProductionAutoPlan").hidden = !failed;
+  dialog.querySelector("#productionAutoPlanStatus").textContent = load.orders === "failed"
+    ? "최신 납품 수량을 확인하지 못했습니다."
+    : load.orders === "pending" ? "최신 발주와 납품 수량을 확인 중입니다."
+    : noOrders ? "미완료 발주가 있는 업체가 없습니다."
+    : load.products === "failed" ? "제품 정보를 불러오지 못했습니다."
+    : load.products === "pending" ? "공정과 시간당 생산량을 불러오는 중입니다. 업체를 먼저 선택할 수 있습니다."
+    : "선택한 업체만 계산합니다. 이미 배정된 작업을 반영하며 작업자 배정은 미지정으로 둡니다.";
+  updateProductionAutoPlanSelection();
+}
+
+function openProductionAutoPlan() {
+  const dialog = productionAutoPlanDialog;
+  if (!dialog || dialog.open) return;
+  dialog.querySelector("#productionAutoPlanContext").textContent = `${getLocalDateInputValue()}부터 · ${state.productionPlanFactory}`;
+  dialog.querySelector("#productionAutoPlanClientList").replaceChildren();
+  dialog.showModal();
+  void loadProductionAutoPlanInputs();
+}
+
+async function loadProductionAutoPlanInputs({force = false} = {}) {
+  const dialog = productionAutoPlanDialog;
+  const recentOrders = state.purchaseOrdersFetchedAt
+    && Date.now() - state.purchaseOrdersFetchedAt < PRODUCTION_AUTO_PLAN_FRESH_MS;
+  const load = {
+    orders: !force && recentOrders ? "ready" : "pending",
+    products: state.products.length ? "ready" : "pending"
+  };
+  productionAutoPlanLoad = load;
+  const isCurrent = () => dialog.open && productionAutoPlanLoad === load;
+  const showCurrentClients = () => {
+    const clients = getProductionAutoPlanClientCounts();
+    renderProductionAutoPlanClients(clients);
+    try {
+      sessionStorage.setItem(PRODUCTION_AUTO_PLAN_CLIENT_CACHE, JSON.stringify({savedAt:Date.now(), clients}));
+    } catch (error) {
+      // The live client list is usable if storage is unavailable.
+    }
+  };
+  if (load.orders === "ready") showCurrentClients();
+  else renderProductionAutoPlanClients(state.purchaseOrdersLoaded
+    ? getProductionAutoPlanClientCounts() : readProductionAutoPlanClientCache());
+  renderProductionAutoPlanLoad(load);
+
+  const loadOrders = async () => {
+    if (load.orders !== "pending") return;
+    const loaded = await loadPurchaseOrders({preserveProductionPlan:true}).catch(() => false);
+    if (!isCurrent()) return;
+    load.orders = loaded ? "ready" : "failed";
+    if (loaded) showCurrentClients();
+    renderProductionAutoPlanLoad(load);
+  };
+  const loadProductsForPlan = async () => {
+    if (load.products !== "pending") return;
+    await ensureProductsLoaded().catch(() => {});
+    if (!isCurrent()) return;
+    load.products = state.products.length ? "ready" : "failed";
+    renderProductionAutoPlanLoad(load);
+  };
+  await Promise.all([loadOrders(), loadProductsForPlan()]);
 }
 
 function updateProductionAutoPlanSelection(event) {
@@ -4558,7 +4632,8 @@ function updateProductionAutoPlanSelection(event) {
   const count = checkboxes.filter(input => input.checked).length;
   all.checked = Boolean(count && count === checkboxes.length);
   all.indeterminate = count > 0 && count < checkboxes.length;
-  dialog.querySelector("#previewProductionAutoPlan").disabled = !count;
+  dialog.querySelector("#previewProductionAutoPlan").disabled = !count
+    || productionAutoPlanLoad?.orders !== "ready" || productionAutoPlanLoad.products !== "ready";
   dialog.querySelector("#applyProductionAutoPlan").disabled = true;
   dialog.querySelector("#productionAutoPlanPreview").hidden = true;
   productionAutoPlanPreview = null;
@@ -4609,11 +4684,19 @@ function getProductionAutoPlanStages(order, start, ledger, factory, balance) {
   });
 }
 
-function previewProductionAutoPlan() {
+async function previewProductionAutoPlan() {
   const dialog = productionAutoPlanDialog;
+  if (productionAutoPlanLoad?.orders !== "ready" || productionAutoPlanLoad.products !== "ready") return;
+  if (!state.purchaseOrdersFetchedAt || Date.now() - state.purchaseOrdersFetchedAt >= PRODUCTION_AUTO_PLAN_FRESH_MS) {
+    const pending = loadProductionAutoPlanInputs();
+    const load = productionAutoPlanLoad;
+    await pending;
+    if (!dialog.open || load !== productionAutoPlanLoad || load.orders !== "ready" || load.products !== "ready") return;
+  }
   const preview = dialog.querySelector("#productionAutoPlanPreview");
   const apply = dialog.querySelector("#applyProductionAutoPlan");
   const clients = new Set([...dialog.querySelectorAll("[name=autoPlanClient]:checked")].map(input => input.value));
+  if (!clients.size) return;
   const start = getLocalDateInputValue();
   const factory = state.productionPlanFactory;
   const planner = window.SeungjinProductionPlanner;
@@ -4926,6 +5009,7 @@ async function refreshActiveAdminList(context, canApply) {
       applyTodayInboundsResult(result);
     }
   }
+  if (view === "purchase-orders") state.purchaseOrdersFetchedAt = Date.now();
   if (view === "products") writeAdminCache("products", result);
   if (view === "inbound") writeAdminCache(`inbounds:${context.startDate}:${context.endDate}`, result);
   return true;
@@ -10329,6 +10413,7 @@ async function loadPurchaseOrdersRequest({preserveProductionPlan = false} = {}) 
     }
     state.purchaseOrders = result.purchaseOrders;
     state.purchaseOrdersLoaded = true;
+    state.purchaseOrdersFetchedAt = Date.now();
     applyPurchaseOrderFilters();
     populateInboundPurchaseOrders(inboundProductId?.value.trim());
     if (getCurrentView() === "production-plan" && !preserveProductionPlan && !document.querySelector("#productionAutoPlanDialog")?.open) loadProductionPlanDraft();
@@ -12452,7 +12537,9 @@ async function requestApi(action, payload = {}) {
     adminListRequestRevision++;
   }
   try {
-    return await performAdminApiRequest(action, payload);
+    const result = await performAdminApiRequest(action, payload);
+    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get")) state.purchaseOrdersFetchedAt = 0;
+    return result;
   } finally {
     adminListPendingRequests--;
   }
