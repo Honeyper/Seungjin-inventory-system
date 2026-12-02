@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "../frontend/production-auto-planner.js";
 import "../frontend/production-planner.js";
+import { adminSource, loadFunctions } from "./helpers/frontend-runtime.mjs";
 
 const { schedule } = globalThis.SeungjinProductionAutoPlanner;
 const { dayType } = globalThis.SeungjinProductionPlanner;
@@ -55,4 +56,23 @@ test("Saturday can cover a shortage while a configured holiday stays free", () =
   const holiday = makePlan([work], {startDate:"2026-12-04", extraHolidays:["2026-12-05"]});
   assert.ok(holiday.assignments.every(job => job.date !== "2026-12-05"));
   assert.equal(holiday.orders[0].lateQuantity, 6000);
+});
+
+
+test("company counts include unreceived orders with a delivery balance", () => {
+  const open = {clientName:"케이알", status:"진행 중", totalOrderQuantity:2000, remainingShippingQuantity:2000};
+  const purchaseOrders = [
+    {...open, purchaseOrderId:"zero", accumulatedInboundQuantity:0},
+    {...open, purchaseOrderId:"partial", accumulatedInboundQuantity:500},
+    {...open, purchaseOrderId:"unknown"},
+    {...open, purchaseOrderId:"shipped", accumulatedInboundQuantity:0, remainingShippingQuantity:0},
+    {...open, purchaseOrderId:"cancelled", accumulatedInboundQuantity:0, status:"취소"},
+    {...open, purchaseOrderId:"closed", accumulatedInboundQuantity:0, storedStatus:"임의 완료"}
+  ];
+  const admin = loadFunctions(adminSource, [
+    "getProductionPlanBalance", "isProductionPlanOrderUnreceived", "getProductionAutoPlanOrders", "getProductionAutoPlanClientCounts"
+  ], {state:{purchaseOrders}, window:{SeungjinProductionPlanner:globalThis.SeungjinProductionPlanner}});
+
+  assert.deepEqual(Array.from(admin.getProductionAutoPlanOrders(), item => item.purchaseOrderId), ["zero", "partial", "unknown"]);
+  assert.deepEqual(Array.from(admin.getProductionAutoPlanClientCounts(), count => [...count]), [["케이알", 3, 1]]);
 });

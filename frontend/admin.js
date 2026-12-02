@@ -100,6 +100,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
   { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
   { date:"2026-12-02", title:"업체별 자동 생산계획", items:["선택한 업체의 남은 발주량과 납기를 기준으로 오늘부터 공정별로 기계와 작업을 배치합니다. 날짜별 배치를 확인하고 적용한 뒤 계획 저장을 누르면 배치한 날짜를 함께 저장합니다."] },
   { date:"2026-12-02", title:"입출고 계획 인쇄", items:["선택한 날짜와 보기 범위에 맞춰 입출고 계획을 A4 가로로 인쇄할 수 있습니다. 인쇄물의 날짜는 제목과 같은 줄 오른쪽에 표시됩니다. 수량과 박스의 단위를 표시하고, 미입력 시간은 수기로 적을 수 있게 표시합니다."] },
@@ -4067,6 +4068,9 @@ function renderProductionPlanTable() {
     const product = getProductionPlanProduct(job.productId);
     const label = product?.productName || job.productName || "제품 선택", empty = !job.purchaseOrderId;
     const orderOptions = getProductionPlanOrderOptions(job);
+    const order = orderOptions.find(option => option.purchaseOrderId === job.purchaseOrderId);
+    const awaitingInbound = job.autoSchedule && (order
+      ? isProductionPlanOrderUnreceived(order) : job.autoSchedule.awaitingInbound);
     const detailsId = `production-plan-details-${index}`;
     const expanded = state.productionPlanExpandedRows?.has(job.planRowId) || false;
     return `<tr class="${job.planRowId === state.productionPlanSelectedJobId ? "is-selected" : ""}" data-plan-row-id="${escapeAttribute(job.planRowId)}" draggable="true" tabindex="0" aria-haspopup="menu" aria-label="${escapeAttribute(label)} 생산계획" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -4081,7 +4085,8 @@ function renderProductionPlanTable() {
         <label class="production-plan-stage-field"><span>공정</span><select data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${getProductionPlanStageOptions(job.productId, job.process).length < 2 ? "disabled" : ""}>
         ${getProductionPlanStageOptions(job.productId, job.process).map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label></div></td>
       <td class="production-plan-auto"><strong>${empty || job.orderQuantity === null ? "—" : `${formatNumber(job.orderQuantity)} ea`}</strong></td>
-      <td class="production-plan-auto production-plan-delivery"><strong>${escapeHtml(getProductionPlanDeliveryLabel(job))}</strong></td>
+      <td class="production-plan-auto production-plan-delivery"><strong>${escapeHtml(getProductionPlanDeliveryLabel(job))}</strong>
+        ${awaitingInbound ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
       <td class="production-plan-auto"><strong data-plan-target title="${escapeAttribute(job.planMessage)}">${escapeHtml(formatProductionPlanTarget(job))}</strong></td>
       <td class="production-plan-staff-cell"><div class="production-plan-staff-fields">${renderProductionPlanStaffFields(job,label)}</div></td>
       <td class="production-plan-auto" data-plan-hours title="${escapeAttribute(job.completionDate ? `완료 예상 ${job.completionDate}` : job.planMessage || "평일 8시간 우선")}">${renderProductionPlanWorkHours(job)}</td>
@@ -4524,7 +4529,12 @@ function selectProductionPlanProduct(product) {
 let productionAutoPlanPreview;
 let productionAutoPlanLoad;
 
+function isProductionPlanOrderUnreceived(order) {
+  return window.SeungjinProductionPlanner.number(order?.accumulatedInboundQuantity) === 0;
+}
+
 function getProductionAutoPlanOrders() {
+  // Inbound status does not affect eligibility: a registered order can be planned before it arrives.
   return state.purchaseOrders.filter(order => order.clientName?.trim() && getProductionPlanBalance(order) > 0
     && ![order.status, order.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status)));
 }
@@ -4533,9 +4543,12 @@ function getProductionAutoPlanClientCounts() {
   const counts = new Map();
   for (const order of getProductionAutoPlanOrders()) {
     const name = order.clientName.trim();
-    counts.set(name, (counts.get(name) || 0) + 1);
+    const count = counts.get(name) || [name, 0, 0];
+    count[1]++;
+    if (isProductionPlanOrderUnreceived(order)) count[2]++;
+    counts.set(name, count);
   }
-  return [...counts].sort(([a], [b]) => a.localeCompare(b, "ko"));
+  return [...counts.values()].sort(([a], [b]) => a.localeCompare(b, "ko"));
 }
 
 function readProductionAutoPlanClientCache() {
@@ -4553,8 +4566,9 @@ function renderProductionAutoPlanClients(clients) {
   const list = dialog.querySelector("#productionAutoPlanClientList");
   const selected = new Set([...list.querySelectorAll("input:checked")].map(input => input.value));
   // Only previously displayed, explicitly selected companies stay checked after a refresh.
-  list.innerHTML = clients.map(([name, count]) => `<label><input type="checkbox" name="autoPlanClient" value="${escapeAttribute(name)}"${selected.has(name) ? " checked" : ""}>
-    <span>${escapeHtml(name)}</span><small>${formatNumber(count)}건</small></label>`).join("");
+  list.innerHTML = clients.map(([name, count, unreceived]) => `<label><input type="checkbox" name="autoPlanClient" value="${escapeAttribute(name)}"${selected.has(name) ? " checked" : ""}>
+    <span>${escapeHtml(name)}</span><small class="production-auto-plan-client-count">${formatNumber(count)}건
+      ${Number.isSafeInteger(unreceived) && unreceived > 0 ? `<span>미입고 ${formatNumber(unreceived)}건</span>` : ""}</small></label>`).join("");
   dialog.querySelector("#productionAutoPlanClients").hidden = !clients.length;
 }
 
@@ -4767,14 +4781,16 @@ async function previewProductionAutoPlan() {
     preview.innerHTML = `<p><strong>${formatNumber(days.size)}일 · ${formatNumber(result.assignments.length)}개 작업 배정</strong></p>
       ${issues.length ? `<details open><summary>확인 필요 ${issues.length}건</summary><ul>${issues.map(issue => {
         const order = selectedOrders.get(issue.id);
-        return `<li>${escapeHtml(`${order.productName} · ${order.orderRound || issue.id} · ${issue.message}`)}</li>`;
+        const orderLabel = [order.productName, order.orderRound || issue.id, isProductionPlanOrderUnreceived(order) ? "미입고" : "", issue.message];
+        return `<li>${escapeHtml(orderLabel.filter(Boolean).join(" · "))}</li>`;
       }).join("")}</ul></details>` : ""}
       ${days.size ? `<details open><summary>날짜별 배치</summary>
         <table><thead><tr><th>날짜</th><th>업체 · 제품 · 발주</th><th>납기</th><th>공정 · 기계</th><th>목표 수량</th><th>예상 작업시간</th></tr></thead>
         <tbody>${result.assignments.map(item => {
           const order = selectedOrders.get(item.orderId);
           const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : order.endDate || "미정";
-          return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,order.productName,order.orderRound].filter(Boolean).join(" · "))}</td>
+          return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,order.productName,order.orderRound].filter(Boolean).join(" · "))}
+            ${isProductionPlanOrderUnreceived(order) ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
             <td>${escapeHtml(due)}</td><td>${escapeHtml(item.stageLabel || `${item.stage}도`)} · ${item.process} ${item.machine}</td>
             <td>${formatNumber(item.quantity)} ea</td><td>${formatProductionPlanHours(item.minutes/60)}</td></tr>`;
         }).join("")}</tbody></table></details>`
@@ -4813,7 +4829,8 @@ function applyProductionAutoPlan() {
       return {...job, planRowVersion:1, purchaseOrderId:order.purchaseOrderId, orderRound:order.orderRound,
         clientName:order.clientName, productName:order.productName, orderQuantity:order.totalOrderQuantity,
         dueDate:order.endDate || "", deliveryType:order.deliveryType, dailyMinimumQuantity:order.dailyMinimumQuantity,
-        worker:"",workerType:"",packagingWorker:"",packagingWorkerType:"",machine:scheduled.machine,autoSchedule:scheduled};
+        worker:"",workerType:"",packagingWorker:"",packagingWorkerType:"",machine:scheduled.machine,
+        autoSchedule:{...scheduled, awaitingInbound:isProductionPlanOrderUnreceived(order)}};
     });
     const key = `${PRODUCTION_PLAN_STORAGE_PREFIX}:selected-job:${plan.factory}:${date}`;
     state.productionPlanNavigationDrafts.set(key,{factory:plan.factory,date,rowSelectionVersion:1,jobs:[...existing,...jobs],
