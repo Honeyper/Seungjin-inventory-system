@@ -100,6 +100,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
   { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
   { date:"2026-12-02", title:"업체별 자동 생산계획", items:["선택한 업체의 남은 발주량과 납기를 기준으로 오늘부터 공정별로 기계와 작업을 배치합니다. 날짜별 배치를 확인하고 적용한 뒤 계획 저장을 누르면 배치한 날짜를 함께 저장합니다."] },
@@ -3395,9 +3396,10 @@ function getProductionPlanCalculations(job) {
   if (scheduled?.date === state.productionPlanDate && scheduled.orderId === job.purchaseOrderId
       && scheduled.stage === job.stage && scheduled.process === job.process) {
     const orderQuantity = window.SeungjinProductionPlanner.number(order?.totalOrderQuantity ?? job.orderQuantity);
-    return {orderQuantity, hourlyRate, targetQuantity:scheduled.quantity, hours:scheduled.minutes / 60,
+    const hours = scheduled.shiftHours ?? Math.max(8, Math.ceil(scheduled.minutes / 60));
+    return {orderQuantity, hourlyRate, targetQuantity:scheduled.quantity, hours, allocatedHours:scheduled.minutes / 60,
       totalHours:hourlyRate > 0 ? orderQuantity / hourlyRate : null, remainingQuantity:scheduled.remainingBefore,
-      completionDate:scheduled.completionDate, mode:"scheduled", message:"자동 생산계획 배정"};
+      completionDate:scheduled.completionDate, mode:"scheduled", message:hours > 8 ? "자동 생산계획 · 납기 대응 연장근무" : "자동 생산계획 배정"};
   }
   const input = {orderQuantity:order?.totalOrderQuantity, hourlyRate,
     completedProduction:getProductionPlanCumulativeActual(job, "actualProduction", {beforeDateOnly:true}),
@@ -4698,6 +4700,16 @@ function getProductionAutoPlanStages(order, start, ledger, factory, balance) {
   });
 }
 
+function canReplaceEarlierAutomaticPlan(job, date, eligibleIds) {
+  const scheduled = job.autoSchedule;
+  const hasEnteredDetails = details => details?.actualProduction != null || details?.actualWorkHours != null
+    || details?.lossMode === "manual" || details?.worker || details?.packagingWorker || details?.note;
+  return scheduled?.date === date && scheduled.shiftHours == null && scheduled.orderId === job.purchaseOrderId
+    && scheduled.stage === job.stage && scheduled.process === job.process && scheduled.machine === job.machine
+    && eligibleIds.has(job.purchaseOrderId) && !hasEnteredDetails(job)
+    && !Object.values(job.stageDrafts || {}).some(hasEnteredDetails);
+}
+
 async function previewProductionAutoPlan() {
   const dialog = productionAutoPlanDialog;
   if (productionAutoPlanLoad?.orders !== "ready" || productionAutoPlanLoad.products !== "ready") return;
@@ -4745,6 +4757,16 @@ async function previewProductionAutoPlan() {
         issues.push({id:order.purchaseOrderId,message:error.message});
       }
     }
+    const eligibleIds = new Set(orders.map(order => order.id));
+    const replacedDates = new Set();
+    for (const [date, snapshot] of snapshots) {
+      const replaced = snapshot.jobs.filter(job => job.planRowVersion === 1 && canReplaceEarlierAutomaticPlan(job, date, eligibleIds));
+      if (!replaced.length) continue;
+      const replacedJobs = new Set(replaced);
+      snapshots.set(date, { ...snapshot, jobs:snapshot.jobs.filter(job => !replacedJobs.has(job)),
+        deletedRowKeys:[...(snapshot.deletedRowKeys || []), ...replaced.map(getProductionPlanRowDraftKey)] });
+      replacedDates.add(date);
+    }
     const fixedDays = new Map();
     const otherFactories = ledger.filter(snapshot => snapshot.factory !== factory && snapshot.date >= start);
     for (const snapshot of [...snapshots.values(), ...otherFactories]) {
@@ -4779,28 +4801,30 @@ async function previewProductionAutoPlan() {
       days.set(item.date,rows);
     }
     preview.innerHTML = `<p><strong>${formatNumber(days.size)}일 · ${formatNumber(result.assignments.length)}개 작업 배정</strong></p>
+      ${replacedDates.size ? "<p>계획을 적용하면 선택한 업체의 기존 자동 배치 중 작업자나 실적을 입력하지 않은 작업을 새 근무시간으로 갱신합니다.</p>" : ""}
       ${issues.length ? `<details open><summary>확인 필요 ${issues.length}건</summary><ul>${issues.map(issue => {
         const order = selectedOrders.get(issue.id);
         const orderLabel = [order.productName, order.orderRound || issue.id, isProductionPlanOrderUnreceived(order) ? "미입고" : "", issue.message];
         return `<li>${escapeHtml(orderLabel.filter(Boolean).join(" · "))}</li>`;
       }).join("")}</ul></details>` : ""}
       ${days.size ? `<details open><summary>날짜별 배치</summary>
-        <table><thead><tr><th>날짜</th><th>업체 · 제품 · 발주</th><th>납기</th><th>공정 · 기계</th><th>목표 수량</th><th>예상 작업시간</th></tr></thead>
+        <table><thead><tr><th>날짜</th><th>업체 · 제품 · 발주</th><th>납기</th><th>공정 · 기계</th><th>목표 수량</th><th>근무시간</th></tr></thead>
         <tbody>${result.assignments.map(item => {
           const order = selectedOrders.get(item.orderId);
           const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : order.endDate || "미정";
           return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,order.productName,order.orderRound].filter(Boolean).join(" · "))}
             ${isProductionPlanOrderUnreceived(order) ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
             <td>${escapeHtml(due)}</td><td>${escapeHtml(item.stageLabel || `${item.stage}도`)} · ${item.process} ${item.machine}</td>
-            <td>${formatNumber(item.quantity)} ea</td><td>${formatProductionPlanHours(item.minutes/60)}</td></tr>`;
+            <td>${formatNumber(item.quantity)} ea</td><td>${item.shiftHours}시간</td></tr>`;
         }).join("")}</tbody></table></details>`
           : "<p>새로 배치할 작업이 없습니다. 기존 계획과 확인 필요 항목을 확인해주세요.</p>"}`;
+    for (const date of replacedDates) if (!days.has(date)) days.set(date, []);
     const savedValues = new Map([...days.keys()].map(date => {
       const key = `${PRODUCTION_PLAN_STORAGE_PREFIX}:selected-job:${factory}:${date}`;
       const draft = state.productionPlanNavigationDrafts?.get(key);
       return [key, draft?.autoBatch ? draft.savedValue : localStorage.getItem(key)];
     }));
-    productionAutoPlanPreview = {factory,start,days,snapshots,selectedOrders,savedValues};
+    productionAutoPlanPreview = {factory,start,days,snapshots,selectedOrders,savedValues,firstDate:result.assignments[0]?.date || [...days.keys()].sort()[0]};
     preview.hidden = false;
     apply.disabled = !days.size;
   } catch (error) {
@@ -4837,7 +4861,7 @@ function applyProductionAutoPlan() {
       deletedRowKeys:snapshot?.deletedRowKeys || [], autoBatch:true, savedValue:plan.savedValues.get(key)});
   }
   productionAutoPlanDialog.close();
-  state.productionPlanDate = plan.days.keys().next().value;
+  state.productionPlanDate = plan.firstDate;
   if (productionPlanDate) productionPlanDate.value = state.productionPlanDate;
   loadProductionPlanDraft();
   productionPlanStatus.textContent = `${plan.days.size}일의 자동 계획을 적용했습니다. 계획 저장을 누르면 적용한 날짜를 함께 저장합니다.`;

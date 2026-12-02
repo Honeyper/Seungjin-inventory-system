@@ -1,5 +1,6 @@
 (function (root) {
   const dayMs = 86_400_000;
+  const regularMinutes = 8 * 60;
   const dateAt = time => new Date(time).toISOString().slice(0, 10);
   const dayNumber = date => Date.parse(`${date}T00:00:00Z`);
   const quantityAt = (rate, minutes) => Math.floor(rate * minutes / 60 + 1e-7);
@@ -18,13 +19,16 @@
       days.push({ date, type, saturday: type === "weekend" && new Date(time).getUTCDay() === 6 });
     }
 
-    function allocate({ saturday = false, weekdayHours = 8 } = {}) {
+    function allocate({ saturdayOrders = new Set(), overtime = new Map(), dateLimits = new Map() } = {}) {
       const elapsedWorkdays = new Map();
-      let workingDays = 0;
+      let weekdays = 0;
+      let saturdays = 0;
       for (const day of days) {
-        const open = day.type === "weekday" || (saturday && day.saturday);
-        elapsedWorkdays.set(day.date, {before:workingDays, through:workingDays + Number(open)});
-        workingDays += Number(open);
+        const beforeWeekdays = weekdays;
+        const beforeSaturdays = saturdays;
+        weekdays += Number(day.type === "weekday");
+        saturdays += Number(day.saturday);
+        elapsedWorkdays.set(day.date, {beforeWeekdays, beforeSaturdays, weekdays, saturdays});
       }
       const reservations = new Map();
       for (const day of days) {
@@ -54,7 +58,6 @@
       }));
       const assignments = [];
       for (const day of days) {
-        const minutes = day.type === "weekday" ? weekdayHours * 60 : day.saturday && saturday ? 480 : 0;
         const fixed = fixedDays.get(day.date) || [];
         const used = new Map();
         const fixedKeys = new Set();
@@ -74,9 +77,12 @@
           for (const item of order.stages) item.remaining = Math.max(0, item.remaining - (item.booked.get(day.date) || 0));
           if (!order.stages.some(item => item.remaining > 0)) order.completedOn = day.date;
           if (!stage.remaining || !stage.uncovered || fixedKeys.has(orderKey({purchaseOrderId:order.id,stage:stage.stage}))) continue;
-          if (!minutes || (day.type !== "weekday" && (!order.dueDate || day.date > order.dueDate))) continue;
+          const canUseSaturday = saturdayOrders.has(order.id);
+          if (day.type !== "weekday" && !(day.saturday && canUseSaturday && day.date <= order.dueDate)) continue;
+          const currentDay = elapsedWorkdays.get(day.date);
+          const dueDay = elapsedWorkdays.get(order.dueDate) || {weekdays, saturdays};
           const remainingDays = !order.dueDate ? Infinity : order.dueDate < day.date ? 0
-            : (elapsedWorkdays.get(order.dueDate)?.through ?? workingDays) - elapsedWorkdays.get(day.date).before;
+            : dueDay.weekdays - currentDay.beforeWeekdays + (canUseSaturday ? dueDay.saturdays - currentDay.beforeSaturdays : 0);
           const workDays = order.stages.reduce((sum, item) => sum + (item.remaining ? Math.ceil(item.remaining / (item.rate * 8)) : 0), 0);
           pending.push({ order, stage, slack: remainingDays - workDays });
         }
@@ -85,7 +91,10 @@
           || a.order.id.localeCompare(b.order.id));
         const deliveredToday = new Map();
         for (const {order, stage} of pending) {
-          const eligibleMinutes = (order.dueDate && day.date <= order.dueDate) || order.dailyMinimum ? minutes : Math.min(480, minutes);
+          const canExtend = day.type === "weekday" && (order.dailyMinimum || (order.dueDate && day.date <= order.dueDate));
+          const eligibleMinutes = canExtend
+            ? dateLimits.get(order.id)?.get(day.date) ?? overtime.get(order.id) ?? regularMinutes
+            : regularMinutes;
           const equipment = machines[stage.process] || [];
           const required = Math.ceil(stage.uncovered / stage.rate * 60 - 1e-7);
           const candidates = equipment.map(machine => ({
@@ -110,7 +119,8 @@
           stage.remaining -= quantity;
           stage.uncovered -= quantity;
           assignments.push({ date: day.date, orderId: order.id, stage: stage.stage, process: stage.process,
-            machine: machine.machine, stageLabel:stage.label, quantity, minutes: workMinutes, remainingBefore });
+            machine: machine.machine, stageLabel:stage.label, quantity, minutes: workMinutes,
+            shiftHours:Math.max(8, Math.ceil((taken + workMinutes) / 60)), remainingBefore });
           if (stage === order.stages.at(-1)) deliveredToday.set(order.id, quantity);
           if (!order.stages.some(item => item.remaining > 0)) order.completedOn = day.date;
         }
@@ -133,17 +143,47 @@
       return { assignments, orders: work, lastDate: days.at(-1)?.date || "" };
     }
 
-    const score = result => [
-      result.orders.filter(order => order.lateQuantity > 0 || order.remaining > 0 || order.dailyShortfall > 0).length,
-      result.orders.reduce((total, order) => total + order.lateQuantity + order.remaining + order.dailyShortfall, 0)
-    ];
+    const shortage = order => order.lateQuantity + order.dailyShortfall;
+    const keepsDeadlines = (previous, next) => next.orders.every((order, index) =>
+      order.lateQuantity <= previous.orders[index].lateQuantity && order.dailyShortfall <= previous.orders[index].dailyShortfall);
     let best = allocate();
-    for (const profile of [{saturday:true}, {saturday:true,weekdayHours:9}, {saturday:true,weekdayHours:10}]) {
-      const previous = score(best);
-      if (!previous.some(Boolean)) break;
-      const candidate = allocate(profile);
-      const next = score(candidate);
-      if (next[0] < previous[0] || (next[0] === previous[0] && next[1] < previous[1])) best = candidate;
+    const weekend = new Set(best.orders.filter(order => order.lateQuantity && order.dueDate >= startDate).map(order => order.id));
+    let saturdayOrders = new Set();
+    if (weekend.size) {
+      const candidate = allocate({saturdayOrders:weekend});
+      if (keepsDeadlines(best, candidate) && candidate.orders.some((order, index) => shortage(order) < shortage(best.orders[index]))) {
+        best = candidate;
+        saturdayOrders = weekend;
+      }
+    }
+
+    const overtime = new Map();
+    const dateLimits = new Map();
+    const candidates = best.orders.map((order, index) => ({order, index}))
+      .filter(({order}) => order.dailyShortfall || (order.lateQuantity && order.dueDate >= startDate))
+      .sort((a,b) => (a.order.dueDate || startDate).localeCompare(b.order.dueDate || startDate));
+    // Only extend a shift when the extra time closes the dated or daily production shortfall.
+    for (const minutes of [540, 600]) {
+      for (const {order, index} of candidates) {
+        if (!shortage(best.orders[index])) continue;
+        overtime.set(order.id, minutes);
+        const candidate = allocate({saturdayOrders, overtime, dateLimits});
+        if (!shortage(candidate.orders[index]) && keepsDeadlines(best, candidate)) best = candidate;
+        else overtime.delete(order.id);
+      }
+    }
+
+    // Step earlier provisional extensions back to 8 or 9 when the same deadlines still fit.
+    const extendedShifts = best.assignments.filter(job => job.shiftHours > 8).reverse();
+    for (const {orderId, date, shiftHours} of extendedShifts) {
+      const limits = dateLimits.get(orderId) || new Map();
+      if (!dateLimits.has(orderId)) dateLimits.set(orderId, limits);
+      for (let minutes = regularMinutes; minutes < shiftHours * 60; minutes += 60) {
+        limits.set(date, minutes);
+        const candidate = allocate({saturdayOrders, overtime, dateLimits});
+        if (keepsDeadlines(best, candidate)) { best = candidate; break; }
+        limits.delete(date);
+      }
     }
     return best;
   }

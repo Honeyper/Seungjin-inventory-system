@@ -39,14 +39,41 @@ test("the next process starts after its preceding process and counts the exact l
   assert.equal(plan.orders[0].lateQuantity, 0);
 });
 
-test("extended work is limited to cases where it reduces shortages", () => {
-  const ordinary = makePlan([order("A", [stage(8000)], date)]);
-  const extended = makePlan([order("A", [stage(9000)], date)]);
-  const short = makePlan([order("A", [stage(12000)], date)]);
-  assert.equal(ordinary.assignments[0].minutes, 480);
-  assert.equal(extended.assignments[0].minutes, 540);
-  assert.equal(short.assignments[0].minutes, 600);
-  assert.equal(short.orders[0].lateQuantity, 2000);
+test("an order uses the shortest shift that can meet its due date", () => {
+  for (const [quantity, hours, minutes] of [[8000,8,480], [8650,9,519], [9600,10,576]]) {
+    const plan = makePlan([order("A", [stage(quantity)], date)]);
+    assert.equal(plan.assignments[0].minutes, minutes);
+    assert.equal(plan.assignments[0].shiftHours, hours);
+    assert.equal(plan.orders[0].lateQuantity, 0);
+  }
+  const impossible = makePlan([order("A", [stage(12000)], date)]);
+  assert.equal(impossible.assignments[0].shiftHours, 8);
+  assert.equal(impossible.orders[0].lateQuantity, 4000);
+});
+
+test("one order getting overtime does not extend other orders, including unreachable deadlines", () => {
+  const orders = [
+    order("impossible", [{...stage(401406),rate:3.5}], "2026-12-07"),
+    order("urgent", [stage(9700)], date),
+    order("foil-a", [{...stage(6050, foil),rate:700}], "2026-12-10"),
+    order("foil-b", [{...stage(11200, foil),rate:700}], "2026-12-11")
+  ];
+  const plan = makePlan(orders, {machines:{[silk]:["1호기","2호기"], [foil]:["1호기","2호기"]}});
+  assert.deepEqual(plan.assignments.filter(job => job.shiftHours > 8).map(job => [job.orderId, job.shiftHours]), [["urgent",10]]);
+  assert.equal(plan.assignments.find(job => job.orderId === "foil-a").quantity, 5600);
+  assert.ok(plan.orders.find(item => item.id === "impossible").lateQuantity > 0);
+});
+
+test("overtime is removed from workdays whose regular shift can still meet the due date", () => {
+  const plan = makePlan([order("A", [stage(16900)], "2026-12-03")]);
+  assert.deepEqual(plan.assignments.map(job => job.shiftHours).sort(), [8,9]);
+  const longer = makePlan([order("A", [stage(18500)], "2026-12-03")]);
+  assert.deepEqual(longer.assignments.map(job => job.shiftHours).sort(), [10,9]);
+});
+
+test("jobs sharing a machine use minute capacity but display the shift they need", () => {
+  const plan = makePlan([order("A", [stage(6000)], date), order("B", [stage(2800)], date)]);
+  assert.deepEqual(plan.assignments.map(job => [job.orderId, job.minutes, job.shiftHours]), [["A",360,8],["B",168,9]]);
 });
 
 test("Saturday can cover a shortage while a configured holiday stays free", () => {
@@ -55,7 +82,7 @@ test("Saturday can cover a shortage while a configured holiday stays free", () =
   assert.deepEqual(plan.assignments.map(job => [job.date, job.minutes]), [["2026-12-04", 480], ["2026-12-05", 480]]);
   const holiday = makePlan([work], {startDate:"2026-12-04", extraHolidays:["2026-12-05"]});
   assert.ok(holiday.assignments.every(job => job.date !== "2026-12-05"));
-  assert.equal(holiday.orders[0].lateQuantity, 6000);
+  assert.equal(holiday.orders[0].lateQuantity, 8000);
 });
 
 
@@ -75,4 +102,18 @@ test("company counts include unreceived orders with a delivery balance", () => {
 
   assert.deepEqual(Array.from(admin.getProductionAutoPlanOrders(), item => item.purchaseOrderId), ["zero", "partial", "unknown"]);
   assert.deepEqual(Array.from(admin.getProductionAutoPlanClientCounts(), count => [...count]), [["케이알", 3, 1]]);
+});
+
+
+test("recalculation can refresh legacy automatic rows while preserving manually edited or current work", () => {
+  const {canReplaceEarlierAutomaticPlan} = loadFunctions(adminSource, ["canReplaceEarlierAutomaticPlan"]);
+  const scheduled = {date, orderId:"A", stage:1, process:silk, machine:"1호기"};
+  const row = {purchaseOrderId:"A", stage:1, process:silk, machine:"1호기", autoSchedule:scheduled};
+  const selected = new Set(["A"]);
+  assert.equal(canReplaceEarlierAutomaticPlan(row, date, selected), true);
+  assert.equal(canReplaceEarlierAutomaticPlan({...row, worker:"작업자"}, date, selected), false);
+  assert.equal(canReplaceEarlierAutomaticPlan({...row, actualProduction:0}, date, selected), false);
+  assert.equal(canReplaceEarlierAutomaticPlan({...row, machine:"2호기"}, date, selected), false);
+  assert.equal(canReplaceEarlierAutomaticPlan({...row, autoSchedule:{...scheduled, shiftHours:8}}, date, selected), false);
+  assert.equal(canReplaceEarlierAutomaticPlan(row, date, new Set(["B"])), false);
 });
