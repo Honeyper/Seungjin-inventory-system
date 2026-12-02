@@ -3,6 +3,7 @@
   const maxRows = 100;
   const quantityFields = new Set(["quantity", "boxes"]);
   const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const printQuantity = (value, unit) => value === "" ? unit : `${formatQuantity(value)} ${unit}`;
 
   function create({ view, today, request, chooseProduct, getProductByCode, escape, storageKey }) {
     const dateInput = view.querySelector("#movementPlanDate");
@@ -114,8 +115,8 @@
           const isInbound = direction === "inbound";
           const headers = ["시간", "제품명", ...(isInbound ? ["입고처"] : []), "수량 (EA)", "박스", "확인", "특이사항"];
           const rows = day.rows[direction].filter(hasRowContent).map(row => {
-            const values = [row.time, row.productName, ...(isInbound ? [inboundCompany(row)] : []),
-              formatQuantity(row.quantity), formatQuantity(row.boxes), row.confirmed ? "완료" : "", row.note];
+            const values = [row.time || "__:__", row.productName, ...(isInbound ? [inboundCompany(row)] : []),
+              printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? "완료" : "", row.note];
             return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
           });
           return `<table class="movement-plan-print-table${isInbound ? " is-inbound" : ""}">
