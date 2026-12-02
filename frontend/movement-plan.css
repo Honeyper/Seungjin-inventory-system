@@ -6,6 +6,11 @@
   flex-wrap: wrap;
 }
 
+.movement-plan-toolbar-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .movement-plan-views {
   display: flex;
   flex-wrap: wrap;
@@ -353,4 +358,84 @@
   .movement-plan-section {
     padding-inline: 0.6rem;
   }
+}
+
+@media print {
+  @page movement-plan {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html:has(> body.printing-movement-plan),
+  body.printing-movement-plan {
+    width: auto;
+    min-height: 0;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    zoom: 1;
+  }
+
+  body.printing-movement-plan > #inboundQrModal {
+    display: none !important;
+  }
+
+  body.printing-movement-plan > #movementPlanPrint {
+    display: block !important;
+    page: movement-plan;
+    color: #111;
+    font-size: 10pt;
+  }
+
+  #movementPlanPrint,
+  #movementPlanPrint * {
+    visibility: visible;
+  }
+
+  #movementPlanPrint h1 {
+    margin: 0 0 2mm;
+    font-size: 18pt;
+  }
+
+  #movementPlanPrint p {
+    margin: 0 0 5mm;
+  }
+
+  .movement-plan-print-table {
+    width: 100%;
+    margin: 0 0 5mm;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .movement-plan-print-table caption {
+    margin-bottom: 2mm;
+    font-size: 13pt;
+    font-weight: 600;
+    text-align: left;
+    break-after: avoid;
+  }
+
+  .movement-plan-print-table thead { display: table-header-group; }
+  .movement-plan-print-table tr { break-inside: avoid; }
+
+  .movement-plan-print-table th,
+  .movement-plan-print-table td {
+    padding: 1.8mm 2mm;
+    border: 0.2mm solid #8994a2;
+    overflow-wrap: anywhere;
+  }
+
+  .movement-plan-print-table th { background: #edf1f5; }
+  .movement-plan-print-table th:first-child { width: 9%; }
+  .movement-plan-print-table th:nth-child(2) { width: 34%; }
+  .movement-plan-print-table.is-inbound th:nth-child(3) { width: 16%; }
+  .movement-plan-print-table th:nth-last-child(4) { width: 12%; }
+  .movement-plan-print-table th:nth-last-child(3) { width: 9%; }
+  .movement-plan-print-table th:nth-last-child(2) { width: 8%; }
+  .movement-plan-print-table td:first-child,
+  .movement-plan-print-table td:nth-last-child(2) { text-align: center; }
+  .movement-plan-print-table td:nth-last-child(3),
+  .movement-plan-print-table td:nth-last-child(4) { text-align: right; }
+  .movement-plan-print-table td:last-child { white-space: pre-wrap; }
 }

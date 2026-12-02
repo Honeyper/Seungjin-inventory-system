@@ -10,6 +10,8 @@
     const tables = view.querySelector("#movementPlanTables");
     const status = view.querySelector("#movementPlanStatus");
     const save = view.querySelector("[data-movement-save]");
+    const print = view.querySelector("[data-movement-print]");
+    const printSheet = document.querySelector("#movementPlanPrint");
     const reload = view.querySelector("[data-movement-reload]");
     const viewButtons = view.querySelectorAll("[data-movement-view]");
     const days = new Map();
@@ -55,8 +57,12 @@
       return Boolean(row.productName && (row.quantity !== "" || row.boxes !== ""));
     }
 
+    function hasRowContent(row) {
+      return Boolean(row.productName || row.inboundCompany || row.quantity !== "" || row.boxes !== "" || row.note || row.confirmed);
+    }
+
     function isIncomplete(row) {
-      return Boolean(row.productName || row.inboundCompany || row.quantity !== "" || row.boxes !== "" || row.note || row.confirmed) && !isReady(row);
+      return hasRowContent(row) && !isReady(row);
     }
 
     function inboundCompany(row) {
@@ -82,6 +88,7 @@
       status.textContent = day?.message || "";
       status.dataset.error = String(Boolean(day?.error));
       save.disabled = !day?.loaded || !day.dirty || day.saving || day.error === "conflict";
+      print.disabled = !day?.loaded;
       reload.hidden = !["load", "conflict"].includes(day?.error);
     }
 
@@ -93,6 +100,32 @@
       tables.querySelectorAll("[data-movement-section]").forEach(section => {
         section.hidden = planView !== "all" && planView !== section.dataset.movementSection;
       });
+    }
+
+    function printPlan() {
+      const day = current();
+      if (!day?.loaded) return;
+
+      const title = directions[planView] || "입출고 계획";
+      const dateLabel = new Intl.DateTimeFormat("ko-KR", { dateStyle: "full" }).format(new Date(`${date}T12:00:00`));
+      printSheet.innerHTML = `<h1>${title}</h1><p>${escape(dateLabel)}</p>` + Object.entries(directions)
+        .filter(([direction]) => planView === "all" || direction === planView)
+        .map(([direction, heading]) => {
+          const isInbound = direction === "inbound";
+          const headers = ["시간", "제품명", ...(isInbound ? ["입고처"] : []), "수량 (EA)", "박스", "확인", "특이사항"];
+          const rows = day.rows[direction].filter(hasRowContent).map(row => {
+            const values = [row.time, row.productName, ...(isInbound ? [inboundCompany(row)] : []),
+              formatQuantity(row.quantity), formatQuantity(row.boxes), row.confirmed ? "완료" : "", row.note];
+            return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
+          });
+          return `<table class="movement-plan-print-table${isInbound ? " is-inbound" : ""}">
+            ${planView === "all" ? `<caption>${heading}</caption>` : ""}
+            <thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+            <tbody>${rows.join("") || `<tr><td colspan="${headers.length}">등록된 계획이 없습니다.</td></tr>`}</tbody>
+          </table>`;
+        }).join("");
+      document.body.classList.add("printing-movement-plan");
+      window.print();
     }
 
     function render() {
@@ -280,6 +313,11 @@
       updatePlanView();
     }));
     save.addEventListener("click", () => void saveDay());
+    print.addEventListener("click", printPlan);
+    window.addEventListener("afterprint", () => {
+      document.body.classList.remove("printing-movement-plan");
+      printSheet.replaceChildren();
+    });
     reload.addEventListener("click", () => {
       const day = current();
       if (day?.error === "load") void showDate(date);
