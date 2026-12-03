@@ -142,6 +142,7 @@ const state = {
   dashboardSnapshot: null,
   dashboardLoadedAt: 0,
   dashboardStateVersion: null,
+  pendingShippingStateVersion: null,
   dashboardLoadPromise: null,
   filteredRows: [],
   scannedShippingRows: [],
@@ -1199,6 +1200,7 @@ function logout() {
   state.dashboardSnapshot = null;
   state.dashboardLoadedAt = 0;
   state.dashboardStateVersion = null;
+  state.pendingShippingStateVersion = null;
   dashboardQrIndex = null;
   state.dashboardLoadPromise = null;
   state.filteredRows = [];
@@ -1243,6 +1245,7 @@ function showShipping() {
   startShippingClock();
   applyShippingFilters();
   void refreshDashboardInBackground();
+  if (!state.scannedShippingRows.some(isShippingItemPending)) void restoreMobilePendingShipping();
 }
 
 function showInventoryMove() {
@@ -1386,20 +1389,24 @@ async function loadShippingDashboard(options = {}) {
       const baselineVersion = baseline ? getDashboardStateVersion(baseline.stateVersion) : null;
       const canReadDelta = baseline?.summary && baselineVersion !== null && window.SeungjinInventoryIncremental;
       const response = await requestApi("getInventoryDashboard", {
-        knownStateVersion: checkedVersion, responseFormat: "mobile-box-table-v1",
+        knownStateVersion: checkedVersion, responseFormat: "inventory-box-table-v1",
         ...(canReadDelta ? {allowInventoryDelta:true,deltaSinceVersion:baselineVersion} : {})
       });
       if (state.user !== currentUser) return false;
       if (loadRevision !== (state.shippingMutationRevision || 0)) return false;
-      const data = response.inventoryDelta
-        ? window.SeungjinInventoryIncremental.merge(baseline, response) : response;
-      state.dashboard = expandMobileDashboard(data);
+      const { format, boxTable, ...fields } = response;
+      const decoded = { ...fields, rows: expandMobileDashboard(response) };
+      const data = decoded.inventoryDelta
+        ? window.SeungjinInventoryIncremental.merge(baseline, decoded) : decoded;
+      state.dashboard = data.rows;
       state.dashboardSnapshot = data.summary ? {...data,stateVersion:checkedVersion,rows:state.dashboard} : null;
       state.dashboardLoadedAt = Date.now();
       // Use the version read before the rows so a concurrent write cannot mark old rows as current.
       state.dashboardStateVersion = checkedVersion;
       dashboardQrIndex = null;
-      syncPendingShippingRowsFromDashboard();
+      if (!Number.isSafeInteger(state.pendingShippingStateVersion) || checkedVersion >= state.pendingShippingStateVersion) {
+        syncPendingShippingRowsFromDashboard();
+      }
       syncScannedMoveRowsFromDashboard();
       applyShippingFilters();
       saveDashboardCache(data);
@@ -1425,6 +1432,25 @@ async function loadShippingDashboard(options = {}) {
     if (state.dashboardLoadPromise === loadPromise) {
       state.dashboardLoadPromise = null;
     }
+  }
+}
+
+async function restoreMobilePendingShipping() {
+  if (!window.SeungjinDataGateway?.canRead("getMobilePendingShipping")) return false;
+  const user = state.user;
+  const revision = state.shippingMutationRevision || 0;
+  try {
+    const response = await requestApi("getMobilePendingShipping");
+    if (!Array.isArray(response?.rows) || state.user !== user ||
+      (state.shippingMutationRevision || 0) !== revision ||
+      (Number.isSafeInteger(response.stateVersion) && state.dashboardStateVersion > response.stateVersion)) return false;
+    const rows = expandMobileDashboard(response);
+    state.pendingShippingStateVersion = response.stateVersion;
+    syncPendingShippingRowsFromDashboard(rows);
+    applyShippingFilters();
+    return true;
+  } catch (error) {
+    return false;
   }
 }
 
@@ -1521,9 +1547,14 @@ async function handleRefreshShipping() {
   elements.refreshShippingButton.classList.add("is-loading");
 
   try {
-    const didRefresh = await loadShippingDashboard({ silent: true });
-    if (didRefresh) {
+    const [didRefresh, restoredPending] = await Promise.all([
+      loadShippingDashboard({ silent: true, suppressToast: true }),
+      restoreMobilePendingShipping()
+    ]);
+    if (didRefresh || restoredPending) {
       showToast("출고 목록을 새로고침했습니다.");
+    } else {
+      showToast("출고 목록을 불러오지 못했습니다.");
     }
   } finally {
     elements.refreshShippingButton.disabled = false;
@@ -7091,8 +7122,8 @@ async function ensureDashboardLoaded() {
   }
 }
 
-function syncPendingShippingRowsFromDashboard() {
-  const pendingRows = state.dashboard.flatMap((row) => {
+function syncPendingShippingRowsFromDashboard(rows = state.dashboard) {
+  const pendingRows = rows.flatMap((row) => {
     const boxes = Array.isArray(row.activeShippingBoxes) ? row.activeShippingBoxes : [];
     return boxes
       .filter((box) => normalizeText(box?.rawStatus || box?.status).includes("출고대기"))
@@ -7109,7 +7140,7 @@ function syncPendingShippingRowsFromDashboard() {
   // Refresh every saved scan, including boxes completed from another device.
   const savedKeys = new Set(state.scannedShippingRows.map(getShippingCompositeBoxKey));
   const currentByKey = new Map();
-  for (const record of state.dashboard) {
+  for (const record of rows) {
     for (const box of getKnownBoxes(record)) {
       const key = getBoxPickerBoxKey(box, record);
       if (!savedKeys.has(key)) continue;
@@ -7995,7 +8026,7 @@ function saveLoginPreferences(credentials = null) {
 
 function expandMobileDashboard(data) {
   if (!Array.isArray(data?.rows)) return [];
-  if (data.format !== "mobile-box-table-v1") return data.rows;
+  if (!["mobile-box-table-v1", "inventory-box-table-v1"].includes(data.format)) return data.rows;
   if (!Array.isArray(data.boxTable)) throw new Error("재고 응답을 다시 확인해주세요.");
   return data.rows.map(source => {
     const row = {...source};
@@ -8033,7 +8064,8 @@ async function restoreCachedDashboard() {
     }
 
     state.dashboard = expandMobileDashboard(cached.dashboard);
-    state.dashboardSnapshot = cached.dashboard.summary ? {...cached.dashboard,stateVersion:getDashboardStateVersion(cached.stateVersion),rows:state.dashboard} : null;
+    const { format, boxTable, ...dashboard } = cached.dashboard;
+    state.dashboardSnapshot = dashboard.summary ? {...dashboard,stateVersion:getDashboardStateVersion(cached.stateVersion),rows:state.dashboard} : null;
     state.dashboardLoadedAt = savedAt;
     state.dashboardStateVersion = getDashboardStateVersion(cached.stateVersion);
     dashboardQrIndex = null;

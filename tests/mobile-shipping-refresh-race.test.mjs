@@ -74,3 +74,47 @@ test('mobile refresh merges changed products without downloading or losing uncha
  app.invalidateShippingDashboardRead();const next=app.loadShippingDashboard({silent:true});requests[2].resolve({stateVersion:102});await new Promise(setImmediate);
  assert.equal(requests[3].payload.allowInventoryDelta,undefined);requests[3].resolve({stateVersion:102,rows:[]});await next;
 });
+
+test("mobile keeps pending boxes when packed full inventory receives a packed delta", async () => {
+  const { app, reads } = setup();
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/inventory-incremental.js", import.meta.url), "utf8"), app);
+  app.getDashboardStateVersion = Number;
+  const pendingBox = { boxId: "A-B001", quantity: 40, rawStatus: "출고대기" };
+  const changedBox = { boxId: "B-B001", quantity: 20, rawStatus: "보관" };
+  const lot = (id, index, quantity) => ({
+    managementId: id, productId: id, storage: "A", allShippingBoxes: [index],
+    activeShippingBoxes: [index], currentTotalQuantity: quantity, currentBoxCount: 1,
+    countsAsInventory: true
+  });
+  const versionA = app.loadShippingDashboard();
+  reads[0].resolve({
+    format: "mobile-box-table-v1", stateVersion: 4, summary: { totalBoxes: 2 },
+    boxTable: [pendingBox, changedBox], rows: [lot("A", 0, 40), lot("B", 1, 20)]
+  });
+  assert.equal(await versionA, true);
+  assert.equal(app.state.dashboardSnapshot.format, undefined);
+  app.state.dashboardSnapshot.stateVersion = 4;
+
+  const versionB = app.loadShippingDashboard();
+  reads[1].resolve({
+    format: "inventory-box-table-v1", stateVersion: 5, inventoryDelta: { fromVersion: 4, productIds: ["B"] },
+    boxTable: [{ ...changedBox, quantity: 10 }], rows: [lot("B", 0, 10)]
+  });
+  assert.equal(await versionB, true);
+  assert.deepEqual(Array.from(app.state.dashboard, row => row.activeShippingBoxes[0].quantity), [40, 10]);
+  assert.equal(app.state.dashboard[0].activeShippingBoxes[0].rawStatus, "출고대기");
+  assert.equal(app.state.dashboardSnapshot.summary.totalQuantity, 50);
+});
+
+test("mobile restores server pending boxes without requiring the complete inventory to load", async () => {
+  const { app, reads } = setup();
+  app.window.SeungjinDataGateway = { canRead: action => action === "getMobilePendingShipping" };
+  app.state.scannedShippingRows = [];
+  app.syncPendingShippingRowsFromDashboard = rows => { app.state.scannedShippingRows = rows.flatMap(row => row.activeShippingBoxes); };
+  const restored = app.restoreMobilePendingShipping();
+  reads[0].resolve({ format: "mobile-box-table-v1", rows: [{ activeShippingBoxes: [0] }],
+    boxTable: [{ boxId: "B001", rawStatus: "출고대기" }] });
+  assert.equal(await restored, true);
+  assert.equal(app.state.dashboard.length, 0);
+  assert.equal(app.state.scannedShippingRows[0].boxId, "B001");
+});

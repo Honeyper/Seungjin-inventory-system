@@ -13,6 +13,7 @@
     "getTodayInbounds",
     "getInventoryVersion",
     "getInventoryBoxByQr",
+    "getMobilePendingShipping",
     "getInboundBoxQrs",
     "getCommonContainerShipping",
     "getInventoryDashboard",
