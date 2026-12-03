@@ -6800,13 +6800,45 @@ async function handleQrValue(rawValue, options = {}) {
   state.scannerLastValue = value;
 
   try {
-    await ensureDashboardLoaded();
+    const canLookupBox = window.SeungjinDataGateway?.canRead("getInventoryBoxByQr");
+    try {
+      await ensureDashboardLoaded();
+    } catch (error) {
+      if (!canLookupBox) throw error;
+    }
     if (!isCurrentScan()) return;
     let matched = state.activeWorkflow === "inventoryMove"
       ? findInventoryMoveByQrValue(value)
       : findShippingByQrValue(value);
 
-    if (!matched) {
+    if (!matched && canLookupBox) {
+      const lookup = await requestApi("getInventoryBoxByQr", {
+        boxId: parsedIdentity.rawBoxId, managementId: parsedIdentity.managementId,
+        productId: parsedIdentity.productId, boxNumber: parsedIdentity.boxNumber
+      });
+      if (!isCurrentScan()) return;
+      if (lookup?.box) {
+        const { box, row } = lookup;
+        const status = normalizeText(box.rawStatus || box.status);
+        const message = /입고취소/.test(status) ? "입고 취소된 박스입니다."
+          : /폐기/.test(status) ? "폐기된 박스입니다."
+          : !row ? "박스 기록은 있지만 현재 처리할 수 있는 재고가 없습니다."
+          : workflow === "inventoryMove" && !getMovableBoxes(row).some(item => item.boxId === box.boxId)
+          ? "현재 상태에서는 재고수정할 수 없는 박스입니다." : "";
+        if (message) {
+          setScannerHelp(message);
+          showToast(message);
+          return;
+        }
+
+        // This is a full read of the matched lot, with no change to the whole-list version.
+        const sameInbound = item => item.managementId === row.managementId && item.productId === row.productId;
+        state.dashboard = [row, ...state.dashboard.filter(item => !sameInbound(item))];
+        matched = workflow === "inventoryMove"
+          ? buildInventoryMoveItem(row, box, parsedIdentity, value)
+          : buildScannedBoxItem(row, box, parsedIdentity, value);
+      }
+    } else if (!matched) {
       const refreshed = await loadShippingDashboard({ silent: true, suppressToast: true });
       if (!isCurrentScan()) return;
       if (refreshed) {
@@ -7021,6 +7053,12 @@ function restoreHardwareScannerQrValue(rawValue) {
     }
   } catch (error) {
     // A scanner can also be configured to emit only a box or management ID.
+  }
+
+  if (/^[a-z0-9:_-]+~[0-9a-f]{6}$/i.test(restored)) {
+    return [restored, restored.toUpperCase()].find(candidate =>
+      globalThis.SeungjinQrPayload?.parse?.(candidate).isValid
+    ) || text;
   }
 
   if (/^[a-z0-9:_-]+$/i.test(restored) && /\d/.test(restored)) {
@@ -7259,8 +7297,10 @@ function parseQrValue(rawValue) {
   const text = String(rawValue || "").trim();
   try {
     const parsed = JSON.parse(text);
+    const rawBoxId = String(parsed.b || parsed.boxId || "").trim();
     return {
-      boxId: normalizeScanValue(parsed.b || parsed.boxId),
+      rawBoxId,
+      boxId: normalizeScanValue(rawBoxId),
       managementId: normalizeScanValue(parsed.m || parsed.managementId),
       productId: normalizeScanValue(parsed.p || parsed.productId),
       boxNumber: String(parsed.n || parsed.number || "").trim(),
@@ -7269,8 +7309,10 @@ function parseQrValue(rawValue) {
     };
   } catch (error) {
     const qrPayload = globalThis.SeungjinQrPayload?.parse?.(text);
+    const rawBoxId = qrPayload?.boxId || text;
     return {
-      boxId: normalizeScanValue(qrPayload?.boxId || text),
+      rawBoxId,
+      boxId: normalizeScanValue(rawBoxId),
       managementId: "",
       productId: "",
       boxNumber: "",

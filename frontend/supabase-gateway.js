@@ -12,6 +12,7 @@
     "getPurchaseOrders",
     "getTodayInbounds",
     "getInventoryVersion",
+    "getInventoryBoxByQr",
     "getInboundBoxQrs",
     "getCommonContainerShipping",
     "getInventoryDashboard",

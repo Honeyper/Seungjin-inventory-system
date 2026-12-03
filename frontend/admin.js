@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-03", title:"모바일 박스 QR 조회 복구", items:["모바일 재고 목록에서 QR을 찾지 못하면 해당 박스와 입고 건을 운영 서버에서 직접 확인합니다."] },
   { date:"2026-12-03", title:"모바일 QR 출고대기 수정", items:["QR로 스캔한 박스를 출고대기로 등록할 때 출고 상태 확인 오류가 발생하던 문제를 수정했습니다."] },
   { date:"2026-12-03", title:"모바일에서 박스 입고 취소", items:["재고 수정에서 QR로 스캔한 박스 한 개의 입고를 취소하고 해당 수량을 재고와 발주 입고량에 반영합니다."] },
   { date:"2026-12-03", title:"발주관리 전송량 절감", items:["발주와 출고 합계만 한 번에 조회합니다. 발주관리 화면을 바로 열면 제품 목록은 제품 검색이 필요할 때 불러옵니다."] },

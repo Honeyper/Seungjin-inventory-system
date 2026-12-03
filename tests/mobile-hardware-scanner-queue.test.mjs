@@ -50,6 +50,8 @@ function scannerRuntime(t, workflow = "shipping") {
     SeungjinQrPayload: globalThis.SeungjinQrPayload,
     restoreHardwareScannerQrValue: (value) => String(value).trim(),
     parseQrValue: qr.parseQrValue, isParsedQrIdentityConsistent: qr.isParsedQrIdentityConsistent,
+    buildScannedBoxItem: qr.buildScannedBoxItem, buildInventoryMoveItem: qr.buildInventoryMoveItem,
+    getMovableBoxes: qr.getMovableBoxes, normalizeText: qr.normalizeText,
     ensureDashboardLoaded: async () => {}, loadShippingDashboard: async () => true,
     findShippingByQrValue(value) { calls.matched.push(value); return qr.findShippingByQrValue(value); },
     findInventoryMoveByQrValue(value) { calls.matched.push(value); return qr.findInventoryMoveByQrValue(value); },
@@ -242,4 +244,52 @@ test('소진된 공용용기 QR은 재출고 목록이나 출고 재등록에 �
  app.findShippingByQrValue=value=>{const row=find(value);row.scannedBox.commonContainerSource=true;row.scannedBox.quantity=0;return row;};
  scan(globalThis.SeungjinQrPayload.create(ids[0]));await app.processHardwareScannerQueue();
  assert.equal(state.scannedShippingRows.length,0);assert.equal(app.isHardwareScannerBusy(),false);assert.match(calls.messages.at(-1),/남은 수량이 없습니다/);
+});
+
+for (const workflow of ["shipping", "inventoryMove"]) {
+  test(`${workflow}: a box missing from the cached lot is restored by its exact QR`, async (t) => {
+    const { app, state, calls, scan, snapshot } = scannerRuntime(t, workflow);
+    const [row] = state.dashboard;
+    const [box] = row.allShippingBoxes;
+    state.dashboard = state.dashboard.slice(1);
+    const baseline = { rows: state.dashboard };
+    state.dashboardSnapshot = baseline;
+    app.window.SeungjinDataGateway = { canRead: action => action === "getInventoryBoxByQr" };
+    app.requestApi = async (action, payload) => {
+      assert.equal(action, "getInventoryBoxByQr");
+      assert.equal(payload.boxId, box.boxId);
+      return { box, row };
+    };
+    app.loadShippingDashboard = async () => assert.fail("A QR miss must not reload the entire inventory");
+    scan(globalThis.SeungjinQrPayload.create(box.boxId));
+    await app.processHardwareScannerQueue();
+
+    assert.deepEqual(Array.from(snapshot()), [box.boxId]);
+    assert.equal(state.dashboard[0], row);
+    assert.equal(state.dashboardSnapshot, baseline);
+    assert.deepEqual(calls.messages, []);
+  });
+}
+
+test("a retired box found on the server is reported without adding it to the scan list", async (t) => {
+  const { app, state, calls, scan, snapshot } = scannerRuntime(t);
+  const [box] = state.dashboard[0].allShippingBoxes;
+  state.dashboard = [];
+  app.window.SeungjinDataGateway = { canRead: () => true };
+  app.requestApi = async () => ({ box: { ...box, rawStatus: "입고취소" }, row: null });
+  scan(globalThis.SeungjinQrPayload.create(box.boxId));
+  await app.processHardwareScannerQueue();
+  assert.deepEqual(Array.from(snapshot()), []);
+  assert.equal(calls.messages.at(-1), "입고 취소된 박스입니다.");
+});
+
+test("Korean keyboard recovery still requires a valid checksum for the original box ID", () => {
+  const { restoreHardwareScannerQrValue } = loadFunctions(mobileSource, ["restoreHardwareScannerQrValue"], {
+    SeungjinQrPayload: globalThis.SeungjinQrPayload,
+    convertKoreanScannerCharacter: character => ({ "ㅑ": "i", "ㅜ": "n" })[character] || character.toLowerCase()
+  });
+  const label = globalThis.SeungjinQrPayload.create("IN-261201-T-001-B001");
+  assert.equal(restoreHardwareScannerQrValue(label.replace(/^IN/, "ㅑㅜ")), label);
+  const corrupt = label.replace(/^IN/, "ㅑㅜ").replace(/.$/, char => char === "0" ? "1" : "0");
+  assert.equal(restoreHardwareScannerQrValue(corrupt), corrupt);
 });

@@ -304,6 +304,45 @@ async function readInboundBoxQrs(payload: JsonRecord) {
   };
 }
 
+async function readInventoryBoxByQr(payload: JsonRecord) {
+  const boxId = String(payload.boxId || "").trim();
+  const managementId = String(payload.managementId || "").trim().toUpperCase();
+  const productId = String(payload.productId || "").trim().toUpperCase();
+  const boxNumber = String(payload.boxNumber || "").trim();
+  const validId = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,159}$/;
+  if ([boxId, managementId, productId].some(value => value && !validId.test(value)) ||
+    (boxNumber && !/^[0-9]{1,9}$/.test(boxNumber)) || (!boxId && !(managementId && Number(boxNumber) > 0))) {
+    return { box: null, row: null };
+  }
+
+  const boxFields = "box_id,management_id,product_id,storage,box_number,data";
+  const ids = Array.from(new Set([boxId, boxId.toUpperCase()]));
+  const boxFilter = boxId
+    ? ids.length === 1 ? `box_id=eq.${encodeURIComponent(boxId)}` : `box_id=in.${encodeURIComponent(`(${ids.join(",")})`)}`
+    : `management_id=eq.${encodeURIComponent(managementId)}&box_number=eq.${Number(boxNumber)}`;
+  const scopedProduct = productId ? `&product_id=eq.${encodeURIComponent(productId)}` : "";
+  const matches = await databaseRequest(`dev_inventory_boxes?${boxFilter}${scopedProduct}&select=${boxFields}&limit=2`) as JsonRecord[];
+  if (matches.length !== 1) return { box: null, row: null };
+
+  const [box] = mapInventoryBoxRows(matches);
+  if ((managementId && String(box.managementId).toUpperCase() !== managementId) ||
+      (boxNumber && Number(box.number) !== Number(boxNumber))) return { box: null, row: null };
+
+  if (isInboundCancelledBox(box) || /폐기/.test(box.rawStatus || box.status)) return { box, row: null };
+  const lot = `management_id=eq.${encodeURIComponent(box.managementId)}&product_id=eq.${encodeURIComponent(box.productId)}`;
+  const [records, siblings, products] = await Promise.all([
+    databaseRows(`dev_inventory_records?${lot}&select=record_key,storage,data&order=record_key`),
+    databaseRows(`dev_inventory_boxes?${lot}&select=${boxFields}&order=box_number,box_id`),
+    databaseRows(`dev_products?product_id=eq.${encodeURIComponent(box.productId)}&select=data`)
+  ]);
+  const boxes = mapInventoryBoxRows(siblings);
+  const currentBox = boxes.find(item => item.boxId === box.boxId);
+  if (!currentBox) return { box: null, row: null };
+  const dashboard = buildInventoryDashboard(mapInventoryRecordRows(records), boxes, products.map(item => item.data));
+  const row = dashboard.rows[0] || null;
+  return { box: row?.allShippingBoxes.find(item => item.boxId === box.boxId) || currentBox, row };
+}
+
 async function loadFullCanonicalState() {
   return await databaseRequest("rpc/read_dev_canonical_state", {
     method: "POST",
@@ -1182,6 +1221,10 @@ async function handleRequest(request: Request) {
 
   if (action === "getCommonContainerShipping") {
     return jsonResponse(request, { ok: true, data: await readCommonContainerShipping(payload) });
+  }
+
+  if (action === "getInventoryBoxByQr") {
+    return jsonResponse(request, { ok: true, data: await readInventoryBoxByQr(payload) });
   }
 
   if (action === "getInboundBoxQrs") {
