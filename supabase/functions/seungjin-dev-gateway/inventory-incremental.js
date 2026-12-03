@@ -9,7 +9,7 @@ export async function readInventoryDelta(payload, version, databaseRows, build) 
       stateVersion:to,qrStatusVersion:version.qrStatusVersion};
   }
   const events = await databaseRows(`dev_sheet_outbox?state_version=gt.${from}&state_version=lte.${to}&select=state_version,action,product_id:payload->>productId&order=state_version.asc`);
-  const supported = new Set(['createInbound','updateInbound','deleteInbound','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct']);
+  const supported = new Set(['createInbound','updateInbound','deleteInbound','cancelInboundBox','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct']);
   const versions = new Set(), ids = new Set();
   for (const event of events) {
     // Fast QR generation shares an existing stock version; its counts are read below.

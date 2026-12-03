@@ -95,7 +95,8 @@ const INVENTORY_MOVE_SCAN_ACTIONS = {
   transfer: { label: "이관", target: "이관" },
   injection: { label: "사출재고 등록", target: "사출재고" },
   audit: { label: "재고 실물 확인", target: "실물확인" },
-  discard: { label: "박스 폐기", target: "폐기" }
+  discard: { label: "박스 폐기", target: "폐기" },
+  cancelInbound: { label: "입고 취소" }
 };
 const SHIPPING_SORT_OPTIONS = [
   { key: "productName", label: "이름순" },
@@ -4054,6 +4055,10 @@ function handleScannerDoneAction() {
       handleScannerInventoryAuditAction();
       return;
     }
+    if (action === "cancelInbound") {
+      openScannedInboundCancellation();
+      return;
+    }
     openScannedInventoryMoveConfirmModal(action === "move" ? "all" : action);
     return;
   }
@@ -5222,6 +5227,66 @@ function applyInventoryShippingResultLocally(item, selectedBoxes, shippingType) 
       }
     });
   });
+}
+
+function openScannedInboundCancellation() {
+  if (state.isCompletingShipping) return;
+  const [item] = state.scannedMoveRows;
+  const box = getScannedBox(item);
+  const managementId = String(item?.managementId || "").trim();
+  const productId = String(item?.productId || "").trim();
+  const boxId = String(box?.boxId || "").trim();
+  const expectedQuantity = parseNumber(box?.quantity ?? box?.currentQuantity);
+  if (!item?.scannedQrValue || !managementId || !productId || !boxId || !expectedQuantity) {
+    showToast("입고 취소할 박스 QR을 다시 스캔해주세요.");
+    return;
+  }
+  if (normalizeText(box.rawStatus || box.status) !== "보관") {
+    showToast("보관 상태의 박스만 입고 취소할 수 있습니다.");
+    return;
+  }
+
+  pauseScannerDetection();
+  openCallbackConfirm({
+    eyebrow: "재고 수정",
+    icon: "ti-arrow-back-up",
+    tone: "danger",
+    title: "박스 입고 취소",
+    message: "마지막으로 스캔한 박스 한 개의 입고를 취소합니다. 이 박스의 수량이 입고 및 현재 재고에서 차감됩니다.",
+    subject: item.productName,
+    subjectLabel: "취소 대상",
+    meta: [managementId, getScannedBoxLabel(item), `${formatNumber(expectedQuantity)} ea`],
+    acceptLabel: "입고 취소",
+    onConfirm: () => completeScannedInboundCancellation({ managementId, productId, boxId, expectedQuantity })
+  });
+}
+
+async function completeScannedInboundCancellation(payload) {
+  if (state.isCompletingShipping) return;
+  state.isCompletingShipping = true;
+  updateScannerActionLabels();
+  try {
+    const result = await requestApi("cancelInboundBox", payload);
+    state.scannedMoveRows = state.scannedMoveRows.filter(row =>
+      row.managementId !== payload.managementId || row.productId !== payload.productId || getScannedBox(row)?.boxId !== payload.boxId
+    );
+    // Mark the exact local box so a scan during refresh cannot reopen it.
+    state.dashboard.filter(row => row.managementId === payload.managementId && row.productId === payload.productId)
+      .flatMap(getKnownBoxes).filter(box => box.boxId === payload.boxId).forEach(box => {
+        Object.assign(box, { quantity: 0, currentQuantity: 0, status: "입고취소", rawStatus: "입고취소" });
+      });
+    saveScannedMoveRows();
+    renderInventoryMoveList();
+    renderScannerScannedList();
+    triggerScanFeedback(SCAN_COMPLETE_VIBRATION);
+    showToast(result.alreadyCancelled ? "이미 입고 취소된 박스입니다." : `${result.boxNumber}번 박스 입고를 취소했습니다.`);
+    void loadShippingDashboard({ silent: true });
+  } catch (error) {
+    showToast(error.message || "박스 입고 취소에 실패했습니다.");
+  } finally {
+    state.isCompletingShipping = false;
+    updateScannerActionLabels();
+  }
 }
 
 async function handleCompleteScannedInventoryDiscard(discardMemo) {
@@ -6778,6 +6843,10 @@ async function handleQrValue(rawValue, options = {}) {
       : state.scannerSessionShippingKeys.includes(key);
 
     if (hasDuplicate) {
+      if (workflow === "inventoryMove" && getInventoryMoveScanAction() === "cancelInbound") {
+        state.scannedMoveRows = [matched, ...state.scannedMoveRows.filter(row => getInventoryMoveKey(row) !== key)];
+        state.scannerViewDirty = true;
+      }
       triggerScanFeedback(SCAN_DUPLICATE_VIBRATION);
       setScannerHelp("이미 스캔된 박스입니다. 다른 박스를 계속 스캔할 수 있습니다.");
       showToast("이미 등록된 박스입니다.");
@@ -7023,7 +7092,8 @@ function syncPendingShippingRowsFromDashboard() {
     const key = getShippingCompositeBoxKey(row);
     const currentRow = pendingByKey.get(key) || currentByKey.get(key);
     const currentBox = getScannedBox(currentRow);
-    if (currentBox?.commonContainerSource && parseNumber(currentBox.quantity ?? currentBox.currentQuantity) <= 0) return;
+    if (normalizeText(currentBox?.rawStatus || currentBox?.status) === "입고취소" ||
+      (currentBox?.commonContainerSource && parseNumber(currentBox.quantity ?? currentBox.currentQuantity) <= 0)) return;
     // Keep scans missing from this response; a failed/partial read is not a deletion.
     if (currentRow) {
       const editable = !/출고완료|폐기/.test(normalizeText(getScannedBox(currentRow)?.rawStatus || getScannedBox(currentRow)?.status));
@@ -7099,7 +7169,7 @@ function findShippingByQrValue(rawValue) {
     }
 
     const matchedBox = findMatchedBox(getKnownBoxes(row), parsed);
-    if (matchedBox) {
+    if (matchedBox && normalizeText(matchedBox.rawStatus || matchedBox.status) !== "입고취소") {
       return buildScannedBoxItem(row, matchedBox, parsed, rawValue);
     }
 
@@ -8507,13 +8577,13 @@ function getMovableBoxes(item) {
   return getKnownBoxes(item).filter((box) => {
     const status = normalizeText(box?.status);
     const quantity = getBoxCurrentQuantity(box, item);
-    return quantity > 0 && !/출고완료|폐기/.test(status);
+    return quantity > 0 && !/출고완료|폐기|입고취소/.test(status);
   });
 }
 
 function isManualShippingBoxAvailable(box, item) {
   const status = normalizeScanValue(box?.rawStatus || box?.status);
-  return !/출고완료|폐기/.test(status) && getBoxCurrentQuantity(box, item) > 0;
+  return !/출고완료|폐기|입고취소/.test(status) && getBoxCurrentQuantity(box, item) > 0;
 }
 
 function hasManualShippingBoxes(item) {

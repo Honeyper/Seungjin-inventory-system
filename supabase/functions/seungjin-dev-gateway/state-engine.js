@@ -38,6 +38,7 @@ export const SUPABASE_MUTATION_ACTIONS = new Set([
   "registerAdditionalProduction",
   "updateInbound",
   "deleteInbound",
+  "cancelInboundBox",
   "saveShippingInspection",
   "cancelDiscardedBoxes",
   "classifyRemainingInventory",
@@ -137,6 +138,10 @@ function normalizeStatus(value) {
 
 function isProcessedInboundBox(box) {
   return /출고완료|폐기|출고대기|보류/.test(normalizeStatus(box?.rawStatus || box?.status));
+}
+
+export function isInboundCancelledBox(box) {
+  return Boolean(box?.inboundCancelledAt) || normalizeStatus(box?.rawStatus || box?.status) === "입고취소";
 }
 
 function normalizeRemainders(payload) {
@@ -322,7 +327,8 @@ function mergeAttachmentUrls(...values) {
 }
 
 function resolveAggregateStockStatus(boxes) {
-  const available = boxes.filter((box) => !/폐기/.test(normalizeStatus(box.rawStatus || box.status)));
+  const available = boxes.filter((box) => !isInboundCancelledBox(box) && !/폐기/.test(normalizeStatus(box.rawStatus || box.status)));
+  if (boxes.length && boxes.every(isInboundCancelledBox)) return "입고취소";
   const shipped = available.filter((box) => normalizeStatus(box.rawStatus || box.status) === "출고완료");
   const active = available.filter((box) => (
     number(box.quantity) > 0
@@ -554,13 +560,13 @@ function applyCommonContainerQuantityShipping(state, boxes, payload, changes, pa
   };
 }
 
-function touchInventoryRecords(state, managementIds, changes) {
+function touchInventoryRecords(state, managementIds, changes, { preserveStorage = false } = {}) {
   const ids = new Set(managementIds.map(text));
   state.records.filter((row) => ids.has(text(row.managementId))).forEach((row) => {
     const related = state.boxes.filter((box) => text(box.managementId) === text(row.managementId) && text(box.productId) === text(row.productId));
     const active = related.filter((box) => number(box.quantity) > 0 && !/출고완료|폐기/.test(normalizeStatus(box.rawStatus || box.status)));
     const shipped = related.filter((box) => /출고완료/.test(normalizeStatus(box.rawStatus || box.status)));
-    row.storage = active[0]?.storage || row.storage || "미지정";
+    row.storage = (preserveStorage ? row.storage : active[0]?.storage || row.storage) || "미지정";
     row.stockStatus = resolveAggregateStockStatus(related);
     row.processStatus = row.stockStatus;
     row.currentBoxCount = formatBox(active.length);
@@ -572,7 +578,7 @@ function touchInventoryRecords(state, managementIds, changes) {
     row.inventoryAdjustmentQuantity = shipped.filter((box) => text(box.shippingType) === "재고조정").reduce((sum, box) => sum + number(box.quantity), 0);
     row.lastInventoryCheckedAt = related.map((box) => text(box.lastInventoryCheckedAt)).sort().at(-1) || row.lastInventoryCheckedAt || "";
     const oldKey = text(row.recordKey || inventoryKey(row.managementId, row.productId, row.originalStorage || row.storage));
-    const nextKey = inventoryKey(row.managementId, row.productId, row.storage);
+    const nextKey = preserveStorage ? oldKey : inventoryKey(row.managementId, row.productId, row.storage);
     if (oldKey !== nextKey) changes.inventoryRecords.deletes.push(oldKey);
     row.recordKey = nextKey;
     row.originalStorage = row.storage;
@@ -830,6 +836,13 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
   const relocatesProcessedInventory = updatesProcessedInventoryInPlace
     && text(currentRecord.storage) !== text(inbound.storage);
   const hasProductionHistory=previousBoxes.some(box=>box.isAdditionalProduction || box.productionUses?.length);
+  const hasInboundCancellation = previousBoxes.some(isInboundCancelledBox);
+  if (action === "updateInbound" && hasInboundCancellation && (
+    nextBoxQuantity !== integer(currentRecord.boxQuantity) ||
+    nextFullBoxCount !== currentFullBoxCount ||
+    JSON.stringify(nextRemainders) !== JSON.stringify(currentRemainders)
+  )) throw new ValidationError("입고 취소 이력이 있어 기존 박스 구성은 변경할 수 없습니다.");
+
   if(action==="updateInbound" && hasProductionHistory && (nextBoxQuantity!==integer(currentRecord.boxQuantity)
     || nextFullBoxCount!==currentFullBoxCount || JSON.stringify(nextRemainders)!==JSON.stringify(currentRemainders))) {
     throw new ValidationError("추가 생산·사출 사용 이력이 있어 입고 박스 구성을 변경할 수 없습니다. 기존 수량과 QR을 유지해주세요.");
@@ -863,7 +876,7 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
     && nextFullBoxCount === currentFullBoxCount
     && nextRemainders.length === currentRemainders.length
     && nextRemainders.every((quantity, index) => quantity === currentRemainders[index]);
-  if (relocatesWithoutQuantityChange || (action==="updateInbound" && hasProductionHistory)) {
+  if (relocatesWithoutQuantityChange || (action === "updateInbound" && (hasProductionHistory || hasInboundCancellation))) {
     Object.assign(currentRecord, record);
     const movedBoxes = previousBoxes.filter((box) => number(box.quantity) > 0
       && !/출고완료|폐기/.test(normalizeStatus(box.rawStatus || box.status))
@@ -1060,6 +1073,79 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
   return { managementId, boxCount: boxes.length, boxIds: boxes.map((box) => box.boxId) };
 }
 
+function cancelInboundBox(payload, state, changes, now) {
+  const managementId = text(payload.managementId);
+  const productId = text(payload.productId);
+  const boxId = text(payload.boxId);
+  if (!managementId || !productId || !boxId) throw new ValidationError("취소할 박스 QR을 다시 스캔해주세요.");
+
+  const belongsToInbound = (row) => text(row.managementId) === managementId && text(row.productId) === productId;
+  const box = state.boxes.find((row) => belongsToInbound(row) && text(row.boxId) === boxId);
+  if (!box) throw new ValidationError("입고 취소할 박스를 찾을 수 없습니다.");
+  if (isInboundCancelledBox(box)) return { boxId, alreadyCancelled: true };
+
+  const inbound = state.inbounds.find(belongsToInbound);
+  const records = state.records.filter(belongsToInbound);
+  if (!inbound || !records.length) throw new ValidationError("원래 입고 내역을 찾을 수 없습니다.");
+  const boxes = state.boxes.filter(belongsToInbound);
+  const quantity = number(box.quantity);
+  if (normalizeStatus(box.rawStatus || box.status) !== "보관" || quantity <= 0 ||
+      box.isAdditionalProduction || box.sourceBoxId || box.productionUses?.length ||
+      box.inspectionDate || number(box.inspectionQuantity) > 0 || box.shippingDate ||
+      box.shippingReopenHistory?.length || box.commonContainerShippingHistory?.length ||
+      number(box.beforeDiscardQuantity) > 0 || boxes.some((row) => text(row.sourceBoxId) === boxId)) {
+    throw new ValidationError("출고·검수·폐기·생산 이력이 있는 박스는 입고 취소할 수 없습니다.");
+  }
+  if (Number(payload.expectedQuantity) !== quantity) {
+    throw new ValidationError("스캔한 이후 박스 수량이 변경되었습니다. 다시 스캔해주세요.");
+  }
+
+  const originalBoxes = boxes.filter((row) => !row.isAdditionalProduction && !row.sourceBoxId && !isInboundCancelledBox(row))
+    .sort((left, right) => integer(left.number) - integer(right.number));
+  const index = originalBoxes.indexOf(box);
+  const fullBoxes = integer(inbound.inboundBoxCount);
+  const remainders = normalizeRemainders(inbound);
+  const fullBox = index < fullBoxes;
+  const registeredQuantity = fullBox ? number(inbound.boxQuantity) : remainders[index - fullBoxes];
+  if (originalBoxes.length !== fullBoxes + remainders.length || registeredQuantity !== quantity ||
+      quantity > number(inbound.inboundTotalQuantity)) {
+    throw new ValidationError("입고 장부와 박스 수량이 일치하지 않아 취소할 수 없습니다.");
+  }
+
+  if (!fullBox) remainders.splice(index - fullBoxes, 1);
+  const parts = dateParts(now);
+  const actor = text(payload.userName) || "Admin";
+  const qrGeneratedCount = Math.max(0, number(inbound.qrGeneratedCount) - 1);
+  const inboundTotals = {
+    inboundBoxCount: formatBox(fullBoxes - (fullBox ? 1 : 0)),
+    remainderQuantities: remainders,
+    remainQuantity: formatEa(remainders.reduce((sum, value) => sum + value, 0)),
+    boxTotalCount: formatBox(originalBoxes.length - 1),
+    inboundTotalQuantity: formatEa(number(inbound.inboundTotalQuantity) - quantity),
+    qrGeneratedCount,
+    qrPrintStatus: qrGeneratedCount > 0 && qrGeneratedCount >= originalBoxes.length - 1 ? "QR 생성" : "미인쇄"
+  };
+  Object.assign(inbound, inboundTotals);
+  if (originalBoxes.length === 1) inbound.status = "입고취소";
+  changes.inbounds.upserts.push({
+    record_key: inboundKey(managementId, productId), management_id: managementId,
+    product_id: productId, inbound_date: inbound.inboundDate, data: inbound
+  });
+  records.forEach((row) => Object.assign(row, inboundTotals));
+  Object.assign(box, {
+    quantity: 0, currentQuantity: formatEa(0), status: "입고취소", rawStatus: "입고취소",
+    inboundCancelledAt: parts.timestamp, inboundCancelledBy: actor, inboundCancelledQuantity: quantity
+  });
+  box.note = [text(box.note), `[입고 취소 ${parts.timestamp}] ${formatEa(quantity)} · ${actor}`].filter(Boolean).join("\n");
+  upsertBoxes([box], changes);
+  touchInventoryRecords({ ...state, records }, [managementId], changes, { preserveStorage: true });
+  const purchaseOrderId = text(inbound.purchaseOrderId);
+  recalculateOrders(state.orders.filter((row) => text(row.purchaseOrderId) === purchaseOrderId), state.inbounds, changes, parts.date);
+  recalculateProductInbound(state.products, state.records, state.boxes, changes, new Set([productId]));
+
+  return { managementId, productId, purchaseOrderId, boxId, boxNumber: box.number, cancelledQuantity: quantity };
+}
+
 function mutateInventory(action, payload, state, changes, now) {
   const parts = dateParts(now);
   const clearShippingWaiting = action === "saveShippingInspection" && payload.clearShippingWaiting === true;
@@ -1067,6 +1153,7 @@ function mutateInventory(action, payload, state, changes, now) {
     requireSelection: action !== "getInboundBoxQrs" && !clearShippingWaiting
   });
   if (action === "getInboundBoxQrs") {
+    boxes = boxes.filter((box) => !isInboundCancelledBox(box));
     const qrBoxes = boxes.map((box) => ({
       ...box,
       qrData: text(box.qrData) || JSON.stringify({
@@ -1097,6 +1184,8 @@ function mutateInventory(action, payload, state, changes, now) {
     });
     return { managementId: text(payload.managementId), generatedAt: parts.qrTimestamp, boxCount: boxes.length, boxes: qrBoxes };
   }
+
+  if (boxes.some(isInboundCancelledBox)) throw new ValidationError("입고 취소된 박스입니다.");
 
   if (action === "classifyRemainingInventory") {
     const category = text(payload.inventoryCategory);
@@ -1519,6 +1608,8 @@ export function applyMutation(action, payload, sourceState, now = new Date()) {
     result = createOrUpdateInbound(action, payload, state, changes, now);
   } else if (action === "registerAdditionalProduction") {
     result = registerAdditionalProduction(payload,state,changes,now);
+  } else if (action === "cancelInboundBox") {
+    result = cancelInboundBox(payload, state, changes, now);
   } else if (action === "deleteInbound") {
     const managementId = text(payload.managementId);
     const productId = text(payload.productId);
@@ -1608,10 +1699,10 @@ export function buildInventoryDashboard(records, boxes, products = [], now = new
     // Inventory records may still contain the earlier "미인쇄" snapshot.
     const recordedQrCount = Math.max(qrCountsByInbound.get(relatedKey) || 0, number(row.qrGeneratedCount));
     row.qrGeneratedCount = Math.max(
-      all.filter((box) => !box.sourceBoxId && (box.qrData || box.qrGeneratedAt)).length,
+      all.filter((box) => !box.sourceBoxId && !isInboundCancelledBox(box) && (box.qrData || box.qrGeneratedAt)).length,
       recordedQrCount
     );
-    const qrBoxCount = all.filter(box => !box.sourceBoxId).length;
+    const qrBoxCount = all.filter(box => !box.sourceBoxId && !isInboundCancelledBox(box)).length;
     row.qrPrintStatus = qrBoxCount > 0 && row.qrGeneratedCount >= qrBoxCount ? "QR 생성" : "미인쇄";
     row.shippingInspectionCount = active.filter((box) => box.inspectionDate || number(box.inspectionQuantity) > 0).length;
     row.shippingInspectionQuantity = formatEa(active.reduce((sum, box) => sum + number(box.inspectionQuantity), 0));

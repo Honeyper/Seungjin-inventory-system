@@ -9,6 +9,7 @@ import { readRequestBody, publicError, ValidationError } from "./request-errors.
 import {
   applyMutation,
   getAdditionalProductionSources,
+  isInboundCancelledBox,
   ShippingStateConflict,
   buildInventoryDashboard,
   INBOUND_BOX_CONFIGURATION_CONFLICT,
@@ -280,7 +281,7 @@ async function readInboundBoxQrs(payload: JsonRecord) {
   const boxRows = await databaseRows(
     `dev_inventory_boxes?${query}&select=box_id,management_id,product_id,storage,box_number,data&order=box_number.asc`
   );
-  const boxes = mapInventoryBoxRows(boxRows).filter(box => !box.sourceBoxId).map((box) => {
+  const boxes = mapInventoryBoxRows(boxRows).filter(box => !box.sourceBoxId && !isInboundCancelledBox(box)).map((box) => {
     const quantity = box.currentQuantity ?? box.quantity ?? box.boxQuantity ?? 0;
     return {
       ...box,
@@ -492,6 +493,7 @@ async function loadCanonicalState(action: string, payload: JsonRecord) {
   if (action === "getInboundBoxQrs") {
     return loadInboundQrState(payload);
   }
+  if (action === "cancelInboundBox") return loadInboundUpdateState(payload, false, true);
   if (action === "createInbound" || action === "updateInbound" || action === "deleteInbound") {
     return loadInboundUpdateState(payload, action === "createInbound" && !String(payload.managementId || "").trim(), action === "updateInbound");
   }
@@ -540,6 +542,9 @@ async function commitCanonicalMutation(action: string, payload: JsonRecord, outb
       state: {records: JsonRecord[]; boxes: JsonRecord[]; products: JsonRecord[]; inbounds: JsonRecord[]};
     };
 
+    if (action === "cancelInboundBox" && mutation.result.alreadyCancelled) {
+      return { ...mutation.result, stateVersion: state.version };
+    }
     // A retry of an already saved adjustment must not enqueue or write it again.
     if(action==="registerAdditionalProduction" && mutation.result.alreadyRegistered) return {...mutation.result,stateVersion:state.version};
     if (action === "adjustRemainingInventory" && mutation.result.updatedBoxRows === 0
@@ -953,6 +958,30 @@ async function applyInboundAttachmentResults(items: JsonRecord[], results: JsonR
   }
 }
 
+async function syncInboundBoxCancellation(item: JsonRecord) {
+  const managementId = String(item.payload?.managementId || "").trim();
+  const purchaseOrderId = String(item.canonical_result?.purchaseOrderId || "").trim();
+  if (!managementId) throw new Error("백업할 입고 관리 ID가 없습니다.");
+  const filter = `management_id=eq.${encodeURIComponent(managementId)}`;
+  // The backup endpoint replaces everything within the supplied key.
+  const [stockRows, boxRows] = await Promise.all([
+    databaseRows(`dev_inventory_records?${filter}&select=record_key,management_id,product_id,storage,data`),
+    databaseRows(`dev_inventory_boxes?${filter}&select=box_id,management_id,product_id,storage,box_number,data`)
+  ]);
+  const writeRows = async (dataset: string, key: string, records: JsonRecord[]) => {
+    const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
+    await fetchAppsScript("applySheetBackupRows", { token, dataset, keys: [key], records });
+  };
+  await writeRows("boxes", managementId, mapInventoryBoxRows(boxRows));
+  await writeRows("stock", managementId, mapInventoryRecordRows(stockRows).map(row => ({
+    ...row, status: row.stockStatus
+  })));
+  if (purchaseOrderId) {
+    const orders = await databaseRows(`dev_purchase_orders?purchase_order_id=eq.${encodeURIComponent(purchaseOrderId)}&select=data`);
+    await writeRows("orders", purchaseOrderId, orders.map(row => row.data));
+  }
+}
+
 async function runNightlySheetSync() {
   let claimed = 0;
   let synced = 0;
@@ -971,9 +1000,15 @@ async function runNightlySheetSync() {
     let replayItems = items;
     try {
       replayItems = await Promise.all(items.map((item) => hydrateSheetOutboxItem(item)));
-      const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
-      const response = await fetchAppsScript("applySupabaseOutbox", { token, items: replayItems });
-      results = Array.isArray(response.results) ? response.results as JsonRecord[] : [];
+      const [item] = replayItems;
+      if (item.action === "cancelInboundBox") {
+        await syncInboundBoxCancellation(item);
+        results = [{ id: item.id, ok: true }];
+      } else {
+        const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
+        const response = await fetchAppsScript("applySupabaseOutbox", { token, items: replayItems });
+        results = Array.isArray(response.results) ? response.results as JsonRecord[] : [];
+      }
       const returnedIds = new Set(results.map((result) => String(result.id)));
       for (const item of items) {
         if (!returnedIds.has(String(item.id))) {
@@ -1166,6 +1201,21 @@ async function handleRequest(request: Request) {
     if (payload.status !== "출고완료") throw new ValidationError("출고 상태를 확인해주세요.");
     const data = await commitCanonicalMutation("updateShippingStatus", payload, null, true);
     return jsonResponse(request, { ok: true, data });
+  }
+
+  if (action === "cancelInboundBox") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 박스 입고를 취소할 수 있습니다." }, 403);
+    }
+    const { managementId, productId, boxId, expectedQuantity } = payload;
+    if (![managementId, productId, boxId].every(value => typeof value === "string" && value.trim())
+      || !Number.isSafeInteger(expectedQuantity) || expectedQuantity <= 0) {
+      throw new ValidationError("취소할 박스 QR과 수량을 다시 확인해주세요.");
+    }
+    const result = await commitCanonicalMutation(action, {
+      managementId, productId, boxId, expectedQuantity, userName: session.user_payload.name
+    });
+    return jsonResponse(request, { ok: true, data: result });
   }
 
   if (SUPABASE_MUTATION_ACTIONS.has(action)) {

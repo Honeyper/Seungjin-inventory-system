@@ -1188,3 +1188,72 @@ test("inventory detail keeps the inbound packing quantity when the product stand
   assert.equal(holder.state.inbounds[0].inboundTotalQuantity, "5,832 ea");
   assert.equal(holder.state.products[0].boxQuantity, "360 ea");
 });
+
+test("입고 취소는 스캔된 박스만 차감하고 기존 박스 QR과 출고 내역을 보존한다", () => {
+  const productId = "TEST-BOX";
+  const managementId = "IN-TEST-BOX-CANCEL";
+  const orderId = "PO-TEST-BOX";
+  const holder = { state: {
+    products: [product(productId)],
+    orders: [{ purchaseOrderId: orderId, productId, totalOrderQuantity: 400 }],
+    records: [], boxes: [], inbounds: []
+  } };
+  const inbound = {
+    managementId, productId, purchaseOrderId: orderId, inboundDate: "2026-09-01",
+    inboundTime: "09:00", inboundType: "정상입고", storage: "A", boxQuantity: 100,
+    inboundBoxCount: 2, remainderQuantities: [40, 20]
+  };
+  mutate(holder, "createInbound", inbound);
+  const [first, sibling, remainder, shipped] = holder.state.boxes;
+  Object.assign(shipped, { status: "출고완료", rawStatus: "출고완료", shippingType: "정상출고" });
+
+  const request = { managementId, productId, boxId: first.boxId, expectedQuantity: 100, userName: "관리자" };
+  assert.throws(() => applyMutation("cancelInboundBox", { ...request, boxId: "", selectedBoxes: [1] }, holder.state), /다시 스캔/);
+  assert.throws(() => applyMutation("cancelInboundBox", { ...request, expectedQuantity: 99 }, holder.state), /수량이 변경/);
+  assert.throws(() => applyMutation("cancelInboundBox", { ...request, boxId: shipped.boxId }, holder.state), /입고 취소할 수 없습니다/);
+
+  const cancellation = mutate(holder, "cancelInboundBox", request);
+  assert.equal(cancellation.result.cancelledQuantity, 100);
+  assert.deepEqual(cancellation.changes.inventoryBoxes.upserts.map(box => box.box_id), [first.boxId]);
+  const [cancelled, keptSibling, keptRemainder, keptShipment] = holder.state.boxes;
+  assert.equal(cancelled.status, "입고취소");
+  assert.equal(cancelled.inboundCancelledBy, "관리자");
+  assert.equal(cancelled.quantity, 0);
+  assert.deepEqual([keptSibling, keptRemainder, keptShipment], [sibling, remainder, shipped]);
+  assert.equal(holder.state.inbounds[0].inboundTotalQuantity, "160 ea");
+  assert.equal(holder.state.inbounds[0].inboundBoxCount, "1 box");
+  assert.equal(holder.state.orders[0].accumulatedInboundQuantity, 160);
+  assert.equal(holder.state.products[0].accumulatedInboundQuantity, "160 ea");
+  assert.equal(holder.state.records[0].currentTotalQuantity, "140 ea");
+
+  assert.throws(() => mutate(holder, "updateShippingStatus", {
+    managementId, productId, selectedBoxIds: [first.boxId], status: "출고대기"
+  }), /입고 취소된 박스/);
+  const retry = mutate(holder, "cancelInboundBox", request);
+  assert.equal(retry.result.alreadyCancelled, true);
+  assert.deepEqual(retry.changes.inventoryBoxes.upserts, []);
+
+  const next = mutate(holder, "cancelInboundBox", { ...request, boxId: remainder.boxId, expectedQuantity: 40 });
+  assert.equal(next.result.cancelledQuantity, 40);
+  assert.deepEqual(holder.state.inbounds[0].remainderQuantities, [20]);
+  const qr = mutate(holder, "getInboundBoxQrs", { managementId, productId });
+  assert.deepEqual(qr.result.boxes.map(box => box.boxId), [sibling.boxId, shipped.boxId]);
+
+  assert.throws(() => mutate(holder, "updateInbound", { ...inbound, remainderQuantities: [20] }), /기존 박스 구성/);
+  mutate(holder, "updateInbound", { ...inbound, inboundBoxCount: 1, remainderQuantities: [20], note: "메모 수정" });
+  assert.equal(holder.state.boxes.find(box => box.boxId === first.boxId).status, "입고취소");
+  assert.equal(holder.state.boxes.find(box => box.boxId === sibling.boxId).number, 2);
+});
+
+test("입고 마지막 박스를 취소하면 장부는 0이 되고 재고 목록에서 제외한다", () => {
+  const managementId = "IN-TEST-SINGLE-CANCEL";
+  const productId = "TEST-SINGLE";
+  const holder = { state: { products: [product(productId)], orders: [], inbounds: [], records: [], boxes: [] } };
+  mutate(holder, "createInbound", { managementId, productId, inboundDate: "2026-09-01",
+    inboundTime: "09:00", inboundType: "정상입고", storage: "A", boxQuantity: 100, inboundBoxCount: 1 });
+  mutate(holder, "cancelInboundBox", { managementId, productId, boxId: holder.state.boxes[0].boxId, expectedQuantity: 100 });
+  assert.equal(holder.state.inbounds[0].inboundTotalQuantity, "0 ea");
+  assert.equal(holder.state.inbounds[0].status, "입고취소");
+  assert.equal(holder.state.records[0].stockStatus, "입고취소");
+  assert.deepEqual(buildInventoryDashboard(holder.state.records, holder.state.boxes).rows, []);
+});

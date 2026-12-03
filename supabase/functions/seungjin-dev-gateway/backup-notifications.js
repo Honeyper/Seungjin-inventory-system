@@ -10,6 +10,7 @@ const ACTION_LABELS = {
   createInbound: "입고 등록",
   updateInbound: "입고 수정",
   deleteInbound: "입고 삭제",
+  cancelInboundBox: "박스 입고 취소",
   getInboundBoxQrs: "입고 QR 생성",
   saveShippingInspection: "출고 검수 저장",
   cancelDiscardedBoxes: "폐기 취소",
