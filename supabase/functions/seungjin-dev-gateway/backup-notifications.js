@@ -92,9 +92,10 @@ export function buildSheetBackupNotifications(rows, now = new Date()) {
       else counts.pending += 1;
     }
 
-    let status = "failed";
-    if (counts.synced === items.length) status = "success";
-    else if (counts.processing > 0) status = "processing";
+    const status = counts.synced === items.length ? "success"
+      : counts.processing > 0 ? "processing"
+      : counts.failed === 0 && businessDate === today ? "pending"
+      : "failed";
 
     const issueRows = items
       .filter((item) => normalizeText(item.status) !== "synced")

@@ -37,6 +37,19 @@ test("서울 날짜를 기준으로 아직 실행하지 않은 당일 백업은 
   assert.equal(result.notifications[0].status, "success");
 });
 
+test("당일에 이미 백업한 건 이후 새로 쌓인 작업을 실패로 집계하지 않는다", () => {
+  const rows = [
+    { id: 1, business_date: "2026-12-03", status: "synced", attempts: 1 },
+    { id: 2, business_date: "2026-12-03", status: "pending", attempts: 0 }
+  ];
+  const today = new Date("2026-12-03T06:00:00Z");
+  assert.equal(buildSheetBackupNotifications(rows, today).notifications[0].status, "pending");
+  assert.equal(buildSheetBackupNotifications(rows, new Date("2026-12-04T06:00:00Z")).notifications[0].status, "failed");
+  rows[1].status = "failed";
+  rows[1].attempts = 1;
+  assert.equal(buildSheetBackupNotifications(rows, today).notifications[0].status, "failed");
+});
+
 test("실패 백업은 작업 종류와 대상, 오류 원인을 항목별로 제공한다", () => {
   const result = buildSheetBackupNotifications([
     { id: 10, business_date: "2026-09-01", action: "createInbound", status: "synced", attempts: 1, synced_at: "2026-09-01T11:10:00Z" },
@@ -90,7 +103,7 @@ test("관리자 알림 버튼은 백업 결과 API, 읽음 표시, 실패 상세
   assert.match(adminSource, /requestApi\("getSheetBackupNotifications"\)/);
   assert.match(adminSource, /BACKUP_NOTIFICATION_READ_KEY/);
   assert.match(adminSource, /실패·미반영 항목/);
-  assert.match(adminSource, /BACKUP_NOTIFICATION_POLL_MS = 60 \* 1000/);
+  assert.match(adminSource, /BACKUP_NOTIFICATION_POLL_MS = 5 \* 60 \* 1000/);
 });
 
 test("관리자 알림 패널은 백업 알림과 날짜별 업데이트 내역을 탭으로 제공한다", () => {

@@ -73,7 +73,9 @@ const ADMIN_LOCAL_CACHE_MAX_BYTES = 1024 * 1024;
 const ADMIN_LARGE_CACHE_DB_NAME = `${ADMIN_CACHE_PREFIX}:large`;
 const ADMIN_LARGE_CACHE_STORE = "responses";
 let adminLargeCacheDatabasePromise = null;
-const BACKUP_NOTIFICATION_POLL_MS = 60 * 1000;
+const BACKUP_NOTIFICATION_POLL_MS = 5 * 60 * 1000;
+const BACKUP_NOTIFICATION_PANEL_REFRESH_MS = 60 * 1000;
+let backupNotificationsFetchedAt = null;
 const BACKUP_NOTIFICATION_READ_KEY = `seungjinBackupNotificationRead:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}:${session?.name || "admin"}`;
 const PRODUCTION_PLAN_STORAGE_PREFIX = `seungjinProductionPlan:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
 const PRODUCTION_AUTO_PLAN_FRESH_MS = 30_000;
@@ -100,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 알림의 반복 조회를 줄이고, 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다. 오늘 백업을 기다리는 건은 대기로 표시합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
   { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
@@ -1470,7 +1473,7 @@ function writeBackupNotificationSignatures(signatures) {
 }
 
 function getFinalBackupNotifications() {
-  return state.backupNotifications.filter((notification) => notification.status !== "processing");
+  return state.backupNotifications.filter((notification) => ["success", "failed"].includes(notification.status));
 }
 
 function markBackupNotificationsRead() {
@@ -1588,7 +1591,9 @@ function renderBackupNotifications() {
       ? { label: "백업 완료", icon: "ti-check", summary: `${formatNumber(notification.totalCount)}건 모두 스프레드시트에 정상 반영됐습니다.` }
       : notification.status === "processing"
         ? { label: "백업 처리 중", icon: "ti-loader-2", summary: `${formatNumber(notification.processingCount)}건을 현재 반영하고 있습니다.` }
-        : { label: "백업 실패", icon: "ti-alert-triangle", summary: `${formatNumber(notification.issueCount)}건이 정상 반영되지 않았습니다.` };
+        : notification.status === "pending"
+          ? { label: "백업 대기", icon: "ti-clock", summary: `${formatNumber(notification.pendingCount)}건이 다음 백업을 기다리고 있습니다.` }
+          : { label: "백업 실패", icon: "ti-alert-triangle", summary: `${formatNumber(notification.issueCount)}건이 정상 반영되지 않았습니다.` };
     const timeText = completedTime ? ` · 마지막 처리 ${completedTime}` : "";
 
     return `
@@ -1603,7 +1608,8 @@ function renderBackupNotifications() {
             <div class="backup-notification-counts" aria-label="백업 처리 건수">
               <span>전체 ${formatNumber(notification.totalCount)}건</span>
               <span class="is-synced">성공 ${formatNumber(notification.syncedCount)}건</span>
-              ${Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
+              ${notification.status === "pending" ? `<span>대기 ${formatNumber(notification.pendingCount)}건</span>`
+                : Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
             </div>
           </div>
         </div>
@@ -1684,10 +1690,12 @@ function updateNotificationRefreshButton() {
   refreshBackupNotificationsButton?.toggleAttribute("disabled", state.isLoadingBackupNotifications);
 }
 
-async function loadBackupNotifications({ showLoading = false } = {}) {
+async function loadBackupNotifications({ showLoading = false, force = false, maxAgeMs = BACKUP_NOTIFICATION_PANEL_REFRESH_MS } = {}) {
   if (!window.SeungjinDataGateway?.canRead("getSheetBackupNotifications") || state.isLoadingBackupNotifications) {
     return;
   }
+
+  if (!force && backupNotificationsFetchedAt !== null && Date.now() - backupNotificationsFetchedAt < maxAgeMs) return;
 
   state.isLoadingBackupNotifications = true;
   updateNotificationRefreshButton();
@@ -1696,8 +1704,12 @@ async function loadBackupNotifications({ showLoading = false } = {}) {
   }
 
   try {
-    const result = await requestApi("getSheetBackupNotifications");
-    state.backupNotifications = Array.isArray(result?.notifications) ? result.notifications : [];
+    const result = force
+      ? await requestApi("getSheetBackupNotifications", { force: true })
+      : await requestApi("getSheetBackupNotifications");
+    if (!Array.isArray(result?.notifications)) throw new Error("백업 알림 응답을 확인할 수 없습니다.");
+    state.backupNotifications = result.notifications;
+    backupNotificationsFetchedAt = Date.now();
     renderBackupNotifications();
     if (backupNotificationPanel && !backupNotificationPanel.hidden) {
       markBackupNotificationsRead();
@@ -1733,7 +1745,7 @@ backupNotificationButton?.addEventListener("click", () => {
 });
 
 refreshBackupNotificationsButton?.addEventListener("click", () => {
-  loadBackupNotifications({ showLoading: true });
+  loadBackupNotifications({ showLoading: true, force: true });
   syncServerQuotaRefresh();
 });
 
@@ -2902,14 +2914,14 @@ renderInboundDefectReasons();
 adminListAutoRefresh?.start();
 if (window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
   loadBackupNotifications();
-  window.setInterval(() => {
-    if (!document.hidden) loadBackupNotifications();
-  }, BACKUP_NOTIFICATION_POLL_MS);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      loadBackupNotifications();
-    }
-  });
+  const refreshBackupNotifications = () => {
+    if (document.hidden) return;
+    const panelVisible = backupNotificationPanel && !backupNotificationPanel.hidden
+      && state.backupNotificationActiveTab === "notifications";
+    void loadBackupNotifications({ maxAgeMs: panelVisible ? BACKUP_NOTIFICATION_PANEL_REFRESH_MS : BACKUP_NOTIFICATION_POLL_MS });
+  };
+  window.setInterval(refreshBackupNotifications, BACKUP_NOTIFICATION_PANEL_REFRESH_MS);
+  document.addEventListener("visibilitychange", refreshBackupNotifications);
 }
 
 
@@ -5027,9 +5039,17 @@ async function refreshActiveAdminList(context, canApply) {
   }
 
   const action = { products: "getProducts", "purchase-orders": "getPurchaseOrders", inbound: "getTodayInbounds" }[view];
-  const result = await readAdminListRefreshSnapshot(action,
-    view === "inbound" ? { startDate: context.startDate, endDate: context.endDate } : {}, canApply);
+  const knownVersion = view === "purchase-orders" && state.purchaseOrdersLoaded ? state.purchaseOrdersVersion : undefined;
+  const payload = view === "inbound" ? { startDate: context.startDate, endDate: context.endDate }
+    : Number.isSafeInteger(knownVersion) ? { knownVersion } : {};
+  const result = await readAdminListRefreshSnapshot(action, payload, canApply);
   if (!result) return false;
+  if (view === "purchase-orders" && result.unchanged === true) {
+    if (!Number.isSafeInteger(knownVersion) || result.stateVersion !== knownVersion
+      || state.purchaseOrdersVersion !== knownVersion) return false;
+    state.purchaseOrdersFetchedAt = Date.now();
+    return true;
+  }
   const field = { products: "products", "purchase-orders": "purchaseOrders", inbound: "inbounds" }[view];
   if (!Array.isArray(result[field])) throw new Error("목록 자동 갱신 응답을 확인할 수 없습니다.");
   const previous = view === "inbound" ? state.todayInbounds : state[field];
@@ -5050,7 +5070,11 @@ async function refreshActiveAdminList(context, canApply) {
       applyTodayInboundsResult(result);
     }
   }
-  if (view === "purchase-orders") state.purchaseOrdersFetchedAt = Date.now();
+  if (view === "purchase-orders") {
+    state.purchaseOrdersVersion = result.stateVersion;
+    state.purchaseOrdersLoaded = true;
+    state.purchaseOrdersFetchedAt = Date.now();
+  }
   if (view === "products") writeAdminCache("products", result);
   if (view === "inbound") writeAdminCache(`inbounds:${context.startDate}:${context.endDate}`, result);
   return true;
@@ -10454,6 +10478,7 @@ async function loadPurchaseOrdersRequest({preserveProductionPlan = false} = {}) 
     }
     state.purchaseOrders = result.purchaseOrders;
     state.purchaseOrdersLoaded = true;
+    state.purchaseOrdersVersion = result.stateVersion;
     state.purchaseOrdersFetchedAt = Date.now();
     applyPurchaseOrderFilters();
     populateInboundPurchaseOrders(inboundProductId?.value.trim());
@@ -12579,7 +12604,10 @@ async function requestApi(action, payload = {}) {
   }
   try {
     const result = await performAdminApiRequest(action, payload);
-    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get")) state.purchaseOrdersFetchedAt = 0;
+    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get")) {
+      state.purchaseOrdersFetchedAt = 0;
+      state.purchaseOrdersVersion = undefined;
+    }
     return result;
   } finally {
     adminListPendingRequests--;
