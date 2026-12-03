@@ -7,7 +7,7 @@ function versionedSnapshot() {
       return { stateVersion: version, unchanged: true };
     }
     if (!snapshot || snapshot.version !== version) {
-      const current = { version, pending: Promise.resolve().then(readSnapshot) };
+      const current = { version, pending: Promise.resolve().then(() => readSnapshot(version)) };
       snapshot = current;
       current.pending.catch(() => {
         if (snapshot === current) snapshot = undefined;
@@ -17,19 +17,21 @@ function versionedSnapshot() {
   };
 }
 
-function timedSnapshot(maxAgeMs, now) {
+function dailySnapshot(now) {
   let cached;
   let pending;
-  return async ({ freshnessKey, force, readSnapshot }) => {
+  return async ({ force, readSnapshot }) => {
+    // D1 and the admin screen both roll over at 09:00 KST (midnight UTC).
+    const freshnessKey = new Date(now()).toISOString().slice(0, 10);
     if (pending?.key === freshnessKey) return pending.value;
-    if (!force && cached?.key === freshnessKey && now() - cached.at < maxAgeMs) {
+    if (!force && cached?.key === freshnessKey) {
       return cached.value;
     }
     const current = { key: freshnessKey, value: Promise.resolve().then(readSnapshot) };
     pending = current;
     try {
       const value = await current.value;
-      if (pending === current) cached = { key: current.key, at: now(), value };
+      if (pending === current) cached = { key: current.key, value };
       return value;
     } finally {
       if (pending === current) pending = undefined;
@@ -37,9 +39,10 @@ function timedSnapshot(maxAgeMs, now) {
   };
 }
 
-export function createOperationalReadCache({ now = Date.now, backupMaxAgeMs = 60_000 } = {}) {
+export function createOperationalReadCache({ now = Date.now } = {}) {
   return {
     purchaseOrders: versionedSnapshot(),
-    backupNotifications: timedSnapshot(backupMaxAgeMs, now)
+    products: versionedSnapshot(),
+    backupNotifications: dailySnapshot(now)
   };
 }

@@ -19,17 +19,36 @@ export function buildOrderShippingLinks(orders, inbounds) {
   return links;
 }
 
-export function summarizePurchaseOrderShipping(orders, links, boxes) {
+// Shared by historical reads and the summaries written with inventory changes.
+export function totalShippedByProduct(boxes) {
   const totals = new Map();
   const seen = new Set();
   for (const box of boxes) {
-    const orderId = links.get(keyFor(box.management_id, box.product_id));
-    if (!orderId || !box.box_id || seen.has(box.box_id)) continue;
+    if (!box.box_id || seen.has(box.box_id)) continue;
     seen.add(box.box_id);
     if (normalized(box.raw_status || box.status) !== "출고완료") continue;
     const shippingType = normalized(box.shipping_type);
     if (shippingType && shippingType !== "정상출고") continue;
-    totals.set(orderId, (totals.get(orderId) || 0) + quantity(box.quantity));
+    const amount = quantity(box.quantity);
+    if (!amount) continue;
+    const products = totals.get(box.management_id) ?? new Map();
+    totals.set(box.management_id, products);
+    products.set(box.product_id, (products.get(box.product_id) || 0) + amount);
+  }
+  return totals;
+}
+
+export function summarizePurchaseOrderShipping(orders, links, boxes) {
+  return summarizePurchaseOrderTotals(orders, links, totalShippedByProduct(boxes));
+}
+
+function summarizePurchaseOrderTotals(orders, links, byManagement) {
+  const totals = new Map();
+  for (const [managementId, products] of byManagement) {
+    for (const [productId, amount] of products) {
+      const orderId = links.get(keyFor(managementId, productId));
+      if (orderId) totals.set(orderId, (totals.get(orderId) || 0) + amount);
+    }
   }
   return orders.map((order) => {
     const shipped = totals.get(order.purchaseOrderId) || 0;
@@ -51,13 +70,19 @@ export function summarizePurchaseOrderShipping(orders, links, boxes) {
   });
 }
 
-export async function readPurchaseOrdersWithShipping(databaseRows) {
+export async function readPurchaseOrdersWithShipping(databaseRows, loadTotals = null) {
   const rows = await databaseRows("dev_purchase_orders?select=data&order=updated_at.desc,purchase_order_id.desc");
   const orders = rows.map((row) => row.data);
   if (!orders.length) return { purchaseOrders: [] };
   const inbounds = await databaseRows("dev_inbounds?select=management_id,product_id,purchase_order_id:data->>purchaseOrderId&data->>purchaseOrderId=not.is.null&order=record_key.asc");
   const links = buildOrderShippingLinks(orders, inbounds);
   const managementIds = [...new Set([...links].filter(([, id]) => id).map(([key]) => JSON.parse(key)[0]))];
+  const readTotals = async (ids) => totalShippedByProduct(await readLinkedBoxes(databaseRows, ids));
+  const totals = loadTotals ? await loadTotals(managementIds, readTotals) : await readTotals(managementIds);
+  return { purchaseOrders: summarizePurchaseOrderTotals(orders, links, totals) };
+}
+
+async function readLinkedBoxes(databaseRows, managementIds) {
   const boxes = [];
   // Fetch only the linked boxes and small scalar fields; databaseRows handles pagination.
   let cursor = 0;
@@ -69,5 +94,5 @@ export async function readPurchaseOrdersWithShipping(databaseRows) {
       boxes.push(...await databaseRows(`dev_inventory_boxes?management_id=in.(${encodeURIComponent(ids)})&select=box_id,management_id,product_id,quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType&order=box_id.asc`));
     }
   }));
-  return { purchaseOrders: summarizePurchaseOrderShipping(orders, links, boxes) };
+  return boxes;
 }

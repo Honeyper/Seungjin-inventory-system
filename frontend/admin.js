@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-03", title:"발주·입고·재고 조회 개선", items:["정상 출고와 출고 취소가 저장될 때 발주 출고량 합계도 갱신합니다. 발주 목록을 다시 열면 저장된 합계를 읽고, 입고·재고는 조회 대상에 해당하는 기록만 찾도록 개선했습니다."] },
   { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 결과는 한국시간 오전 9시 이후 하루 한 번 자동 조회하며, 오늘 백업을 기다리는 건은 대기로 표시합니다. 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
@@ -1857,8 +1858,8 @@ toggleCompletedPurchaseOrdersButton?.addEventListener("click", () => {
 refreshPurchaseOrdersButton?.addEventListener("click", async () => {
   refreshPurchaseOrdersButton.disabled = true;
   try {
-    await loadPurchaseOrders();
-    showToast("발주 목록을 새로고침했습니다.");
+    const loaded = await loadPurchaseOrders();
+    if (loaded) showToast("발주 목록을 새로고침했습니다.");
   } finally {
     refreshPurchaseOrdersButton.disabled = false;
   }
@@ -2945,7 +2946,6 @@ const movementPlan = window.SeungjinMovementPlan?.create({
 state.productsLoadPromise = loadProducts().finally(() => {
   state.productsLoadPromise = null;
 });
-loadPurchaseOrders();
 loadTodayInbounds();
 setCurrentInboundTime();
 setActiveView(getCurrentView());
@@ -5079,7 +5079,8 @@ async function refreshActiveAdminList(context, canApply) {
   }
 
   const action = { products: "getProducts", "purchase-orders": "getPurchaseOrders", inbound: "getTodayInbounds" }[view];
-  const knownVersion = view === "purchase-orders" && state.purchaseOrdersLoaded ? state.purchaseOrdersVersion : undefined;
+  const knownVersion = view === "purchase-orders" && state.purchaseOrdersLoaded ? state.purchaseOrdersVersion
+    : view === "products" ? state.productsVersion : undefined;
   const payload = view === "inbound" ? { startDate: context.startDate, endDate: context.endDate }
     : Number.isSafeInteger(knownVersion) ? { knownVersion } : {};
   const result = await readAdminListRefreshSnapshot(action, payload, canApply);
@@ -5089,6 +5090,9 @@ async function refreshActiveAdminList(context, canApply) {
       || state.purchaseOrdersVersion !== knownVersion) return false;
     state.purchaseOrdersFetchedAt = Date.now();
     return true;
+  }
+  if (view === "products" && result.unchanged === true) {
+    return Number.isSafeInteger(knownVersion) && result.stateVersion === knownVersion && state.productsVersion === knownVersion;
   }
   const field = { products: "products", "purchase-orders": "purchaseOrders", inbound: "inbounds" }[view];
   if (!Array.isArray(result[field])) throw new Error("목록 자동 갱신 응답을 확인할 수 없습니다.");
@@ -5115,7 +5119,10 @@ async function refreshActiveAdminList(context, canApply) {
     state.purchaseOrdersLoaded = true;
     state.purchaseOrdersFetchedAt = Date.now();
   }
-  if (view === "products") writeAdminCache("products", result);
+  if (view === "products") {
+    state.productsVersion = result.stateVersion;
+    writeAdminCache("products", result);
+  }
   if (view === "inbound") writeAdminCache(`inbounds:${context.startDate}:${context.endDate}`, result);
   return true;
 }
@@ -5158,12 +5165,13 @@ function setActiveView(view) {
     loadInventoryDashboard(!state.inventoryLoaded);
   }
 
-  if (view === "purchase-orders") {
-    loadPurchaseOrders();
+  if (view === "purchase-orders" || (["inbound", "inventory", "shipping"].includes(view) && !state.purchaseOrdersLoaded)) {
+    void loadPurchaseOrders();
   }
 
   if (view === "production-plan" && typeof loadProductionPlanDraft === "function") {
     loadProductionPlanDraft();
+    if (!state.purchaseOrdersLoaded) void loadPurchaseOrders();
     void loadProductionPlanStaff();
   }
 
@@ -10400,6 +10408,7 @@ async function loadProducts({preserveProductionPlan = false} = {}) {
 
 function applyProductsResult(result, {preserveProductionPlan = false} = {}) {
   state.products = Array.isArray(result?.products) ? result.products : [];
+  state.productsVersion = result?.stateVersion;
   renderClientOptions();
   renderClientFilterOptions();
   renderInboundProductPicker();
@@ -10505,14 +10514,19 @@ async function loadPurchaseOrders({preserveProductionPlan = false} = {}) {
 
 async function loadPurchaseOrdersRequest({preserveProductionPlan = false} = {}) {
   const revision = state.purchaseOrderMutationRevision || 0;
-  if (purchaseOrderListStatus) {
+  if (purchaseOrderListStatus && !state.purchaseOrdersLoaded) {
     purchaseOrderListStatus.textContent = "발주 정보를 불러오는 중입니다.";
     purchaseOrderListStatus.dataset.type = "";
   }
 
   try {
-    const result = await requestApi("getPurchaseOrders");
+    const knownVersion = state.purchaseOrdersLoaded ? state.purchaseOrdersVersion : undefined;
+    const result = await requestApi("getPurchaseOrders", Number.isSafeInteger(knownVersion) ? { knownVersion } : {});
     if (revision !== (state.purchaseOrderMutationRevision || 0)) return false;
+    if (result?.unchanged === true && result.stateVersion === knownVersion && state.purchaseOrdersVersion === knownVersion) {
+      state.purchaseOrdersFetchedAt = Date.now();
+      return true;
+    }
     if (!Array.isArray(result?.purchaseOrders)) {
       throw new Error("발주 조회 응답을 확인할 수 없습니다. 새로고침해 주세요.");
     }

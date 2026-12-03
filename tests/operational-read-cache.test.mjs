@@ -15,19 +15,20 @@ test("purchase-order reads share one calculation per version and skip it when th
   assert.deepEqual(await cache.purchaseOrders({ ...args, knownVersion: 71 }), { purchaseOrders: [2], stateVersion: 72 });
 });
 
-test("backup notifications share recent reads, respect manual refresh, and reload across midnight", async () => {
-  let time = 0;
+test("backup notifications reuse the daily result until 09:00 KST and respect manual refresh", async () => {
+  let time = Date.parse("2026-12-03T09:10:00+09:00");
   let calls = 0;
   const cache = createOperationalReadCache({ now: () => time });
-  const args = { freshnessKey: "2026-12-03", readSnapshot: async () => ++calls };
+  const args = { readSnapshot: async () => ++calls };
 
   assert.deepEqual(await Promise.all([cache.backupNotifications(args), cache.backupNotifications(args)]), [1, 1]);
-  time = 30_000;
+  time = Date.parse("2026-12-03T17:00:00+09:00");
   assert.equal(await cache.backupNotifications(args), 1);
   assert.equal(await cache.backupNotifications({ ...args, force: true }), 2);
-  time = 90_000;
+  time = Date.parse("2026-12-04T08:59:59+09:00");
+  assert.equal(await cache.backupNotifications(args), 2);
+  time = Date.parse("2026-12-04T09:00:00+09:00");
   assert.equal(await cache.backupNotifications(args), 3);
-  assert.equal(await cache.backupNotifications({ ...args, freshnessKey: "2026-12-04" }), 4);
 });
 
 test("failed reads can retry without caching an error", async () => {
