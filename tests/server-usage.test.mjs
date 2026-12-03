@@ -19,6 +19,7 @@ test("알림창에서 서버 종류에 맞는 실제 사용량과 백업 결과�
   assert.doesNotMatch(adminHtml, /id="serverUsageCard"/);
   assert.doesNotMatch(stylesSource, /\.server-usage-card/);
   assert.match(adminHtml, /id="serverDatabaseUsageCard"/);
+  assert.match(adminHtml, /href="https:\/\/supabase\.com\/dashboard\/org\/cdftuqkutrrtypsrmnoz\/usage"[^>]*>Supabase 전체 사용량/);
   assert.match(adminHtml, /id="serverQuotaCard"/);
   assert.match(adminSource, /canRead\("getD1Quota"\)/);
   assert.match(adminSource, /requestApi\("getServerUsage"\)/);
