@@ -98,3 +98,26 @@ test("공용용기는 서버가 반환한 박스로 선택창을 열고 확정�
   assert.equal(requests[0].payload.shippingAllocations, undefined);
   assert.equal(requests[1].payload.shippingAllocations[0].products[0].quantity, 40);
 });
+
+test("모바일 QR 출고대기는 선택한 박스만 일반 상태 변경으로 저장한다", async () => {
+  const source = fixture();
+  const context = vm.createContext({
+    window: { SeungjinDataGateway: { canMutate: () => true } },
+    state: { user: { name: "테스트 관리자" } },
+    getSelectedBoxQuantities: () => ({}),
+    parseNumber: (value) => Number.parseFloat(value) || 0,
+    toDateKey: () => "2026-09-08", toTimeKey: () => "10:00",
+    requestApi: async (action, payload) => {
+      assert.equal(action, "updateShippingStatus");
+      assert.equal(payload.status, "출고대기");
+      const mutation = applyMutation(action, payload, source, now);
+      assert.equal(mutation.state.boxes[0].status, "출고대기");
+      assert.equal(mutation.state.boxes[0].inspectionDate, undefined);
+      assert.deepEqual(mutation.state.boxes[1], source.boxes[1]);
+      return mutation.result;
+    }
+  });
+  vm.runInContext(completeShippingItem, context);
+  const result = await context.completeShippingItem(directPayload, [1], "pending", ["M-QR-B001"]);
+  assert.equal(result.updatedBoxRows, 1);
+});

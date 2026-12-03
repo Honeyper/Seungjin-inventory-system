@@ -4274,9 +4274,6 @@ async function completeShippingItem(item, selectedBoxes, action = "complete", se
     if (isCancelCompletedAction) {
       payload.allowCancelCompleted = true;
     }
-    if (isPendingAction && window.SeungjinDataGateway?.canMutate("saveMobileShipping")) {
-      return requestApi("saveMobileShipping", payload);
-    }
     return requestApi("updateShippingStatus", payload);
   }
 

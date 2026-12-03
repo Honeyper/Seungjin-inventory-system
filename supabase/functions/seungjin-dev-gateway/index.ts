@@ -1198,8 +1198,9 @@ async function handleRequest(request: Request) {
     if (!String(payload.managementId || "").trim() || !String(payload.productId || "").trim()) {
       throw new ValidationError("출고할 입고 건과 제품을 다시 선택해주세요.");
     }
-    if (payload.status !== "출고완료") throw new ValidationError("출고 상태를 확인해주세요.");
-    const data = await commitCanonicalMutation("updateShippingStatus", payload, null, true);
+    const isCompletion = payload.status === "출고완료";
+    if (payload.status !== "출고대기" && !isCompletion) throw new ValidationError("출고 상태를 확인해주세요.");
+    const data = await commitCanonicalMutation("updateShippingStatus", payload, null, isCompletion);
     return jsonResponse(request, { ok: true, data });
   }
 
