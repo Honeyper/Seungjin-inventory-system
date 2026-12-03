@@ -16,6 +16,7 @@ function navigation() {
     setAttribute(name, value) { this[name] = value; },
     removeAttribute(name) { delete this[name]; },
   }));
+  const listRequests = { products: 0, inbounds: 0 };
   const context = vm.createContext({
     workMenuButton: { classList: { toggle(name, value) { this[name] = value; } }, setAttribute(name, value) { this[name] = value; } },
     workSubmenu: { hidden: true },
@@ -23,9 +24,15 @@ function navigation() {
     closeRowActionMenu() {}, closeInboundRowActionMenu() {},
     document: { querySelector: () => ({ scrollTo() {} }) },
     state: {},
+    ensureProductsLoaded() { listRequests.products++; },
+    loadTodayInbounds() { listRequests.inbounds++; },
+    scheduleTableProductNameFit() {},
     movementPlan: { activate() {}, deactivate() {} },
     loadInventoryDashboard() { throw new Error("Work pages must not load inventory"); },
-    loadPurchaseOrders() { throw new Error("Work pages must not load orders"); },
+    loadPurchaseOrders() {
+      if (context.location.hash !== "#purchase-orders") throw new Error("Unexpected purchase order read");
+      context.state.purchaseOrdersLoaded = true;
+    },
   });
   const routeStart = source.indexOf("function getCurrentView()");
   vm.runInContext(source.slice(routeStart, source.indexOf("\n}\n", routeStart) + 3), context);
@@ -33,7 +40,7 @@ function navigation() {
   const menuStart = source.indexOf("function setWorkMenuExpanded(expanded)");
   vm.runInContext(source.slice(menuStart, source.indexOf("\n}\n", menuStart) + 3), context);
   vm.runInContext(source.slice(start, source.indexOf("\n}\n", start) + 3), context);
-  return { context, pages, links };
+  return { context, pages, links, listRequests };
 }
 
 test("작업 메뉴는 생산계획, 입출고 계획, 작업현황을 별도 페이지로 연결한다", () => {
@@ -70,6 +77,16 @@ test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재
       assert.equal(link["aria-current"], active ? (link.dataset.viewGroup ? "location" : "page") : undefined);
     }
   }
+});
+
+test("발주관리 직접 접속에서는 제품과 입고 목록을 미리 불러오지 않는다", () => {
+  const { context, listRequests } = navigation();
+  context.location.hash = "#purchase-orders";
+  context.setActiveView("purchase-orders");
+  assert.deepEqual(listRequests, { products: 0, inbounds: 0 });
+  context.setActiveView("inbound");
+  context.setActiveView("products");
+  assert.deepEqual(listRequests, { products: 1, inbounds: 1 });
 });
 
 test("부모 메뉴를 펼치거나 접어도 현재 페이지는 변경하지 않는다", () => {

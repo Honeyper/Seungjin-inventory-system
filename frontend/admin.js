@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-03", title:"발주관리 전송량 절감", items:["발주와 출고 합계만 한 번에 조회합니다. 발주관리 화면을 바로 열면 제품 목록은 제품 검색이 필요할 때 불러옵니다."] },
   { date:"2026-12-03", title:"운영 데이터 Supabase 전환", items:["발주·입고·재고·출고와 입출고 계획을 Supabase로 옮겼습니다. 알림창에는 현재 운영 DB의 저장 용량과 잔여량을 표시합니다."] },
   { date:"2026-12-03", title:"발주·입고·재고 조회 개선", items:["정상 출고와 출고 취소가 저장될 때 발주 출고량 합계도 갱신합니다. 발주 목록을 다시 열면 저장된 합계를 읽고, 입고·재고는 조회 대상에 해당하는 기록만 찾도록 개선했습니다."] },
   { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 결과는 한국시간 오전 9시 이후 하루 한 번 자동 조회하며, 오늘 백업을 기다리는 건은 대기로 표시합니다. 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다."] },
@@ -746,6 +747,7 @@ async function writeAdminLargeCache(name, data) {
 const state = {
   products: [],
   productsLoadPromise: null,
+  initialListsRequested: false,
   purchaseOrders: [],
   purchaseOrdersLoadPromise: null,
   filteredPurchaseOrders: [],
@@ -2970,10 +2972,6 @@ const movementPlan = window.SeungjinMovementPlan?.create({
     void ensureProductsLoaded();
   }
 });
-state.productsLoadPromise = loadProducts().finally(() => {
-  state.productsLoadPromise = null;
-});
-loadTodayInbounds();
 setCurrentInboundTime();
 setActiveView(getCurrentView());
 updateInboundSummary();
@@ -5187,6 +5185,12 @@ function setActiveView(view) {
   closeRowActionMenu();
   closeInboundRowActionMenu();
   document.querySelector(".admin-main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+
+  if (view !== "purchase-orders" && !state.initialListsRequested) {
+    state.initialListsRequested = true;
+    void ensureProductsLoaded();
+    void loadTodayInbounds();
+  }
 
   if (view === "inventory") {
     loadInventoryDashboard(!state.inventoryLoaded);

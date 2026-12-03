@@ -50,6 +50,10 @@ function summarizePurchaseOrderTotals(orders, links, byManagement) {
       if (orderId) totals.set(orderId, (totals.get(orderId) || 0) + amount);
     }
   }
+  return formatPurchaseOrders(orders, totals);
+}
+
+export function formatPurchaseOrders(orders, totals) {
   return orders.map((order) => {
     const shipped = totals.get(order.purchaseOrderId) || 0;
     const total = quantity(order.totalOrderQuantity);

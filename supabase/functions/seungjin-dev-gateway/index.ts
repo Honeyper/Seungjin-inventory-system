@@ -16,7 +16,7 @@ import {
   SUPABASE_MUTATION_ACTIONS
 } from "./state-engine.js";
 import { buildSheetBackupNotifications } from "./backup-notifications.js";
-import { readPurchaseOrdersWithShipping } from "./purchase-order-shipping.js";
+import { formatPurchaseOrders, readPurchaseOrdersWithShipping } from "./purchase-order-shipping.js";
 import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, saveMovementPlan } from "./movement-plan.js";
 
@@ -610,18 +610,17 @@ function scheduleInboundQrStatusUpdate(payload: JsonRecord, result: JsonRecord) 
   if (edgeRuntime?.waitUntil) edgeRuntime.waitUntil(update);
 }
 
-async function readSavedPurchaseOrderTotals(ids: string[]) {
-  const totals = new Map<string, Map<string, number>>();
-  for (let start = 0; start < ids.length; start += 100) {
-    const rows = await databaseRequest("rpc/read_seungjin_shipped_totals", {
-      method: "POST", body: JSON.stringify({ p_management_ids: ids.slice(start, start + 100) })
-    });
-    for (const row of rows) {
-      if (!totals.has(row.management_id)) totals.set(row.management_id, new Map());
-      totals.get(row.management_id)!.set(row.product_id, Number(row.quantity));
-    }
-  }
-  return totals;
+async function readProductionPurchaseOrders() {
+  const rows = await databaseRequest("rpc/read_seungjin_purchase_order_list", {
+    method: "POST",
+    body: "{}"
+  }) as Array<[JsonRecord, number]>;
+  return {
+    purchaseOrders: formatPurchaseOrders(
+      rows.map(([order]) => order),
+      new Map(rows.map(([order, quantity]) => [order.purchaseOrderId, Number(quantity)]))
+    )
+  };
 }
 
 async function readCanonicalAction(action: string, payload: JsonRecord): Promise<JsonRecord> {
@@ -639,8 +638,9 @@ async function readCanonicalAction(action: string, payload: JsonRecord): Promise
     return operationalReads.purchaseOrders({
       knownVersion: Number.isSafeInteger(payload.knownVersion) ? payload.knownVersion : undefined,
       readVersion: async () => Number(await loadStateVersion()),
-      readSnapshot: () => readPurchaseOrdersWithShipping(databaseRows,
-        USE_PRODUCTION_TOTALS ? readSavedPurchaseOrderTotals : null)
+      readSnapshot: USE_PRODUCTION_TOTALS
+        ? readProductionPurchaseOrders
+        : () => readPurchaseOrdersWithShipping(databaseRows)
     });
   }
   if (action === "getTodayInbounds") {
