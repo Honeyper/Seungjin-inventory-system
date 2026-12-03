@@ -1,0 +1,16 @@
+{
+  "name": "seungjin-inventory-api",
+  "main": "src/production-supabase-proxy.js",
+  "compatibility_date": "2026-11-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "analytics": {
+    "binding": "D1_ANALYTICS_SQL"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": []
+  }
+}
