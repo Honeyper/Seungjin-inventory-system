@@ -17,6 +17,11 @@ import {
 } from "./state-engine.js";
 import { buildSheetBackupNotifications } from "./backup-notifications.js";
 import { readPurchaseOrdersWithShipping } from "./purchase-order-shipping.js";
+import { createOperationalReadCache } from "./operational-read-cache.js";
+import { readMovementPlan, saveMovementPlan } from "./movement-plan.js";
+
+const operationalReads = createOperationalReadCache();
+
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const PROJECT_REF = (() => {
@@ -26,6 +31,7 @@ const PROJECT_REF = (() => {
     return "";
   }
 })();
+const USE_PRODUCTION_TOTALS = PROJECT_REF === "zicvuuzpzcfeeegwhmif";
 const APPS_SCRIPT_URLS: Record<string, string> = {
   lponwunagtixddwqkzxx:
     "https://script.google.com/macros/s/AKfycbzSz-9IspdGb_wcAIUVhokQdQR0egaiR5M1sJ9PQVX5pjm_w7-FPU3gaj-cmLwjAvxvsg/exec",
@@ -513,12 +519,20 @@ function isStateVersionConflict(error: unknown) {
   return error instanceof Error && error.message.includes("DEV_STATE_VERSION_CONFLICT");
 }
 
-async function commitCanonicalMutation(action: string, payload: JsonRecord, outboxResult: JsonRecord | null = null) {
+async function commitCanonicalMutation(action: string, payload: JsonRecord, outboxResult: JsonRecord | null = null, mobileShipping = false) {
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const readStarted = Date.now();
     const state = await loadCanonicalState(action, payload);
+    if (mobileShipping && payload.status === "출고완료" && payload.shippingAllocations === undefined
+      && "shippingProductReferences" in state) {
+      const product = state.shippingProductReferences?.[0];
+      if (!product) throw new ValidationError("출고할 제품 정보를 다시 불러와주세요.");
+      if (commonContainerInfo(product).isCommonContainer) {
+        return { commonContainerShipping: { product, boxes: state.boxes.filter(box => box.productId === payload.productId) } };
+      }
+    }
     const readFinished = Date.now();
     const mutation = applyMutation(action, payload, state, new Date()) as {
       changes: JsonRecord;
@@ -596,13 +610,38 @@ function scheduleInboundQrStatusUpdate(payload: JsonRecord, result: JsonRecord) 
   if (edgeRuntime?.waitUntil) edgeRuntime.waitUntil(update);
 }
 
+async function readSavedPurchaseOrderTotals(ids: string[]) {
+  const totals = new Map<string, Map<string, number>>();
+  for (let start = 0; start < ids.length; start += 100) {
+    const rows = await databaseRequest("rpc/read_seungjin_shipped_totals", {
+      method: "POST", body: JSON.stringify({ p_management_ids: ids.slice(start, start + 100) })
+    });
+    for (const row of rows) {
+      if (!totals.has(row.management_id)) totals.set(row.management_id, new Map());
+      totals.get(row.management_id)!.set(row.product_id, Number(row.quantity));
+    }
+  }
+  return totals;
+}
+
 async function readCanonicalAction(action: string, payload: JsonRecord): Promise<JsonRecord> {
   if (action === "getProducts") {
-    const rows = await databaseRows("dev_products?select=data&order=product_id.asc");
-    return { products: rows.map((row) => row.data) };
+    return operationalReads.products({
+      knownVersion: Number.isSafeInteger(payload.knownVersion) ? payload.knownVersion : undefined,
+      readVersion: async () => Number(await loadStateVersion()),
+      readSnapshot: async () => {
+        const rows = await databaseRows("dev_products?select=data&order=product_id.asc");
+        return { products: rows.map((row) => row.data) };
+      }
+    });
   }
   if (action === "getPurchaseOrders") {
-    return readPurchaseOrdersWithShipping(databaseRows);
+    return operationalReads.purchaseOrders({
+      knownVersion: Number.isSafeInteger(payload.knownVersion) ? payload.knownVersion : undefined,
+      readVersion: async () => Number(await loadStateVersion()),
+      readSnapshot: () => readPurchaseOrdersWithShipping(databaseRows,
+        USE_PRODUCTION_TOTALS ? readSavedPurchaseOrderTotals : null)
+    });
   }
   if (action === "getTodayInbounds") {
     const requestedStart = String(payload.startDate || payload.date || "2000-01-01");
@@ -1076,10 +1115,24 @@ async function handleRequest(request: Request) {
     return jsonResponse(request, {ok:true,data:await fetchAppsScript(action,{token})});
   }
 
+  if (action === "getMovementPlan" || action === "saveMovementPlan") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 입출고 계획을 이용할 수 있습니다." }, 403);
+    }
+    const data = action === "getMovementPlan"
+      ? await readMovementPlan(databaseRequest, payload.date)
+      : await saveMovementPlan(databaseRequest, payload);
+    return data ? jsonResponse(request, { ok: true, data })
+      : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);
+  }
+
   if (action === "getSheetBackupNotifications") {
     return jsonResponse(request, {
       ok: true,
-      data: await readSheetBackupNotifications(),
+      data: await operationalReads.backupNotifications({
+        force: payload.force === true && session.user_payload.role === "admin",
+        readSnapshot: readSheetBackupNotifications
+      }),
       meta: { source: "supabase-sheet-outbox" }
     });
   }
@@ -1104,6 +1157,15 @@ async function handleRequest(request: Request) {
       data: result,
       meta: { source: "supabase-canonical-scoped" }
     });
+  }
+
+  if (action === "saveMobileShipping") {
+    if (!String(payload.managementId || "").trim() || !String(payload.productId || "").trim()) {
+      throw new ValidationError("출고할 입고 건과 제품을 다시 선택해주세요.");
+    }
+    if (payload.status !== "출고완료") throw new ValidationError("출고 상태를 확인해주세요.");
+    const data = await commitCanonicalMutation("updateShippingStatus", payload, null, true);
+    return jsonResponse(request, { ok: true, data });
   }
 
   if (SUPABASE_MUTATION_ACTIONS.has(action)) {

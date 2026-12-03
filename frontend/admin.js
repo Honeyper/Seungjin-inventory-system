@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-03", title:"운영 데이터 Supabase 전환", items:["발주·입고·재고·출고와 입출고 계획을 Supabase로 옮겼습니다. 알림창에는 현재 운영 DB의 저장 용량과 잔여량을 표시합니다."] },
   { date:"2026-12-03", title:"발주·입고·재고 조회 개선", items:["정상 출고와 출고 취소가 저장될 때 발주 출고량 합계도 갱신합니다. 발주 목록을 다시 열면 저장된 합계를 읽고, 입고·재고는 조회 대상에 해당하는 기록만 찾도록 개선했습니다."] },
   { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 결과는 한국시간 오전 9시 이후 하루 한 번 자동 조회하며, 오늘 백업을 기다리는 건은 대기로 표시합니다. 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
@@ -1629,15 +1630,41 @@ let serverQuotaDay;
 function syncServerQuotaRefresh() {
   clearTimeout(serverQuotaRefreshTimer);
   const card = document.querySelector("#serverQuotaCard");
-  if (!card || !backupNotificationPanel || backupNotificationPanel.hidden || document.hidden
-      || state.backupNotificationActiveTab !== "notifications"
-      || !window.SeungjinDataGateway?.canRead("getD1Quota")) return;
+  if (!backupNotificationPanel || backupNotificationPanel.hidden || document.hidden
+      || state.backupNotificationActiveTab !== "notifications") return;
+  if (!card || !window.SeungjinDataGateway?.canRead("getD1Quota")) {
+    const usage = document.querySelector("#serverDatabaseUsageCard");
+    if (usage && window.SEUNGJIN_CONFIG?.ENV === "prod" && window.SeungjinDataGateway?.canRead("getServerUsage")) {
+      loadServerDatabaseUsage(usage);
+      serverQuotaRefreshTimer = setTimeout(syncServerQuotaRefresh, 60_000);
+    }
+    return;
+  }
 
   loadServerQuota(card);
   // Cloudflare starts a new quota day at 00:00 UTC (09:00 KST).
   const dayMs = 24 * 60 * 60 * 1000;
   const untilReset = dayMs - Date.now() % dayMs;
   serverQuotaRefreshTimer = setTimeout(syncServerQuotaRefresh, Math.min(60_000, untilReset));
+}
+
+function loadServerDatabaseUsage(card) {
+  const value = card.querySelector("#serverDatabaseUsageValue");
+  const status = card.querySelector("#serverDatabaseUsageStatus");
+  card.hidden = false;
+  if (serverQuotaRequest) return;
+  serverQuotaRequest = requestApi("getServerUsage").then(usage => {
+    const used = Number(usage.databaseBytes);
+    const limit = Number(usage.databaseLimitBytes);
+    if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) throw new Error("Invalid database usage");
+    const mb = bytes => (bytes / (1024 * 1024)).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+    value.textContent = `${mb(used)} / ${mb(limit)} MB · 잔여 ${mb(Math.max(0, limit - used))} MB`;
+    status.textContent = "Supabase 프로젝트 DB 용량";
+  }).catch(() => {
+    status.textContent = "DB 사용량을 가져오지 못했습니다. Supabase 통계에서 확인할 수 있습니다.";
+  }).finally(() => {
+    serverQuotaRequest = null;
+  });
 }
 
 function renderServerQuotaCounts(card, quota) {

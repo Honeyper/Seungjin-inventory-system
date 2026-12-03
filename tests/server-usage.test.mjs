@@ -12,13 +12,16 @@ const migrationSource = await readFile(
   "utf8"
 );
 
-test("알림창에는 백업 결과와 업데이트 탭을 표시하고 저장 용량은 조회하지 않는다", () => {
+test("알림창에서 서버 종류에 맞는 실제 사용량과 백업 결과를 표시한다", () => {
   assert.match(adminHtml, /id="backupNotificationTitle">알림<\/h2>/);
   assert.match(adminHtml, /id="backupNotificationList"/);
   assert.match(adminHtml, /id="updateHistoryTabPanel"/);
   assert.doesNotMatch(adminHtml, /id="serverUsageCard"/);
   assert.doesNotMatch(stylesSource, /\.server-usage-card/);
-  assert.doesNotMatch(adminSource, /getServerUsage|loadServerUsage|SERVER_USAGE_POLL_MS/);
+  assert.match(adminHtml, /id="serverDatabaseUsageCard"/);
+  assert.match(adminHtml, /id="serverQuotaCard"/);
+  assert.match(adminSource, /canRead\("getD1Quota"\)/);
+  assert.match(adminSource, /requestApi\("getServerUsage"\)/);
   assert.match(adminSource, /requestApi\("getSheetBackupNotifications"\)/);
   assert.match(gatewaySource, /"getServerUsage"/);
 });
