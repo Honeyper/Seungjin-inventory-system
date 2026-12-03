@@ -73,9 +73,9 @@ const ADMIN_LOCAL_CACHE_MAX_BYTES = 1024 * 1024;
 const ADMIN_LARGE_CACHE_DB_NAME = `${ADMIN_CACHE_PREFIX}:large`;
 const ADMIN_LARGE_CACHE_STORE = "responses";
 let adminLargeCacheDatabasePromise = null;
-const BACKUP_NOTIFICATION_POLL_MS = 5 * 60 * 1000;
-const BACKUP_NOTIFICATION_PANEL_REFRESH_MS = 60 * 1000;
-let backupNotificationsFetchedAt = null;
+const BACKUP_NOTIFICATION_CACHE_KEY = `${ADMIN_CACHE_PREFIX}:backup-notifications:${session?.accountId || session?.name || "admin"}`;
+let backupNotificationSnapshot;
+let backupNotificationAttemptedDay;
 const BACKUP_NOTIFICATION_READ_KEY = `seungjinBackupNotificationRead:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}:${session?.name || "admin"}`;
 const PRODUCTION_PLAN_STORAGE_PREFIX = `seungjinProductionPlan:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
 const PRODUCTION_AUTO_PLAN_FRESH_MS = 30_000;
@@ -102,7 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
-  { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 알림의 반복 조회를 줄이고, 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다. 오늘 백업을 기다리는 건은 대기로 표시합니다."] },
+  { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 결과는 한국시간 오전 9시 이후 하루 한 번 자동 조회하며, 오늘 백업을 기다리는 건은 대기로 표시합니다. 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
   { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
   { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
@@ -1690,39 +1690,80 @@ function updateNotificationRefreshButton() {
   refreshBackupNotificationsButton?.toggleAttribute("disabled", state.isLoadingBackupNotifications);
 }
 
-async function loadBackupNotifications({ showLoading = false, force = false, maxAgeMs = BACKUP_NOTIFICATION_PANEL_REFRESH_MS } = {}) {
-  if (!window.SeungjinDataGateway?.canRead("getSheetBackupNotifications") || state.isLoadingBackupNotifications) {
-    return;
-  }
+function getBackupNotificationReportDay() {
+  // UTC midnight is 09:00 in Seoul, after the nightly backup window.
+  return new Date().toISOString().slice(0, 10);
+}
 
-  if (!force && backupNotificationsFetchedAt !== null && Date.now() - backupNotificationsFetchedAt < maxAgeMs) return;
+function applyBackupNotificationSnapshot(snapshot) {
+  backupNotificationSnapshot = snapshot;
+  state.backupNotifications = snapshot.notifications;
+  renderBackupNotifications();
+  if (backupNotificationPanel && !backupNotificationPanel.hidden) markBackupNotificationsRead();
+}
+
+function restoreBackupNotificationSnapshot() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(BACKUP_NOTIFICATION_CACHE_KEY) || "null");
+    if (typeof cached?.day === "string" && Number.isFinite(cached.checkedAt) && Array.isArray(cached.notifications)
+      && (!backupNotificationSnapshot || cached.checkedAt > backupNotificationSnapshot.checkedAt)) {
+      applyBackupNotificationSnapshot(cached);
+    }
+  } catch (error) {
+    // Keep the current view if browser storage is unavailable.
+  }
+}
+
+async function loadBackupNotifications({ showLoading = false, force = false } = {}) {
+  if (!window.SeungjinDataGateway?.canRead("getSheetBackupNotifications") || state.isLoadingBackupNotifications) return;
+  const day = getBackupNotificationReportDay();
+  const isCurrent = () => backupNotificationSnapshot?.day === day || backupNotificationAttemptedDay === day;
+  restoreBackupNotificationSnapshot();
+  // From midnight to 09:00 Seoul, keep yesterday's result until morning.
+  if (!force && (isCurrent() || new Date().getUTCHours() >= 15)) return;
 
   state.isLoadingBackupNotifications = true;
   updateNotificationRefreshButton();
   if (showLoading && backupNotificationList && !state.backupNotifications.length) {
     backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 결과를 불러오고 있습니다.</p>';
   }
-
-  try {
+  const fetchSnapshot = async () => {
+    // Another tab can finish today's read while this tab is waiting.
+    restoreBackupNotificationSnapshot();
+    if (!force && isCurrent()) return;
+    backupNotificationAttemptedDay = day;
     const result = force
       ? await requestApi("getSheetBackupNotifications", { force: true })
       : await requestApi("getSheetBackupNotifications");
     if (!Array.isArray(result?.notifications)) throw new Error("백업 알림 응답을 확인할 수 없습니다.");
-    state.backupNotifications = result.notifications;
-    backupNotificationsFetchedAt = Date.now();
-    renderBackupNotifications();
-    if (backupNotificationPanel && !backupNotificationPanel.hidden) {
-      markBackupNotificationsRead();
-    }
+    const snapshot = { day, checkedAt: Date.now(), notifications: result.notifications };
+    applyBackupNotificationSnapshot(snapshot);
+    try { localStorage.setItem(BACKUP_NOTIFICATION_CACHE_KEY, JSON.stringify(snapshot)); } catch (error) {}
+  };
+
+  try {
+    if (navigator.locks?.request) await navigator.locks.request(BACKUP_NOTIFICATION_CACHE_KEY, fetchSnapshot);
+    else await fetchSnapshot();
   } catch (error) {
     if (!state.backupNotifications.length && backupNotificationList) {
-      backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 결과를 불러오지 못했습니다.<br />잠시 후 새로고침해주세요.</p>';
+      backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 알림을 불러오지 못했습니다. 새로고침으로 다시 시도해주세요.</p>';
     }
     if (showLoading) showToast(error.message || "백업 알림을 불러오지 못했습니다.");
   } finally {
     state.isLoadingBackupNotifications = false;
     updateNotificationRefreshButton();
+    // A response started before 09:00 does not count toward the next reporting day.
+    if (day !== getBackupNotificationReportDay() && !document.hidden) void loadBackupNotifications();
   }
+}
+
+function scheduleDailyBackupNotification() {
+  const nextMorning = new Date();
+  nextMorning.setUTCHours(24, 0, 0, 0);
+  window.setTimeout(() => {
+    if (!document.hidden) void loadBackupNotifications();
+    scheduleDailyBackupNotification();
+  }, Math.max(1, nextMorning.getTime() - Date.now()));
 }
 
 function setBackupNotificationPanelOpen(shouldOpen) {
@@ -2913,15 +2954,14 @@ updateShippingSettlementSummary();
 renderInboundDefectReasons();
 adminListAutoRefresh?.start();
 if (window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
-  loadBackupNotifications();
-  const refreshBackupNotifications = () => {
-    if (document.hidden) return;
-    const panelVisible = backupNotificationPanel && !backupNotificationPanel.hidden
-      && state.backupNotificationActiveTab === "notifications";
-    void loadBackupNotifications({ maxAgeMs: panelVisible ? BACKUP_NOTIFICATION_PANEL_REFRESH_MS : BACKUP_NOTIFICATION_POLL_MS });
-  };
-  window.setInterval(refreshBackupNotifications, BACKUP_NOTIFICATION_PANEL_REFRESH_MS);
-  document.addEventListener("visibilitychange", refreshBackupNotifications);
+  void loadBackupNotifications();
+  scheduleDailyBackupNotification();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void loadBackupNotifications();
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === BACKUP_NOTIFICATION_CACHE_KEY) restoreBackupNotificationSnapshot();
+  });
 }
 
 

@@ -103,7 +103,7 @@ test("관리자 알림 버튼은 백업 결과 API, 읽음 표시, 실패 상세
   assert.match(adminSource, /requestApi\("getSheetBackupNotifications"\)/);
   assert.match(adminSource, /BACKUP_NOTIFICATION_READ_KEY/);
   assert.match(adminSource, /실패·미반영 항목/);
-  assert.match(adminSource, /BACKUP_NOTIFICATION_POLL_MS = 5 \* 60 \* 1000/);
+  assert.match(adminSource, /scheduleDailyBackupNotification/);
 });
 
 test("관리자 알림 패널은 백업 알림과 날짜별 업데이트 내역을 탭으로 제공한다", () => {
