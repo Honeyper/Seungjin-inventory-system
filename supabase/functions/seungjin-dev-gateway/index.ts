@@ -295,12 +295,15 @@ async function readInboundBoxQrs(payload: JsonRecord) {
   const productRows = resolvedProductId
     ? await databaseRows(`dev_products?product_id=eq.${encodeURIComponent(resolvedProductId)}&select=data&limit=1`)
     : [];
+  const product = productRows[0]?.data;
   return {
     managementId,
     generatedAt: new Date().toISOString(),
     boxCount: boxes.length,
-    boxes,
-    productProcessInfo: productRows[0]?.data || null
+    boxes: product?.productName ? boxes.map(box => box.productId === resolvedProductId
+      ? { ...box, productName: product.productName }
+      : box) : boxes,
+    productProcessInfo: product || null
   };
 }
 
@@ -320,12 +323,15 @@ async function readInventoryBoxByQr(payload: JsonRecord) {
   const boxFilter = boxId
     ? ids.length === 1 ? `box_id=eq.${encodeURIComponent(boxId)}` : `box_id=in.${encodeURIComponent(`(${ids.join(",")})`)}`
     : `management_id=eq.${encodeURIComponent(managementId)}&box_number=eq.${Number(boxNumber)}`;
-  const scopedProduct = productId ? `&product_id=eq.${encodeURIComponent(productId)}` : "";
+  const scopedProduct = productId && !boxId ? `&product_id=eq.${encodeURIComponent(productId)}` : "";
   const matches = await databaseRequest(`dev_inventory_boxes?${boxFilter}${scopedProduct}&select=${boxFields}&limit=2`) as JsonRecord[];
   if (matches.length !== 1) return { box: null, row: null };
 
   const [box] = mapInventoryBoxRows(matches);
-  if ((managementId && String(box.managementId).toUpperCase() !== managementId) ||
+  const matchesProduct = (item: JsonRecord) => !productId || String(item.productId).toUpperCase() === productId ||
+    (boxId && Array.isArray(item.previousInboundProductIds) &&
+      item.previousInboundProductIds.some(id => String(id).toUpperCase() === productId));
+  if (!matchesProduct(box) || (managementId && String(box.managementId).toUpperCase() !== managementId) ||
       (boxNumber && Number(box.number) !== Number(boxNumber))) return { box: null, row: null };
 
   if (isInboundCancelledBox(box) || /폐기/.test(box.rawStatus || box.status)) return { box, row: null };
@@ -337,7 +343,7 @@ async function readInventoryBoxByQr(payload: JsonRecord) {
   ]);
   const boxes = mapInventoryBoxRows(siblings);
   const currentBox = boxes.find(item => item.boxId === box.boxId);
-  if (!currentBox) return { box: null, row: null };
+  if (!currentBox || !matchesProduct(currentBox)) return { box: null, row: null };
   const dashboard = buildInventoryDashboard(mapInventoryRecordRows(records), boxes, products.map(item => item.data));
   const row = dashboard.rows[0] || null;
   return { box: row?.allShippingBoxes.find(item => item.boxId === box.boxId) || currentBox, row };
@@ -411,22 +417,25 @@ function mapInventoryBoxRows(rows: JsonRecord[]) {
   }));
 }
 
-async function loadInboundUpdateState(payload: JsonRecord, creating = false, projectHistory = false) {
+async function loadInboundUpdateState(payload: JsonRecord, creating = false, projectHistory = false, previousProductId = "") {
   const productId = String(payload.productId || "").trim();
   if (!productId) return loadFullCanonicalState();
 
   const version = await loadStateVersion();
   const encodedProductId = encodeURIComponent(productId);
-  const boxPath = `dev_inventory_boxes?product_id=eq.${encodedProductId}&select=box_id,management_id,product_id,storage,box_number`;
+  const productFilter = previousProductId
+    ? `product_id=in.${encodeURIComponent(`(${[previousProductId, productId].map(id => JSON.stringify(id)).join(",")})`)}`
+    : `product_id=eq.${encodedProductId}`;
+  const boxPath = `dev_inventory_boxes?${productFilter}&select=box_id,management_id,product_id,storage,box_number`;
   const scopedManagementId = projectHistory && !creating ? String(payload.managementId || "").trim() : "";
   const boxFields = creating || scopedManagementId
     ? ",quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType"
     : ",data";
   const [productRows, orderRows, inboundRows, recordRows, loadedBoxRows, targetRows] = await Promise.all([
-    databaseRows(`dev_products?product_id=eq.${encodedProductId}&select=product_id,data`),
-    databaseRows(`dev_purchase_orders?product_id=eq.${encodedProductId}&select=purchase_order_id,product_id,data`),
-    databaseRows(`dev_inbounds?product_id=eq.${encodedProductId}&select=record_key,management_id,product_id,inbound_date,data`),
-    databaseRows(`dev_inventory_records?product_id=eq.${encodedProductId}&select=record_key,management_id,product_id,storage,data`),
+    databaseRows(`dev_products?${productFilter}&select=product_id,data`),
+    databaseRows(`dev_purchase_orders?${productFilter}&select=purchase_order_id,product_id,data`),
+    databaseRows(`dev_inbounds?${productFilter}&select=record_key,management_id,product_id,inbound_date,data`),
+    databaseRows(`dev_inventory_records?${productFilter}&select=record_key,management_id,product_id,storage,data`),
     databaseRows(boxPath + boxFields),
     scopedManagementId ? databaseRows(boxPath + `,data&management_id=eq.${encodeURIComponent(scopedManagementId)}`) : Promise.resolve([])
   ]);
@@ -562,6 +571,9 @@ async function loadCanonicalState(action: string, payload: JsonRecord) {
     return loadInboundQrState(payload);
   }
   if (action === "cancelInboundBox") return loadInboundUpdateState(payload, false, true);
+  if (action === "changeInboundProduct") {
+    return loadInboundUpdateState(payload, false, true, String(payload.previousProductId).trim());
+  }
   if (action === "createInbound" || action === "updateInbound" || action === "deleteInbound") {
     return loadInboundUpdateState(payload, action === "createInbound" && !String(payload.managementId || "").trim(), action === "updateInbound");
   }
@@ -610,7 +622,8 @@ async function commitCanonicalMutation(action: string, payload: JsonRecord, outb
       state: {records: JsonRecord[]; boxes: JsonRecord[]; products: JsonRecord[]; inbounds: JsonRecord[]};
     };
 
-    if (action === "cancelInboundBox" && mutation.result.alreadyCancelled) {
+    if ((action === "cancelInboundBox" && mutation.result.alreadyCancelled) ||
+        (action === "changeInboundProduct" && mutation.result.alreadyChanged)) {
       return { ...mutation.result, stateVersion: state.version };
     }
     // A retry of an already saved adjustment must not enqueue or write it again.
@@ -638,7 +651,7 @@ async function commitCanonicalMutation(action: string, payload: JsonRecord, outb
         readMs:Math.round(readFinished-readStarted),commitMs:Math.round(Date.now()-commitStarted)
       }));
       const savedRecord = payload.returnSavedRecord === true ? savedRegistrationRecord(action, mutation.changes, mutation.result) : undefined;
-      const savedInventoryRows = action === "updateInbound" && payload.returnInventoryRows === true
+      const savedInventoryRows = ["updateInbound", "changeInboundProduct"].includes(action) && payload.returnInventoryRows === true
         ? buildInventoryDashboard(
           mutation.state.records.filter(row => row.managementId === payload.managementId && row.productId === payload.productId),
           mutation.state.boxes.filter(box => box.managementId === payload.managementId && box.productId === payload.productId),
@@ -722,12 +735,21 @@ async function readCanonicalAction(action: string, payload: JsonRecord): Promise
     const startDate = requestedStart <= requestedEnd ? requestedStart : requestedEnd;
     const endDate = requestedStart <= requestedEnd ? requestedEnd : requestedStart;
     const rows = await databaseRows(
-      `dev_inbounds?select=data&inbound_date=gte.${encodeURIComponent(startDate)}&inbound_date=lte.${encodeURIComponent(endDate)}&order=inbound_date.desc,management_id.desc`
+      `dev_inbounds?select=product_id,data&inbound_date=gte.${encodeURIComponent(startDate)}&inbound_date=lte.${encodeURIComponent(endDate)}&order=inbound_date.desc,management_id.desc`
     );
+    const ids = [...new Set(rows.map(row => row.product_id).filter(Boolean))];
+    const names = new Map();
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const values = ids.slice(offset, offset + 100).map(id => JSON.stringify(id)).join(",");
+      const products = await databaseRows(
+        `dev_products?product_id=in.${encodeURIComponent(`(${values})`)}&select=product_id,product_name:data->>productName`
+      );
+      products.forEach(row => names.set(row.product_id, row.product_name));
+    }
     return {
       startDate,
       endDate,
-      inbounds: rows.map((row) => row.data)
+      inbounds: rows.map(row => ({ ...row.data, productName: names.get(row.product_id) || row.data.productName }))
     };
   }
   if (action === "getInventoryDashboard") {
@@ -753,11 +775,12 @@ async function readCanonicalAction(action: string, payload: JsonRecord): Promise
           recordRows?: JsonRecord[];
           boxRows?: JsonRecord[];
         }>,
-        databaseRows("dev_products?select=product_id,tray_quantity:data->>trayQuantity,box_quantity:data->>boxQuantity,product_image_url:data->>productImageUrl,product_image_urls:data->productImageUrls,is_common_container:data->isCommonContainer,common_container_product:data->>commonContainerProduct,shipping_product_names:data->shippingProductNames"),
+        databaseRows("dev_products?select=product_id,product_name:data->>productName,tray_quantity:data->>trayQuantity,box_quantity:data->>boxQuantity,product_image_url:data->>productImageUrl,product_image_urls:data->productImageUrls,is_common_container:data->isCommonContainer,common_container_product:data->>commonContainerProduct,shipping_product_names:data->shippingProductNames"),
         databaseRows("dev_inbounds?select=management_id,product_id,qr_generated_count:data->>qrGeneratedCount")
       ]);
       const products = productRows.map((row) => ({
         productId: row.product_id,
+        productName: row.product_name,
         isCommonContainer: row.is_common_container ?? row.common_container_product,
         shippingProductNames: row.shipping_product_names,
         trayQuantity: row.tray_quantity,
@@ -1026,9 +1049,11 @@ async function applyInboundAttachmentResults(items: JsonRecord[], results: JsonR
   }
 }
 
-async function syncInboundBoxCancellation(item: JsonRecord) {
+async function syncInboundInventoryBackup(item: JsonRecord) {
   const managementId = String(item.payload?.managementId || "").trim();
-  const purchaseOrderId = String(item.canonical_result?.purchaseOrderId || "").trim();
+  const orderIds = new Set([
+    item.canonical_result?.previousPurchaseOrderId, item.canonical_result?.purchaseOrderId
+  ].map(id => String(id || "").trim()).filter(Boolean));
   if (!managementId) throw new Error("백업할 입고 관리 ID가 없습니다.");
   const filter = `management_id=eq.${encodeURIComponent(managementId)}`;
   // The backup endpoint replaces everything within the supplied key.
@@ -1044,7 +1069,7 @@ async function syncInboundBoxCancellation(item: JsonRecord) {
   await writeRows("stock", managementId, mapInventoryRecordRows(stockRows).map(row => ({
     ...row, status: row.stockStatus
   })));
-  if (purchaseOrderId) {
+  for (const purchaseOrderId of orderIds) {
     const orders = await databaseRows(`dev_purchase_orders?purchase_order_id=eq.${encodeURIComponent(purchaseOrderId)}&select=data`);
     await writeRows("orders", purchaseOrderId, orders.map(row => row.data));
   }
@@ -1069,8 +1094,8 @@ async function runNightlySheetSync() {
     try {
       replayItems = await Promise.all(items.map((item) => hydrateSheetOutboxItem(item)));
       const [item] = replayItems;
-      if (item.action === "cancelInboundBox") {
-        await syncInboundBoxCancellation(item);
+      if (["cancelInboundBox", "changeInboundProduct"].includes(item.action)) {
+        await syncInboundInventoryBackup(item);
         results = [{ id: item.id, ok: true }];
       } else {
         const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
@@ -1278,6 +1303,22 @@ async function handleRequest(request: Request) {
     if (payload.status !== "출고대기" && !isCompletion) throw new ValidationError("출고 상태를 확인해주세요.");
     const data = await commitCanonicalMutation("updateShippingStatus", payload, null, isCompletion);
     return jsonResponse(request, { ok: true, data });
+  }
+
+  if (action === "changeInboundProduct") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 입고 제품을 변경할 수 있습니다." }, 403);
+    }
+    const { managementId, previousProductId, productId, purchaseOrderId, expectedPurchaseOrderId } = payload;
+    if (![managementId, previousProductId, productId].every(value => typeof value === "string" && value.trim())
+      || String(productId).trim() === String(previousProductId).trim()) {
+      throw new ValidationError("변경할 입고와 새 제품을 선택해주세요.");
+    }
+    const result = await commitCanonicalMutation(action, {
+      managementId: managementId.trim(), previousProductId: previousProductId.trim(), productId: productId.trim(),
+      purchaseOrderId, expectedPurchaseOrderId, returnInventoryRows: true, userName: session.user_payload.name
+    });
+    return jsonResponse(request, { ok: true, data: result });
   }
 
   if (action === "cancelInboundBox") {

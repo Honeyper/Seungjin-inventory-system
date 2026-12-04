@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-04", title:"입고 상세 제품 변경", items:["입고 상세보기에서 잘못 선택한 제품을 변경할 수 있습니다. 제품관리에서 이름을 바꾸면 기존 입고와 재고에도 새 이름이 표시됩니다."] },
   { date:"2026-12-04", title:"모바일 카메라 QR 인식 영역 제한", items:["QR 전체가 카메라 화면의 네모 칸 안에 들어왔을 때만 인식합니다."] },
   { date:"2026-12-03", title:"모바일 출고대기 목록 복구", items:["전체 재고 목록을 불러오지 못해도 서버에 저장된 출고대기 박스를 확인할 수 있습니다. 새로고침 때 재고 변경분도 올바르게 표시합니다."] },
   { date:"2026-12-03", title:"모바일 박스 QR 조회 복구", items:["모바일 재고 목록에서 QR을 찾지 못하면 해당 박스와 입고 건을 운영 서버에서 직접 확인합니다."] },
@@ -981,6 +982,13 @@ const inboundDetailDescription = document.querySelector("#inboundDetailTitle")?.
 const closeInboundDetailModalButton = document.querySelector("#closeInboundDetailModal");
 const closeInboundDetailButton = document.querySelector("#closeInboundDetailButton");
 const editInboundFromDetailButton = document.querySelector("#editInboundFromDetailButton");
+const changeInboundProductButton = document.querySelector("#changeInboundProductButton");
+const inboundProductChangeDialog = document.querySelector("#inboundProductChangeDialog");
+const inboundProductChangeOrder = document.querySelector("#inboundProductChangeOrder");
+const inboundProductChangeStatus = document.querySelector("#inboundProductChangeStatus");
+const saveInboundProductChangeButton = document.querySelector("#saveInboundProductChange");
+let inboundProductChange = null;
+
 const inventoryDiscardFromDetailButton = document.querySelector("#inventoryDiscardFromDetailButton");
 const inventoryAuditFromDetailButton = document.querySelector("#inventoryAuditFromDetailButton");
 const inventoryAuditBoxConfirmModal = document.querySelector("#inventoryAuditBoxConfirmModal");
@@ -2622,6 +2630,16 @@ document.querySelector("#editProductFromDetailButton").addEventListener("click",
 closeInboundDetailModalButton?.addEventListener("click", closeInboundDetailModal);
 closeInboundDetailButton?.addEventListener("click", closeInboundDetailModal);
 editInboundFromDetailButton?.addEventListener("click", openDetailInboundEdit);
+changeInboundProductButton?.addEventListener("click", openInboundProductChangePicker);
+document.querySelector("#inboundProductChangeForm")?.addEventListener("submit", saveInboundProductChange);
+document.querySelector("#cancelInboundProductChange")?.addEventListener("click", () => inboundProductChangeDialog.close());
+inboundProductChangeDialog?.addEventListener("cancel", (event) => {
+  if (saveInboundProductChangeButton.disabled) event.preventDefault();
+});
+inboundProductChangeDialog?.addEventListener("close", () => {
+  inboundProductChange = null;
+  changeInboundProductButton?.focus({ preventScroll: true });
+});
 inventoryDiscardFromDetailButton?.addEventListener("click", () => {
   const item = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
   if (item) openInventoryDiscard(item);
@@ -9969,6 +9987,7 @@ function openInboundProductPicker(target = "inbound", {restore = null, manualNam
   const isPurchaseOrderTarget = target === "purchaseOrder";
   const isProductionPlanTarget = target === "productionPlan";
   const isMovementPlanTarget = target === "movementPlan";
+  const isInboundProductChange = target === "inboundProductChange";
   if (movementPlanManualProduct) {
     movementPlanManualProduct.hidden = !isMovementPlanTarget;
     movementPlanManualForm.hidden = !manualName;
@@ -9978,7 +9997,7 @@ function openInboundProductPicker(target = "inbound", {restore = null, manualNam
   }
   document.querySelector("#inboundProductPickerTitle").textContent = "제품 선택";
   const description = document.querySelector("#inboundProductPickerTitle").nextElementSibling;
-  description.hidden = isProductionPlanTarget || isMovementPlanTarget;
+  description.hidden = isProductionPlanTarget || isMovementPlanTarget || isInboundProductChange;
   description.textContent = isProductionPlanTarget
     ? ""
     : isPurchaseOrderTarget
@@ -9987,7 +10006,9 @@ function openInboundProductPicker(target = "inbound", {restore = null, manualNam
       ? "제품관리에 등록된 제품 목록에서 기존 재고 제품을 선택하세요."
       : "제품관리에 등록된 제품 목록에서 입고할 제품을 선택하세요.";
   if (inboundProductPickerHint) {
-    inboundProductPickerHint.textContent = isMovementPlanTarget
+    inboundProductPickerHint.textContent = isInboundProductChange
+      ? "입고 내역에 연결할 제품을 선택하세요."
+      : isMovementPlanTarget
       ? "선택한 제품을 계획에 추가합니다."
       : isProductionPlanTarget
       ? "선택하면 거래처·발주 잔량·납기일을 함께 불러옵니다."
@@ -9997,7 +10018,7 @@ function openInboundProductPicker(target = "inbound", {restore = null, manualNam
         ? "선택하면 기존 재고 정보에 자동으로 반영됩니다."
         : "선택하면 입고 정보에 자동으로 반영됩니다.";
   }
-  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget || isMovementPlanTarget;
+  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget || isMovementPlanTarget || isInboundProductChange;
   renderInboundProductPicker();
   inboundProductPickerModal.hidden = false;
   if (restore) inboundProductPickerList.scrollTop = restore.scrollTop;
@@ -10014,6 +10035,7 @@ function closeInboundProductPicker() {
     && productDetailModal.hidden
     && existingStockModal?.hidden !== false
     && purchaseOrderModal?.hidden !== false
+    && inboundDetailModal?.hidden !== false
   ) {
     document.body.classList.remove("modal-open");
   }
@@ -10029,8 +10051,10 @@ function renderPickerProductImage(product) {
 
 function renderInboundProductPicker() {
   const isMovementPlanTarget = state.inboundProductPickerTarget === "movementPlan";
+  const isInboundProductChange = state.inboundProductPickerTarget === "inboundProductChange";
   const query = state.inboundProductPickerQuery;
   const filteredProducts = state.products.filter((product) => {
+    if (isInboundProductChange && (product.productId || product.productCode) === state.activeDetailInboundProductId) return false;
     if (!query) {
       return true;
     }
@@ -10068,7 +10092,7 @@ function renderInboundProductPicker() {
         <em class="picker-product-code">${escapeHtml(product.productCode)}</em>
         <i class="ti ti-chevron-right picker-product-chevron" aria-hidden="true"></i>
       </button>
-      ${isMovementPlanTarget ? "" : `<button
+      ${isMovementPlanTarget || isInboundProductChange ? "" : `<button
         class="picker-product-edit"
         type="button"
         data-edit-picker-product="${escapeHtml(product.productCode)}"
@@ -10077,7 +10101,7 @@ function renderInboundProductPicker() {
         <i class="ti ti-pencil" aria-hidden="true"></i>
         <span>수정</span>
       </button>`}
-      ${isMovementPlanTarget || state.inboundProductPickerTarget === "productionPlan" ? "" : `
+      ${isMovementPlanTarget || isInboundProductChange || state.inboundProductPickerTarget === "productionPlan" ? "" : `
       <button
         class="picker-product-edit picker-product-copy"
         type="button"
@@ -10108,6 +10132,8 @@ function renderInboundProductPicker() {
           selectPurchaseOrderProduct(product);
         } else if (state.inboundProductPickerTarget === "productionPlan") {
           selectProductionPlanProduct(product);
+        } else if (isInboundProductChange) {
+          prepareInboundProductChange(product);
         } else if (isMovementPlanTarget) {
           const select = selectMovementPlanProduct;
           closeInboundProductPicker();
@@ -10431,7 +10457,7 @@ async function loadProducts({preserveProductionPlan = false} = {}) {
   try {
     const result = await requestApi("getProducts");
     if (revision !== (state.productMutationRevision || 0)) return;
-    applyProductsResult(result, {preserveProductionPlan});
+    applyProductsResult(result, {preserveProductionPlan, updateRegisteredNames: true});
     writeAdminCache("products", result);
   } catch (error) {
     if (revision !== (state.productMutationRevision || 0)) return;
@@ -10442,14 +10468,14 @@ async function loadProducts({preserveProductionPlan = false} = {}) {
   }
 }
 
-function applyProductsResult(result, {preserveProductionPlan = false} = {}) {
+function applyProductsResult(result, {preserveProductionPlan = false, updateRegisteredNames = false} = {}) {
   state.products = Array.isArray(result?.products) ? result.products : [];
   state.productsVersion = result?.stateVersion;
   renderClientOptions();
   renderClientFilterOptions();
   renderInboundProductPicker();
   applyFilters();
-  syncRegisteredFinalProcessesFromProducts();
+  syncRegisteredFinalProcessesFromProducts(updateRegisteredNames);
   if (getCurrentView() === "movement-plan") movementPlan?.refreshInboundCompanies();
   if (getCurrentView() === "production-plan") {
     if (preserveProductionPlan) {
@@ -10500,20 +10526,38 @@ function applyMasterFinalProcess(row) {
   };
 }
 
-function syncRegisteredFinalProcessesFromProducts() {
+function syncRegisteredFinalProcessesFromProducts(updateNames = false) {
   if (!state.products.length) {
     return;
   }
 
+  const names = updateNames ? new Map(state.products.map(product => [product.productId || product.productCode, product.productName])) : null;
+  const syncProduct = row => {
+    const synced = applyMasterFinalProcess(row);
+    const productName = names?.get(row.productId || row.productCode);
+    return productName && productName !== row.productName ? { ...synced, productName } : synced;
+  };
+
   if (state.todayInbounds.length) {
-    state.todayInbounds = state.todayInbounds.map(applyMasterFinalProcess);
+    state.todayInbounds = state.todayInbounds.map(syncProduct);
     renderTodayInbounds();
   }
 
   if (state.inventoryLoaded && state.inventoryRows.length) {
-    state.inventoryRows = state.inventoryRows.map(applyMasterFinalProcess);
+    state.inventoryRows = state.inventoryRows.map(syncProduct);
     applyInventoryFilters();
     renderShippingTable();
+  }
+
+  const detail = state.activeDetailInboundRecord;
+  if (names && detail && inboundDetailModal?.hidden === false
+    && !inboundDetailModal.classList.contains("is-editing")
+    && ["inbound", "inventory"].includes(state.activeDetailInboundSource)) {
+    const updated = syncProduct(detail);
+    if (updated.productName !== detail.productName) {
+      state.activeDetailInboundRecord = updated;
+      renderInboundDetail(updated);
+    }
   }
 }
 
@@ -12574,6 +12618,7 @@ function openShippingDetail(item) {
     inventoryAuditFromDetailButton.hidden = true;
   }
   if (inventoryDiscardFromDetailButton) inventoryDiscardFromDetailButton.hidden = true;
+  if (changeInboundProductButton) changeInboundProductButton.hidden = true;
   inboundDetailModal.classList.remove("is-editing");
   renderShippingDetail(item);
   inboundDetailModal.hidden = false;
@@ -13858,6 +13903,93 @@ function openDetailInboundEdit() {
   window.setTimeout(() => document.querySelector("#inboundEditPurchaseOrder")?.focus(), 0);
 }
 
+async function openInboundProductChangePicker() {
+  const inbound = state.activeDetailInboundRecord;
+  if (!inbound) return;
+  await Promise.all([ensureProductsLoaded(), loadPurchaseOrders()]);
+  const detail = state.activeDetailInboundRecord;
+  if (inboundDetailModal?.hidden || state.activeDetailInboundSource !== "inbound"
+    || inboundDetailModal.classList.contains("is-editing")
+    || detail?.managementId !== inbound.managementId || detail.productId !== inbound.productId) return;
+  if (!state.products.length) {
+    showToast("제품 목록을 불러오지 못했습니다.");
+    return;
+  }
+  openInboundProductPicker("inboundProductChange");
+}
+
+function prepareInboundProductChange(product) {
+  const inbound = state.activeDetailInboundRecord;
+  const productId = product.productId || product.productCode;
+  closeInboundProductPicker();
+  if (!inbound || !productId || productId === inbound.productId) return;
+  inboundProductChange = { inbound, productId };
+  document.querySelector("#inboundProductChangeSummary").textContent = `${inbound.productName} → ${product.productName}`;
+  const eligible = state.purchaseOrders.filter(order => order.productId === productId &&
+    !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)));
+  inboundProductChangeOrder.innerHTML = '<option value="">미연결</option>' +
+    eligible.map(order => `<option value="${escapeAttribute(order.purchaseOrderId)}">${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`).join("");
+  inboundProductChangeStatus.textContent = normalizeEditableValue(inbound.purchaseOrderId)
+    ? "기존 발주 연결은 해제됩니다. 필요하면 새 제품의 발주를 선택하세요."
+    : "";
+  inboundProductChangeDialog.showModal();
+}
+
+async function saveInboundProductChange(event) {
+  event.preventDefault();
+  if (!inboundProductChange || saveInboundProductChangeButton.disabled) return;
+  const { inbound, productId } = inboundProductChange;
+  const previousProductId = inbound.productId;
+  const managementId = inbound.managementId;
+  const purchaseOrderId = inboundProductChangeOrder.value;
+  saveInboundProductChangeButton.disabled = true;
+  saveInboundProductChangeButton.textContent = "저장 중";
+  const cancel = document.querySelector("#cancelInboundProductChange");
+  cancel.disabled = true;
+  try {
+    const result = await requestApi("changeInboundProduct", {
+      managementId, previousProductId, productId, purchaseOrderId, expectedPurchaseOrderId: normalizeEditableValue(inbound.purchaseOrderId)
+    });
+    const updated = normalizeInboundDetailRecord(result.savedInbound);
+    state.inboundMutationRevision = (state.inboundMutationRevision || 0) + 1;
+    state.inventoryMutationRevision = (state.inventoryMutationRevision || 0) + 1;
+    state.purchaseOrderMutationRevision = (state.purchaseOrderMutationRevision || 0) + 1;
+    state.todayInbounds = state.todayInbounds.map(row =>
+      row.managementId === managementId && row.productId === previousProductId ? updated : row
+    );
+    try {
+      getAdminResponseCacheKeys(localStorage).filter(key => key.startsWith(`${ADMIN_CACHE_PREFIX}:inbounds:`))
+        .forEach(key => localStorage.removeItem(key));
+    } catch (_error) {}
+    const base = state.inventoryDashboardSnapshot;
+    if (base && window.SeungjinInventoryIncremental && Array.isArray(result.savedInventoryRows)
+      && Number(base.stateVersion) <= Number(result.stateVersion)) {
+      applyInventoryDashboardResult(window.SeungjinInventoryIncremental.merge(base, {
+        inventoryDelta: { fromVersion: Number(base.stateVersion), managementKeys: [
+          `${managementId}\u0000${previousProductId}`, `${managementId}\u0000${productId}`
+        ] },
+        rows: result.savedInventoryRows, stateVersion: base.stateVersion, qrStatusVersion: base.qrStatusVersion
+      }));
+    }
+    renderTodayInbounds();
+    state.activeDetailInboundProductId = productId;
+    state.activeDetailInboundRecord = updated;
+    renderInboundDetail(updated);
+    inboundProductChangeDialog.close();
+    inboundProductChange = null;
+    document.body.classList.add("modal-open");
+    showToast("입고 제품이 변경되었습니다.");
+    refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeProducts: true, includeInventory: state.inventoryLoaded })
+      .catch(() => showToast("변경은 저장됐습니다. 목록을 새로고침해 주세요."));
+  } catch (error) {
+    inboundProductChangeStatus.textContent = error.message || "입고 제품을 변경하지 못했습니다.";
+  } finally {
+    saveInboundProductChangeButton.disabled = false;
+    saveInboundProductChangeButton.textContent = "변경 저장";
+    cancel.disabled = false;
+  }
+}
+
 function getInboundByManagementId(managementId, productId = "") {
   const targetManagementId = String(managementId || "").trim();
   const targetProductId = String(productId || "").trim();
@@ -13956,6 +14088,10 @@ function setInboundDetailMode(mode) {
     if (closeIcon) {
       closeIcon.className = returnsToAttentionList ? "ti ti-arrow-left" : "ti ti-x";
     }
+  }
+
+  if (changeInboundProductButton) {
+    changeInboundProductButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound";
   }
 
   if (editInboundFromDetailButton) {

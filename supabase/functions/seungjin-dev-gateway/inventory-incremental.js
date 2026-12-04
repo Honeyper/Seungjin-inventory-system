@@ -8,14 +8,18 @@ export async function readInventoryDelta(payload, version, databaseRows, build) 
       qrInbounds:qrInbounds.map(row=>({managementId:row.management_id,productId:row.product_id,qrGeneratedCount:row.qr_generated_count})),
       stateVersion:to,qrStatusVersion:version.qrStatusVersion};
   }
-  const events = await databaseRows(`dev_sheet_outbox?state_version=gt.${from}&state_version=lte.${to}&select=state_version,action,product_id:payload->>productId&order=state_version.asc`);
-  const supported = new Set(['createInbound','updateInbound','deleteInbound','cancelInboundBox','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct']);
+  const events = await databaseRows(`dev_sheet_outbox?state_version=gt.${from}&state_version=lte.${to}&select=state_version,action,product_id:payload->>productId,previous_product_id:payload->>previousProductId&order=state_version.asc`);
+  const supported = new Set(['createInbound','updateInbound','changeInboundProduct','deleteInbound','cancelInboundBox','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct']);
   const versions = new Set(), ids = new Set();
   for (const event of events) {
     // Fast QR generation shares an existing stock version; its counts are read below.
     if (event.action === 'getInboundBoxQrs') continue;
     if (!supported.has(event.action) || !event.product_id) return null;
     versions.add(Number(event.state_version)); ids.add(String(event.product_id));
+    if (event.action === 'changeInboundProduct') {
+      if (!event.previous_product_id) return null;
+      ids.add(String(event.previous_product_id));
+    }
   }
   if (versions.size !== to - from || ids.size > 8) return null;
   for (let n = from + 1; n <= to; n++) if (!versions.has(n)) return null;

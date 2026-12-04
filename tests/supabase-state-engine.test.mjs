@@ -80,6 +80,61 @@ function mutate(holder, action, payload) {
   return mutation;
 }
 
+test("입고 제품 변경은 관리 ID, 출력 QR, 수량, 첨부파일을 유지하고 양쪽 발주와 재고에 반영한다", () => {
+  const from = product("FROM", "기존 제품");
+  const to = { ...product("TO", "새 제품"), boxQuantity: "120 ea" };
+  const holder = { state: { products: [from, to], orders: [from, to].map((item) => ({
+    productId: item.productId, purchaseOrderId: `PO-${item.productId}`, totalOrderQuantity: 1_000,
+    orderRound: "1차", endDate: "2026-09-10"
+  })), inbounds: [], records: [], boxes: [] } };
+  const inbound = {
+    managementId: "IN-01", productId: "FROM", purchaseOrderId: "PO-FROM", inboundType: "정상입고",
+    inboundDate: "2026-09-01", inboundTime: "13:00", storage: "A", boxQuantity: 100,
+    inboundBoxCount: 1, remainderQuantities: [20], invoiceFileUrl: "https://example.com/invoice"
+  };
+  mutate(holder, "createInbound", inbound);
+  holder.state.boxes[0].qrData = '{"b":"IN-01-B001","p":"FROM"}';
+  holder.state.boxes[0].shippingDate = "-";
+  holder.state.boxes[1].rawStatus = "출고대기";
+  const payload = { managementId: "IN-01", previousProductId: "FROM", productId: "TO",
+    expectedPurchaseOrderId: "PO-FROM", purchaseOrderId: "PO-TO", userName: "테스터" };
+  assert.throws(() => mutate(holder, "changeInboundProduct", payload), /이력이 있는 박스/);
+  holder.state.boxes[1].rawStatus = "보관";
+  assert.throws(() => mutate(holder, "changeInboundProduct", { ...payload, purchaseOrderId: "PO-FROM" }), /발주를 확인/);
+
+  const changed = mutate(holder, "changeInboundProduct", payload);
+  assert.equal(changed.result.savedInbound.productName, "새 제품");
+  assert.equal(changed.result.savedInbound.managementId, "IN-01");
+  assert.equal(changed.result.savedInbound.invoiceFileUrl, inbound.invoiceFileUrl);
+  assert.equal(changed.result.savedInbound.boxQuantity, "100 ea");
+  assert.deepEqual(changed.changes.inbounds.deletes, ["IN-01|FROM"]);
+  assert.deepEqual(changed.changes.inventoryRecords.deletes, ["IN-01|FROM|A"]);
+  assert.deepEqual(changed.changes.inventoryBoxes.deletes, []);
+  assert.deepEqual(holder.state.boxes.map(box => [box.boxId, box.productId, box.quantity]), [
+    ["IN-01-B001", "TO", 100], ["IN-01-B002", "TO", 20]
+  ]);
+  assert.equal(holder.state.boxes[0].qrData, '{"b":"IN-01-B001","p":"FROM"}');
+  assert.deepEqual(holder.state.boxes[0].previousInboundProductIds, ["FROM"]);
+  assert.deepEqual(holder.state.orders.map(row => row.accumulatedInboundQuantity), [0, 120]);
+  assert.deepEqual(holder.state.products.map(row => row.accumulatedInboundQuantity), ["0 ea", "120 ea"]);
+
+  const retried = mutate(holder, "changeInboundProduct", payload);
+  assert.equal(retried.result.alreadyChanged, true);
+  assert.deepEqual(retried.changes.inventoryBoxes.upserts, []);
+  mutate(holder, "updateInbound", { ...inbound, productId: "TO", purchaseOrderId: "PO-TO", inboundTime: "14:00" });
+  assert.deepEqual(holder.state.boxes[0].previousInboundProductIds, ["FROM"]);
+});
+
+test("재고 목록과 박스는 같은 제품 ID의 최신 이름을 표시한다", () => {
+  const stored = inventoryRecord("IN-01", "P1", 100);
+  const box = inventoryBox("IN-01", "P1", 1, 100);
+  const dashboard = buildInventoryDashboard([stored], [box], [product("P1", "바뀐 이름")], fixedNow);
+  assert.equal(dashboard.rows[0].productName, "바뀐 이름");
+  assert.equal(dashboard.rows[0].allShippingBoxes[0].productName, "바뀐 이름");
+  assert.equal(stored.productName, "P1");
+  assert.equal(buildInventoryDashboard([stored], [box], [], fixedNow).rows[0].productName, "P1");
+});
+
 test("product, purchase-order, and inbound CRUD preserves historical product totals", () => {
   const holder = {
     state: {

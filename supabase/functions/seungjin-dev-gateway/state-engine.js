@@ -37,6 +37,7 @@ export const SUPABASE_MUTATION_ACTIONS = new Set([
   "createInbound",
   "registerAdditionalProduction",
   "updateInbound",
+  "changeInboundProduct",
   "deleteInbound",
   "cancelInboundBox",
   "saveShippingInspection",
@@ -777,7 +778,7 @@ function makeInboundRecord(payload, managementId, product, order, now, current =
     purchaseOrderRound: order?.orderRound || "",
     clientName: text(payload.clientName || product?.clientName || current.clientName),
     productId: text(payload.productId || product?.productId || current.productId),
-    productName: text(payload.productName || product?.productName || current.productName),
+    productName: text(product?.productName || payload.productName || current.productName),
     batch: dash(payload.batch),
     process: text(product?.finalProcess || payload.process || current.process),
     storage: text(payload.storage),
@@ -989,6 +990,7 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
           shippingType: "",
           transferCompany: "",
           shipper: "",
+          ...(existingBox?.previousInboundProductIds ? { previousInboundProductIds: existingBox.previousInboundProductIds } : {}),
           lastInventoryCheckedAt: existingBox?.lastInventoryCheckedAt,
           inventoryConfirmationSource: existingBox?.inventoryConfirmationSource
         }, inbound);
@@ -1059,6 +1061,8 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
     shippingType: "",
     transferCompany: "",
     shipper: "",
+    ...(previousConfirmations.get(index + 1)?.previousInboundProductIds
+      ? { previousInboundProductIds: previousConfirmations.get(index + 1).previousInboundProductIds } : {}),
     lastInventoryCheckedAt: previousConfirmations.get(index + 1)?.lastInventoryCheckedAt,
     inventoryConfirmationSource: previousConfirmations.get(index + 1)?.inventoryConfirmationSource
   }, inbound));
@@ -1071,6 +1075,92 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
   recalculateOrders(state.orders, state.inbounds, changes, dateParts(now).date);
   recalculateProductInbound(state.products, state.records, state.boxes, changes, new Set([productId]));
   return { managementId, boxCount: boxes.length, boxIds: boxes.map((box) => box.boxId) };
+}
+
+function changeInboundProduct(payload, state, changes, now) {
+  const managementId = text(payload.managementId);
+  const previousProductId = text(payload.previousProductId);
+  const productId = text(payload.productId);
+  const purchaseOrderId = text(payload.purchaseOrderId);
+  if (!managementId || !previousProductId || !productId || productId === previousProductId) {
+    throw new ValidationError("변경할 입고와 새 제품을 선택해주세요.");
+  }
+
+  const matches = (row, id) => text(row.managementId) === managementId && text(row.productId) === id;
+  const hasValue = (value) => !["", "-"].includes(text(value));
+  const inbound = state.inbounds.find(row => matches(row, previousProductId));
+  const existingTarget = state.inbounds.find(row => matches(row, productId));
+  if (!inbound && existingTarget?.productCorrection?.previousProductId === previousProductId &&
+    text(existingTarget.purchaseOrderId) === purchaseOrderId) {
+    return { managementId, productId, alreadyChanged: true, savedInbound: existingTarget };
+  }
+  const records = state.records.filter(row => matches(row, previousProductId));
+  const boxes = state.boxes.filter(row => matches(row, previousProductId));
+  if (!inbound || !records.length || !boxes.length) throw new ValidationError("제품을 변경할 입고 내역을 찾을 수 없습니다.");
+  if (existingTarget || state.records.some(row => matches(row, productId)) || state.boxes.some(row => matches(row, productId))) {
+    throw new ValidationError("같은 관리 ID에 이미 이 제품의 입고가 등록되어 있습니다.");
+  }
+  if (boxes.some(box => normalizeStatus(box.rawStatus || box.status) !== "보관" ||
+    isInboundCancelledBox(box) || number(box.quantity) <= 0 || box.isAdditionalProduction ||
+    hasValue(box.sourceBoxId) || box.productionUses?.length || hasValue(box.shippingDate) || hasValue(box.inspectionDate) ||
+    number(box.inspectionQuantity) > 0 || hasValue(box.shippingType) || box.shippingReopenHistory?.length ||
+    box.commonContainerShippingHistory?.length || box.shippingAllocations?.length ||
+    number(box.beforeDiscardQuantity) > 0)) {
+    throw new ValidationError("출고대기·출고·검수·폐기·생산 이력이 있는 박스는 제품을 변경할 수 없습니다.");
+  }
+
+  const product = state.products.find(row => text(row.productId || row.productCode) === productId);
+  if (!product) throw new ValidationError("변경할 제품을 찾을 수 없습니다.");
+  const order = state.orders.find(row => text(row.purchaseOrderId) === purchaseOrderId && text(row.productId) === productId);
+  if (purchaseOrderId && (!order || [order.status, order.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status)))) {
+    throw new ValidationError("새 제품에 연결할 발주를 확인해주세요.");
+  }
+  const previousPurchaseOrderId = hasValue(inbound.purchaseOrderId) ? text(inbound.purchaseOrderId) : "";
+  if (payload.expectedPurchaseOrderId !== undefined && text(payload.expectedPurchaseOrderId) !== previousPurchaseOrderId) {
+    throw new ValidationError("입고에 연결된 발주가 변경됐습니다. 입고 상세를 다시 열어주세요.");
+  }
+
+  const parts = dateParts(now);
+  const productFields = {
+    productId,
+    productName: product.productName,
+    clientName: product.clientName,
+    process: text(product.finalProcess),
+    trayQuantity: formatEa(number(product.trayQuantity)),
+    purchaseOrderId,
+    purchaseOrderRound: order?.orderRound || "",
+    dueDate: dash(order?.endDate)
+  };
+  Object.assign(inbound, productFields, {
+    productCorrection: { previousProductId, at: parts.timestamp, by: text(payload.userName) }
+  });
+  changes.inbounds.deletes.push(inboundKey(managementId, previousProductId));
+  changes.inbounds.upserts.push({
+    record_key: inboundKey(managementId, productId), management_id: managementId,
+    product_id: productId, inbound_date: inbound.inboundDate, data: inbound
+  });
+  records.forEach(record => {
+    const storage = text(record.originalStorage || record.storage) || "미지정";
+    changes.inventoryRecords.deletes.push(record.recordKey || inventoryKey(managementId, previousProductId, storage));
+    const recordKey = inventoryKey(managementId, productId, storage);
+    Object.assign(record, productFields, { recordKey, finalProcess: productFields.process });
+    changes.inventoryRecords.upserts.push({
+      record_key: recordKey, management_id: managementId, product_id: productId, storage, data: record
+    });
+  });
+  boxes.forEach(box => {
+    const previousIds = Array.isArray(box.previousInboundProductIds) ? box.previousInboundProductIds : [];
+    Object.assign(box, productFields, {
+      finalProcess: productFields.process,
+      previousInboundProductIds: [...new Set([...previousIds, previousProductId])]
+    });
+  });
+  upsertBoxes(boxes, changes);
+  const affectedOrders = new Set([previousPurchaseOrderId, purchaseOrderId].filter(Boolean));
+  recalculateOrders(state.orders.filter(row => affectedOrders.has(text(row.purchaseOrderId))), state.inbounds, changes, parts.date);
+  recalculateProductInbound(state.products, state.records, state.boxes, changes, new Set([previousProductId, productId]));
+  return { managementId, productId, previousProductId, previousPurchaseOrderId, purchaseOrderId,
+    updatedBoxRows: boxes.length, savedInbound: inbound };
 }
 
 function cancelInboundBox(payload, state, changes, now) {
@@ -1608,6 +1698,8 @@ export function applyMutation(action, payload, sourceState, now = new Date()) {
     result = createOrUpdateInbound(action, payload, state, changes, now);
   } else if (action === "registerAdditionalProduction") {
     result = registerAdditionalProduction(payload,state,changes,now);
+  } else if (action === "changeInboundProduct") {
+    result = changeInboundProduct(payload, state, changes, now);
   } else if (action === "cancelInboundBox") {
     result = cancelInboundBox(payload, state, changes, now);
   } else if (action === "deleteInbound") {
@@ -1670,6 +1762,7 @@ export function buildInventoryDashboard(records, boxes, products = [], now = new
     const product = productsById.get(text(row.productId));
     if (product) {
       Object.assign(row, commonContainerInfo(product));
+      row.productName = text(product.productName) || row.productName;
       row.trayQuantity = text(product.trayQuantity) || row.trayQuantity || "";
       // Existing inbound packing is historical data, not the current product default.
       if (number(row.boxQuantity) <= 0) row.boxQuantity = text(product.boxQuantity) || row.boxQuantity || "";
@@ -1677,7 +1770,9 @@ export function buildInventoryDashboard(records, boxes, products = [], now = new
       row.productImageUrls = stringList(product.productImageUrls, product.productImageUrl);
     }
     const relatedKey = `${text(row.managementId)}\u0000${text(row.productId)}`;
-    const all = (boxesByInbound.get(relatedKey) || []).map(box => inventoryConfirmation.withInboundConfirmation(box, row));
+    const all = (boxesByInbound.get(relatedKey) || []).map(box => inventoryConfirmation.withInboundConfirmation(
+      product?.productName ? { ...box, productName: row.productName } : box, row
+    ));
     const checkedBoxes = all.filter(box => box.lastInventoryCheckedAt && box.lastInventoryCheckedAt !== "-");
     row.lastInventoryCheckedAt = checkedBoxes.map(box => text(box.lastInventoryCheckedAt)).sort().at(-1) || row.lastInventoryCheckedAt || "";
     const active = all.filter((box) => number(box.quantity) > 0 && !/출고완료|폐기/.test(normalizeStatus(box.rawStatus || box.status)));
