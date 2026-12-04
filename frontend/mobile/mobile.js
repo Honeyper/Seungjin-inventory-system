@@ -31,8 +31,6 @@ const JSQR_DETECT_INTERVAL_MS = IS_LOW_POWER_SCANNER ? 300 : 220;
 const JSQR_FAST_MAX_EDGE = IS_LOW_POWER_SCANNER ? 480 : 640;
 const JSQR_DETAIL_MAX_EDGE = IS_LOW_POWER_SCANNER ? 720 : 960;
 const JSQR_DETAIL_SCAN_INTERVAL = IS_LOW_POWER_SCANNER ? 8 : 6;
-const JSQR_FAST_CROP_RATIO = IS_LOW_POWER_SCANNER ? 0.68 : 0.76;
-const JSQR_DETAIL_CROP_RATIO = IS_LOW_POWER_SCANNER ? 0.84 : 0.9;
 const JSQR_NATIVE_FALLBACK_INTERVAL = IS_LOW_POWER_SCANNER ? 4 : 3;
 const NATIVE_DETECT_TIMEOUT_MS = IS_LOW_POWER_SCANNER ? 420 : 560;
 const SLOW_NATIVE_DETECT_MS = IS_LOW_POWER_SCANNER ? 150 : 190;
@@ -5571,7 +5569,7 @@ async function setScannerInputMode(mode, options = {}) {
   if (elements.scannerTip) {
     elements.scannerTip.textContent = nextMode === "hardware"
       ? "스캐너로 제품 QR을 읽어주세요."
-      : "제품 박스의 QR 코드를 카메라에 비춰주세요.";
+      : "QR 전체를 네모 칸 안에 맞춰주세요.";
   }
 
   if (elements.scannerModeToggleButton) {
@@ -6219,47 +6217,90 @@ function releaseScannerStream() {
 }
 
 function startBarcodeDetection() {
-  if (state.scannerTimer) {
-    clearInterval(state.scannerTimer);
-    state.scannerTimer = null;
-  }
-
-  const detector = createBarcodeDetector();
-  if (typeof window.jsQR === "function") {
-    startJsQrDetection(detector);
-    return;
-  }
-
-  if (!detector) {
+  pauseScannerDetection();
+  let detector = createBarcodeDetector();
+  const jsQr = typeof window.jsQR === "function" ? window.jsQR : null;
+  if (!detector && !jsQr) {
     setScannerHelp("QR 인식 모듈을 불러오지 못했습니다. 스캐너 모드로 전환해 진행해주세요.");
     showToast("QR 인식 모듈 로딩에 실패했습니다. 스캐너 모드를 사용해주세요.");
     return;
   }
+
   let isDetectingFrame = false;
-  state.scannerTimer = setInterval(async () => {
-    if (isDetectingFrame
-      || state.isProcessingScan
-      || document.hidden
-      || elements.scannerScreen.hidden
-      || !elements.scannerVideo.srcObject) {
-      return;
-    }
+  let nativeMissCount = 0;
+  let slowNativeDetectCount = 0;
+  let jsQrScanCount = 0;
+  let jsQrTransientErrorCount = 0;
+  const timer = window.setInterval(async () => {
+    const video = elements.scannerVideo;
+    const stream = video?.srcObject;
+    const isCurrentFrame = () => state.scannerTimer === timer && video?.srcObject === stream
+      && !state.isProcessingScan && !document.hidden && !elements.scannerScreen.hidden;
+    if (isDetectingFrame || !stream || !isCurrentFrame() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
 
     isDetectingFrame = true;
     try {
-      const codes = await detectBarcodeWithTimeout(detector, elements.scannerVideo);
-      if (codes.length) {
-        handleQrValue(codes[0].rawValue);
+      if (detector) {
+        try {
+          const canvas = drawScannerGuideFrame(video, JSQR_DETAIL_MAX_EDGE);
+          if (!canvas) return;
+          const startedAt = performance.now();
+          const codes = await detectBarcodeWithTimeout(detector, canvas);
+          if (!isCurrentFrame()) return;
+          const code = codes.find(({ rawValue, cornerPoints }) => rawValue && isQrInsideScannerFrame(cornerPoints, canvas));
+          if (code) {
+            handleQrValue(code.rawValue);
+            return;
+          }
+
+          if (!jsQr) return;
+          nativeMissCount += 1;
+          slowNativeDetectCount = performance.now() - startedAt >= SLOW_NATIVE_DETECT_MS
+            ? slowNativeDetectCount + 1
+            : Math.max(0, slowNativeDetectCount - 1);
+          if (slowNativeDetectCount >= SLOW_NATIVE_DETECT_LIMIT) {
+            detector = null;
+          } else if (nativeMissCount % JSQR_NATIVE_FALLBACK_INTERVAL !== 0) {
+            return;
+          }
+        } catch (error) {
+          if (!isCurrentFrame()) return;
+          if (!jsQr) {
+            pauseScannerDetection();
+            setScannerHelp("QR 자동 인식이 중단되었습니다. 스캐너 모드로 전환해주세요.");
+            showToast("카메라 QR 인식이 중단되었습니다.");
+            return;
+          }
+          detector = null;
+        }
+      }
+
+      jsQrScanCount += 1;
+      const isDetailScan = jsQrScanCount % JSQR_DETAIL_SCAN_INTERVAL === 0;
+      const canvas = drawScannerGuideFrame(video, isDetailScan ? JSQR_DETAIL_MAX_EDGE : JSQR_FAST_MAX_EDGE);
+      if (!canvas) return;
+      const { width, height } = canvas;
+      const imageData = state.scannerCanvasContext.getImageData(0, 0, width, height);
+      const qr = jsQr(imageData.data, width, height, { inversionAttempts: isDetailScan ? "attemptBoth" : "dontInvert" });
+      jsQrTransientErrorCount = 0;
+      if (qr?.data && qr.location) {
+        const { topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner } = qr.location;
+        if (isQrInsideScannerFrame([topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner], canvas)) {
+          handleQrValue(qr.data);
+        }
       }
     } catch (error) {
-      clearInterval(state.scannerTimer);
-      state.scannerTimer = null;
-      setScannerHelp("QR 자동 인식이 중단되었습니다. 스캐너 모드로 전환해주세요.");
-      showToast("카메라 QR 인식이 중단되었습니다.");
+      jsQrTransientErrorCount += 1;
+      resetScannerCanvas();
+      if (jsQrTransientErrorCount >= JSQR_TRANSIENT_ERROR_NOTICE_LIMIT) {
+        jsQrTransientErrorCount = 0;
+        setScannerHelp("QR 인식을 자동으로 복구했습니다. 네모 칸 안에 QR을 다시 비춰주세요.");
+      }
     } finally {
       isDetectingFrame = false;
     }
-  }, BARCODE_DETECT_INTERVAL_MS);
+  }, jsQr ? JSQR_DETECT_INTERVAL_MS : BARCODE_DETECT_INTERVAL_MS);
+  state.scannerTimer = timer;
 }
 
 function createBarcodeDetector() {
@@ -6274,7 +6315,7 @@ function createBarcodeDetector() {
   }
 }
 
-function detectBarcodeWithTimeout(detector, video) {
+function detectBarcodeWithTimeout(detector, canvas) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeoutId = window.setTimeout(() => {
@@ -6285,7 +6326,7 @@ function detectBarcodeWithTimeout(detector, video) {
       reject(new Error("barcode-detect-timeout"));
     }, NATIVE_DETECT_TIMEOUT_MS);
 
-    Promise.resolve(detector.detect(video)).then(
+    Promise.resolve(detector.detect(canvas)).then(
       (codes) => {
         if (settled) {
           return;
@@ -6312,113 +6353,45 @@ function resetScannerCanvas() {
   return state.scannerCanvasContext;
 }
 
-function startJsQrDetection(detector = null) {
-  if (typeof window.jsQR !== "function") {
-    setScannerHelp("QR 인식 모듈을 불러오지 못했습니다. 스캐너 모드로 전환해 진행해주세요.");
-    showToast("QR 인식 모듈 로딩에 실패했습니다.");
-    return;
-  }
+function getScannerGuideCrop(video, insideGuide) {
+  const { videoWidth, videoHeight } = video;
+  const preview = video.getBoundingClientRect();
+  const guide = insideGuide?.getBoundingClientRect();
+  if (!videoWidth || !videoHeight || !preview.width || !preview.height || !guide?.width || !guide.height) return null;
 
-  if (!state.scannerCanvas || !state.scannerCanvasContext) {
-    resetScannerCanvas();
-  }
+  // The video uses centered object-fit: cover. The focus button fills the inside of the guide.
+  const scale = Math.max(preview.width / videoWidth, preview.height / videoHeight);
+  const videoLeft = preview.left + (preview.width - videoWidth * scale) / 2;
+  const videoTop = preview.top + (preview.height - videoHeight * scale) / 2;
+  const x = Math.max(0, Math.ceil((Math.max(guide.left, preview.left) - videoLeft) / scale));
+  const y = Math.max(0, Math.ceil((Math.max(guide.top, preview.top) - videoTop) / scale));
+  const right = Math.min(videoWidth, Math.floor((Math.min(guide.right, preview.right) - videoLeft) / scale));
+  const bottom = Math.min(videoHeight, Math.floor((Math.min(guide.bottom, preview.bottom) - videoTop) / scale));
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+}
 
-  setScannerHelp("QR이 흐리면 화면 가운데를 눌러 초점을 맞춰주세요.");
-  let isDetectingFrame = false;
-  let nativeMissCount = 0;
-  let slowNativeDetectCount = 0;
-  let jsQrScanCount = 0;
-  let jsQrTransientErrorCount = 0;
-  state.scannerTimer = window.setInterval(async () => {
-    if (isDetectingFrame || state.isProcessingScan) {
-      return;
-    }
+function drawScannerGuideFrame(video, maxEdge) {
+  const crop = getScannerGuideCrop(video, elements.scannerFocusButton);
+  if (!crop) return null;
+  const context = state.scannerCanvasContext || resetScannerCanvas();
+  if (!context) return null;
 
-    const video = elements.scannerVideo;
-    const context = state.scannerCanvasContext || resetScannerCanvas();
+  const canvas = state.scannerCanvas;
+  const scale = Math.min(1, maxEdge / Math.max(crop.width, crop.height));
+  const width = Math.max(1, Math.floor(crop.width * scale));
+  const height = Math.max(1, Math.floor(crop.height * scale));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  context.imageSmoothingEnabled = scale < 1;
+  if (scale < 1) context.imageSmoothingQuality = "low";
+  context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+  return canvas;
+}
 
-    if (document.hidden || elements.scannerScreen.hidden || !video?.srcObject || !context || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      return;
-    }
-
-    const sourceWidth = video.videoWidth;
-    const sourceHeight = video.videoHeight;
-    if (!sourceWidth || !sourceHeight) {
-      return;
-    }
-
-    isDetectingFrame = true;
-
-    try {
-      if (detector) {
-        const nativeDetectStartedAt = performance.now();
-        const codes = await detectBarcodeWithTimeout(detector, video);
-        const nativeDetectElapsed = performance.now() - nativeDetectStartedAt;
-        if (codes.length) {
-          handleQrValue(codes[0].rawValue);
-          isDetectingFrame = false;
-          return;
-        }
-
-        nativeMissCount += 1;
-        slowNativeDetectCount = nativeDetectElapsed >= SLOW_NATIVE_DETECT_MS
-          ? slowNativeDetectCount + 1
-          : Math.max(0, slowNativeDetectCount - 1);
-        if (slowNativeDetectCount >= SLOW_NATIVE_DETECT_LIMIT) {
-          detector = null;
-        } else if (nativeMissCount % JSQR_NATIVE_FALLBACK_INTERVAL !== 0) {
-          isDetectingFrame = false;
-          return;
-        }
-      }
-    } catch (error) {
-      detector = null;
-    }
-
-    jsQrScanCount += 1;
-    const isDetailScan = jsQrScanCount % JSQR_DETAIL_SCAN_INTERVAL === 0;
-    const maxEdge = isDetailScan ? JSQR_DETAIL_MAX_EDGE : JSQR_FAST_MAX_EDGE;
-    const cropRatio = isDetailScan ? JSQR_DETAIL_CROP_RATIO : JSQR_FAST_CROP_RATIO;
-    const cropWidth = Math.max(1, Math.floor(sourceWidth * cropRatio));
-    const cropHeight = Math.max(1, Math.floor(sourceHeight * cropRatio));
-    const cropX = Math.floor((sourceWidth - cropWidth) / 2);
-    const cropY = Math.floor((sourceHeight - cropHeight) / 2);
-    const scale = Math.min(1, maxEdge / Math.max(cropWidth, cropHeight));
-    const width = Math.max(1, Math.floor(cropWidth * scale));
-    const height = Math.max(1, Math.floor(cropHeight * scale));
-
-    if (state.scannerCanvas.width !== width) {
-      state.scannerCanvas.width = width;
-    }
-    if (state.scannerCanvas.height !== height) {
-      state.scannerCanvas.height = height;
-    }
-    context.imageSmoothingEnabled = scale < 1;
-    if (scale < 1) {
-      context.imageSmoothingQuality = "low";
-    }
-    context.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, width, height);
-
-    try {
-      const imageData = context.getImageData(0, 0, width, height);
-      const qr = window.jsQR(imageData.data, width, height, {
-        inversionAttempts: isDetailScan ? "attemptBoth" : "dontInvert"
-      });
-      jsQrTransientErrorCount = 0;
-      if (qr?.data) {
-        handleQrValue(qr.data);
-      }
-    } catch (error) {
-      jsQrTransientErrorCount += 1;
-      resetScannerCanvas();
-      if (jsQrTransientErrorCount >= JSQR_TRANSIENT_ERROR_NOTICE_LIMIT) {
-        jsQrTransientErrorCount = 0;
-        setScannerHelp("QR 인식을 자동으로 복구했습니다. QR을 화면 가운데에 다시 비춰주세요.");
-      }
-    } finally {
-      isDetectingFrame = false;
-    }
-  }, JSQR_DETECT_INTERVAL_MS);
+function isQrInsideScannerFrame(corners, { width, height }) {
+  return Array.isArray(corners) && corners.length === 4 && corners.every(point =>
+    point && point.x > 0 && point.x < width && point.y > 0 && point.y < height
+  );
 }
 
 function setScannerHelp(message) {

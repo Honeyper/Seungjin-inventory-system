@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-04", title:"모바일 카메라 QR 인식 영역 제한", items:["QR 전체가 카메라 화면의 네모 칸 안에 들어왔을 때만 인식합니다."] },
   { date:"2026-12-03", title:"모바일 출고대기 목록 복구", items:["전체 재고 목록을 불러오지 못해도 서버에 저장된 출고대기 박스를 확인할 수 있습니다. 새로고침 때 재고 변경분도 올바르게 표시합니다."] },
   { date:"2026-12-03", title:"모바일 박스 QR 조회 복구", items:["모바일 재고 목록에서 QR을 찾지 못하면 해당 박스와 입고 건을 운영 서버에서 직접 확인합니다."] },
   { date:"2026-12-03", title:"모바일 QR 출고대기 수정", items:["QR로 스캔한 박스를 출고대기로 등록할 때 출고 상태 확인 오류가 발생하던 문제를 수정했습니다."] },
