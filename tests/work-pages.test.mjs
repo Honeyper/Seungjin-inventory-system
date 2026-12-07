@@ -5,6 +5,7 @@ import test from "node:test";
 
 const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
+const styles = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
 const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status"];
 const workRoutes = ["production-plan", "movement-plan", "work-status"];
 
@@ -133,4 +134,17 @@ test("참고 실적·다중 계획 화면 없이 한 표에서 근무시간과 �
   assert.doesNotMatch(source, /data-plan-detail-field|data-plan-reference/);
   assert.match(source, /product\?\.processHourlyProductionRates/);
   assert.match(source, /const PRODUCTION_STANDARD_WORK_HOURS = 8/);
+});
+
+test("좌측 사이드 메뉴는 스크롤바를 숨기고 위아래 스크롤을 유지한다", () => {
+  const sidebarRule = styles.match(/\.admin-sidebar\s*\{[^}]+\}/);
+  assert.ok(sidebarRule, ".admin-sidebar 규칙이 존재해야 한다");
+  assert.match(sidebarRule[0], /overflow-y:\s*auto;/);
+  assert.match(sidebarRule[0], /overflow-x:\s*hidden;/);
+  assert.match(sidebarRule[0], /scrollbar-width:\s*none;/);
+  assert.match(sidebarRule[0], /-ms-overflow-style:\s*none;/);
+  assert.doesNotMatch(sidebarRule[0], /scrollbar-width:\s*thin;/);
+  const webkitRule = styles.match(/\.admin-sidebar::-webkit-scrollbar\s*\{[^}]+\}/);
+  assert.ok(webkitRule, ".admin-sidebar::-webkit-scrollbar 규칙이 존재해야 한다");
+  assert.match(webkitRule[0], /display:\s*none;/);
 });
