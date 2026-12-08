@@ -168,13 +168,14 @@
       const quantity = 'inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}|[0-9]{1,9}" maxlength="11"';
       const inputWithUnit = (field, fieldLabel, unit) => `<span class="movement-plan-quantity-field">${input(field, "text", fieldLabel, quantity, formatQuantity(row[field]))}<span aria-hidden="true">${unit}</span></span>`;
       const company = isInbound ? inboundCompany(row) : "";
+      const confirmedBy = row.confirmed ? row.confirmedBy || "" : "";
       return `<tr role="row" data-movement-row="${escape(row.id)}">
         <td role="cell" class="movement-plan-cell-time">${input("time", "time", "시간", 'title="시간"')}</td>
         <td role="cell" class="movement-plan-cell-product"><button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button></td>
         ${isInbound ? `<td role="cell" class="movement-plan-cell-company">${input("inboundCompany", "text", "입고처", `maxlength="200" placeholder="입고처" ${row.productId ? `readonly title="${escape(company)}"` : ""}`, company)}</td>` : ""}
         <td role="cell" class="movement-plan-cell-quantity">${inputWithUnit("quantity", "수량 EA", "EA")}</td>
         <td role="cell" class="movement-plan-cell-boxes">${inputWithUnit("boxes", "박스", "box")}</td>
-        <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /><span data-movement-confirmed-by ${row.confirmed ? "" : "hidden"}>${escape(row.confirmedBy || "이름 미기록")}</span></label></td>
+        <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /><span data-movement-confirmed-by ${confirmedBy ? "" : "hidden"}>${escape(confirmedBy)}</span></label></td>
         <td role="cell" class="movement-plan-cell-note">${input("note", "text", "특이사항", 'maxlength="300" placeholder="특이사항"')}</td>
         <td role="cell" class="movement-plan-cell-delete"><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
       </tr>`;
@@ -352,8 +353,8 @@
         if (row.confirmed) row.confirmedBy = stored?.confirmed ? stored.confirmedBy : confirmingUser;
         else delete row.confirmedBy;
         const name = input.parentElement.querySelector("[data-movement-confirmed-by]");
-        name.textContent = row.confirmedBy || "이름 미기록";
-        name.hidden = !row.confirmed;
+        name.textContent = row.confirmedBy || "";
+        name.hidden = !name.textContent;
       } else {
         row[field] = input.value;
       }

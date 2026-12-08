@@ -90,7 +90,6 @@ body { margin: 0; }
 .viewer-panel .numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .viewer-panel .centered { text-align: center; }
 .viewer-panel td.checked { color: #126743; font-weight: 700; }
-.viewer-panel td.checked span { display: block; color: #405675; font-size: 0.85em; font-weight: 500; }
 .viewer-panel td.viewer-empty { color: #52617a; text-align: center; }
 
 @media (max-width: 700px) {
