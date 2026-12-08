@@ -20,6 +20,45 @@ export function buildOrderShippingLinks(orders, inbounds) {
 }
 
 // Shared by historical reads and the summaries written with inventory changes.
+export function extractBoxOrderAllocations(box) {
+  if (!box) return [];
+  if (normalized(box.raw_status || box.rawStatus || box.status) !== "출고완료") return [];
+  const shippingType = normalized(box.shipping_type || box.shippingType);
+  if (shippingType && shippingType !== "정상출고") return [];
+  const allocations = box.shipping_allocations || box.shippingAllocations;
+  if (!Array.isArray(allocations) || !allocations.length) return [];
+  const rows = [];
+  for (const alloc of allocations) {
+    if (!alloc || typeof alloc !== "object") continue;
+    if (Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length) {
+      for (const entry of alloc.orderAllocations) {
+        const orderId = String(entry?.purchaseOrderId || "").trim();
+        const amount = quantity(entry?.quantity);
+        if (orderId && amount > 0) rows.push({ purchaseOrderId: orderId, quantity: amount });
+      }
+    } else {
+      const orderId = String(alloc.purchaseOrderId || "").trim();
+      const amount = quantity(alloc.quantity);
+      if (orderId && amount > 0) rows.push({ purchaseOrderId: orderId, quantity: amount });
+    }
+  }
+  return rows;
+}
+
+export function totalShippedByOrder(boxes) {
+  const totals = new Map();
+  const seen = new Set();
+  for (const box of boxes) {
+    const id = box.box_id || box.boxId;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    for (const entry of extractBoxOrderAllocations(box)) {
+      totals.set(entry.purchaseOrderId, (totals.get(entry.purchaseOrderId) || 0) + entry.quantity);
+    }
+  }
+  return totals;
+}
+
 export function totalShippedByProduct(boxes) {
   const totals = new Map();
   const seen = new Set();
@@ -29,6 +68,7 @@ export function totalShippedByProduct(boxes) {
     if (normalized(box.raw_status || box.status) !== "출고완료") continue;
     const shippingType = normalized(box.shipping_type);
     if (shippingType && shippingType !== "정상출고") continue;
+    if (extractBoxOrderAllocations(box).length > 0) continue;
     const amount = quantity(box.quantity);
     if (!amount) continue;
     const products = totals.get(box.management_id) ?? new Map();
@@ -39,10 +79,10 @@ export function totalShippedByProduct(boxes) {
 }
 
 export function summarizePurchaseOrderShipping(orders, links, boxes) {
-  return summarizePurchaseOrderTotals(orders, links, totalShippedByProduct(boxes));
+  return summarizePurchaseOrderTotals(orders, links, totalShippedByProduct(boxes), totalShippedByOrder(boxes));
 }
 
-function summarizePurchaseOrderTotals(orders, links, byManagement) {
+function summarizePurchaseOrderTotals(orders, links, byManagement, byOrder = null) {
   const totals = new Map();
   for (const [managementId, products] of byManagement) {
     for (const [productId, amount] of products) {
@@ -50,10 +90,15 @@ function summarizePurchaseOrderTotals(orders, links, byManagement) {
       if (orderId) totals.set(orderId, (totals.get(orderId) || 0) + amount);
     }
   }
+  if (byOrder) {
+    for (const [orderId, amount] of byOrder) {
+      if (orderId && amount > 0) totals.set(orderId, (totals.get(orderId) || 0) + amount);
+    }
+  }
   return formatPurchaseOrders(orders, totals);
 }
 
-export function formatPurchaseOrders(orders, totals) {
+export function formatPurchaseOrders(orders, totals, extraByOrderId = null) {
   return orders.map((order) => {
     const shipped = totals.get(order.purchaseOrderId) || 0;
     const total = quantity(order.totalOrderQuantity);
@@ -63,6 +108,7 @@ export function formatPurchaseOrders(orders, totals) {
     const baselineStatus = order.status === "발주완료"
       ? (quantity(order.accumulatedInboundQuantity) >= total && total > 0 ? "입고완료" : "진행 중")
       : order.status;
+    const extra = extraByOrderId?.get(order.purchaseOrderId);
     return {
       ...order,
       status: cancelled ? "취소" : manualCompleted ? "임의 완료" : automaticallyCompleted ? "발주완료" : baselineStatus,
@@ -70,8 +116,65 @@ export function formatPurchaseOrders(orders, totals) {
       accumulatedShippingQuantity: shipped,
       shippingRate: total > 0 ? shipped / total : null,
       remainingShippingQuantity: Math.max(0, total - shipped),
+      ...(extra ? extra : {}),
     };
   });
+}
+
+export function sortOpenCommonContainerOrders(orders = []) {
+  return orders
+    .filter((order) => {
+      if (!order?.purchaseOrderId) return false;
+      const status = String(order.status || "");
+      const storedStatus = String(order.storedStatus || "");
+      if (["취소", "임의 완료", "발주완료"].includes(status) || ["취소", "임의 완료"].includes(storedStatus)) return false;
+      const total = quantity(order.totalOrderQuantity);
+      const shipped = quantity(order.accumulatedShippingQuantity);
+      const remaining = Number.isFinite(order.remainingShippingQuantity) ? Math.max(0, Number(order.remainingShippingQuantity)) : Math.max(0, total - shipped);
+      return total > 0 && remaining > 0;
+    })
+    .sort((a, b) => {
+      const priorityDiff = Number(Boolean(b.priorityShipping)) - Number(Boolean(a.priorityShipping));
+      if (priorityDiff !== 0) return priorityDiff;
+      const aDue = a.deliveryType === "daily" ? "" : String(a.endDate || "").trim();
+      const bDue = b.deliveryType === "daily" ? "" : String(b.endDate || "").trim();
+      if (aDue && bDue && aDue !== bDue) return aDue.localeCompare(bDue);
+      if (aDue !== bDue) return aDue ? -1 : 1;
+      const aStart = String(a.startDate || "").trim();
+      const bStart = String(b.startDate || "").trim();
+      if (aStart !== bStart) return aStart.localeCompare(bStart);
+      return String(a.registeredAt || a.purchaseOrderId).localeCompare(String(b.registeredAt || b.purchaseOrderId));
+    });
+}
+
+export function allocateQuantityToCommonOrders(amount, openOrders = [], preferredOrderId = "", explicitUnlinked = false, remainingMap = null) {
+  if (explicitUnlinked || !Number.isSafeInteger(amount) || amount <= 0 || !openOrders.length) return [];
+  const preferredId = String(preferredOrderId || "").trim();
+  const ordered = preferredId
+    ? [...openOrders.filter((o) => o.purchaseOrderId === preferredId), ...openOrders.filter((o) => o.purchaseOrderId !== preferredId)]
+    : [...openOrders];
+  const allocations = [];
+  let left = amount;
+  for (let index = 0; index < ordered.length && left > 0; index += 1) {
+    const order = ordered[index];
+    const isLast = index === ordered.length - 1;
+    const currentRemaining = remainingMap?.has(order.purchaseOrderId)
+      ? remainingMap.get(order.purchaseOrderId)
+      : Number.isFinite(order.remainingShippingQuantity)
+        ? Math.max(0, Number(order.remainingShippingQuantity))
+        : Math.max(0, quantity(order.totalOrderQuantity) - quantity(order.accumulatedShippingQuantity));
+    if (!isLast && currentRemaining <= 0) continue;
+    const take = isLast ? left : Math.min(left, currentRemaining);
+    if (take <= 0) continue;
+    allocations.push({
+      purchaseOrderId: order.purchaseOrderId,
+      orderRound: String(order.orderRound || "").trim(),
+      quantity: take,
+    });
+    if (remainingMap) remainingMap.set(order.purchaseOrderId, Math.max(0, currentRemaining - take));
+    left -= take;
+  }
+  return allocations;
 }
 
 export async function readPurchaseOrdersWithShipping(databaseRows, loadTotals = null) {

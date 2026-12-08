@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-08", title:"공용용기 세부 제품 발주 연동·모바일 UI 개선", items:["공용용기의 세부 제품별로 발주를 등록하고 발주 목록에서 공용용기 가용재고·우선 출고·출고량·자동 완료를 함께 관리할 수 있습니다. 공정이 다른 세부 제품은 제품관리에서 예외 공정을 지정해 생산계획에 자동 반영하며, 출고 창에는 적용 발주를 한 줄로 자동 표시하고 필요 시 변경할 수 있습니다. 모바일 화면과 공용용기 출고 창의 크기를 전체적으로 줄여 가독성을 개선했습니다."] },
   { date:"2026-12-07", title:"사이드 메뉴 스크롤바 숨김", items:["좌측 사이드 메뉴의 스크롤바를 숨기고 위아래 스크롤은 그대로 사용할 수 있도록 개선했습니다."] },
   { date:"2026-12-04", title:"입고 상세 제품 변경", items:["입고 상세보기에서 잘못 선택한 제품을 변경할 수 있습니다. 제품관리에서 이름을 바꾸면 기존 입고와 재고에도 새 이름이 표시됩니다."] },
   { date:"2026-12-04", title:"모바일 카메라 QR 인식 영역 제한", items:["QR 전체가 카메라 화면의 네모 칸 안에 들어왔을 때만 인식합니다."] },
@@ -961,6 +962,11 @@ const productCommonContainerFields = document.querySelector("#productCommonConta
 const addProductShippingName = document.querySelector("#addProductShippingName");
 const productShippingProductTotal = document.querySelector("#productShippingProductTotal");
 const productShippingProductNames = document.querySelector("#productShippingProductNames");
+const productShippingProcessOverridesBox = document.querySelector("#productShippingProcessOverridesBox");
+const productShippingProcessOverrideCount = document.querySelector("#productShippingProcessOverrideCount");
+const productShippingOverrideSelect = document.querySelector("#productShippingOverrideSelect");
+const addProductShippingOverride = document.querySelector("#addProductShippingOverride");
+const productShippingProcessOverrideList = document.querySelector("#productShippingProcessOverrideList");
 const productOrderQuantity = document.querySelector("#productOrderQuantity");
 const productDueDate = document.querySelector("#productDueDate");
 const productBoxQuantity = document.querySelector("#productBoxQuantity");
@@ -971,6 +977,7 @@ const productFormMessage = document.querySelector("#productFormMessage");
 const saveProductButton = document.querySelector("#saveProductButton");
 let purchaseOrderMenuButton = null;
 const purchaseOrderActionMenu = document.querySelector("#purchaseOrderActionMenu");
+const purchaseOrderPriorityMenuItem = document.querySelector("#purchaseOrderPriorityMenuItem");
 const rowActionMenu = document.querySelector("#rowActionMenu");
 const inboundRowActionMenu = document.querySelector("#inboundRowActionMenu");
 const shippingRowActionMenu = document.querySelector("#shippingRowActionMenu");
@@ -1170,6 +1177,8 @@ const purchaseOrderId = document.querySelector("#purchaseOrderId");
 const purchaseOrderProduct = document.querySelector("#purchaseOrderProduct");
 const purchaseOrderProductName = document.querySelector("#purchaseOrderProductName");
 const purchaseOrderProductSearchButton = document.querySelector("#purchaseOrderProductSearchButton");
+const purchaseOrderShippingProductField = document.querySelector("#purchaseOrderShippingProductField");
+const purchaseOrderShippingProduct = document.querySelector("#purchaseOrderShippingProduct");
 const purchaseOrderClient = document.querySelector("#purchaseOrderClient");
 const purchaseOrderProductId = document.querySelector("#purchaseOrderProductId");
 const purchaseOrderRound = document.querySelector("#purchaseOrderRound");
@@ -1921,9 +1930,17 @@ purchaseOrderTableBody?.addEventListener("click", async (event) => {
     closeShippingRowActionMenu();
     purchaseOrderMenuButton = button;
     button.setAttribute("aria-expanded", "true");
+    if (purchaseOrderPriorityMenuItem) {
+      const displayStatus = getPurchaseOrderDisplayStatus(order);
+      const canPrioritize = Boolean(String(order.shippingProductName || "").trim())
+        && !["취소", "임의 완료", "발주완료"].includes(displayStatus);
+      purchaseOrderPriorityMenuItem.hidden = !canPrioritize;
+      const labelEl = purchaseOrderPriorityMenuItem.querySelector("span");
+      if (labelEl) labelEl.textContent = order.priorityShipping ? "우선 출고 해제" : "우선 출고 지정";
+    }
     purchaseOrderActionMenu.hidden = false;
     positionActionMenu(purchaseOrderActionMenu, button);
-    purchaseOrderActionMenu.querySelector("button")?.focus();
+    purchaseOrderActionMenu.querySelector("button:not([hidden])")?.focus();
     return;
   }
   closePurchaseOrderActionMenu();
@@ -1935,7 +1952,9 @@ purchaseOrderActionMenu?.addEventListener("click", async (event) => {
   const order = getPurchaseOrderById(purchaseOrderMenuButton.dataset.purchaseOrderId);
   closePurchaseOrderActionMenu(true);
   if (!order) return;
-  if (button.dataset.purchaseOrderMenuAction === "edit") {
+  if (button.dataset.purchaseOrderMenuAction === "priority") {
+    togglePurchaseOrderPriority(order);
+  } else if (button.dataset.purchaseOrderMenuAction === "edit") {
     await ensureProductsLoaded();
     openPurchaseOrderModal(order);
   } else if (button.dataset.purchaseOrderMenuAction === "delete") {
@@ -2539,6 +2558,37 @@ productShippingProductNames?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-shipping-product-name]");
   if (button) removeCommonContainerProductName(Number(button.dataset.removeShippingProductName));
 });
+productShippingProductNames?.addEventListener("input", () => syncProductShippingOverrideOptions());
+addProductShippingOverride?.addEventListener("click", () => {
+  const name = String(productShippingOverrideSelect?.value || "").trim();
+  if (!name || state.isSavingProduct) return;
+  state.productShippingProcessOverrides ||= {};
+  if (!state.productShippingProcessOverrides[name]) {
+    state.productShippingProcessOverrides[name] = buildDefaultVariantProcessOverride();
+  }
+  renderProductShippingProcessOverrides();
+});
+productShippingProcessOverrideList?.addEventListener("click", (event) => {
+  const removeBtn = event.target.closest("[data-remove-variant-override]");
+  if (!removeBtn || state.isSavingProduct) return;
+  const name = removeBtn.dataset.removeVariantOverride;
+  if (state.productShippingProcessOverrides && name) {
+    delete state.productShippingProcessOverrides[name];
+    renderProductShippingProcessOverrides();
+  }
+});
+productShippingProcessOverrideList?.addEventListener("change", (event) => {
+  const card = event.target.closest("[data-variant-override-name]");
+  if (!card) return;
+  updateVariantProcessOverrideFromCard(card, event.target);
+});
+productShippingProcessOverrideList?.addEventListener("input", (event) => {
+  const card = event.target.closest("[data-variant-override-name]");
+  if (!card) return;
+  if (event.target.matches("[data-override-rate], [data-override-auto-rate]")) {
+    updateVariantProcessOverrideFromCard(card, event.target);
+  }
+});
 inboundSummaryProductImage?.addEventListener("error", () => {
   inboundSummaryProductVisual?.classList.remove("has-image");
   inboundSummaryProductVisual.disabled = true;
@@ -3054,6 +3104,15 @@ function getProductionPlanProduct(productId) {
   return state.products?.find(product => (product.productCode || product.productId) === productId) || null;
 }
 
+function getProductionPlanEffectiveProduct(productId, purchaseOrderId = "") {
+  const product = getProductionPlanProduct(productId);
+  if (!product || !purchaseOrderId) return product;
+  const order = state.purchaseOrders?.find(item => item.purchaseOrderId === purchaseOrderId);
+  const variantName = String(order?.shippingProductName || "").trim();
+  const override = variantName && product.shippingProductProcessOverrides?.[variantName];
+  return override && typeof override === "object" ? { ...product, ...override } : product;
+}
+
 function getProductionPlanProductMethods(product) {
   const stages = Array.from({length: 6}, (_, index) => {
     const value = String(product?.[`processStage${index + 1}`] || "").replace(/\s/g, "");
@@ -3078,8 +3137,8 @@ function getProductionPlanPickerProcess() {
     || state.productionPlanJobs[0]?.process || "실크 인쇄";
 }
 
-function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, process = "") {
-  const product = getProductionPlanProduct(productId);
+function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, process = "", purchaseOrderId = "") {
+  const product = getProductionPlanEffectiveProduct(productId, purchaseOrderId);
   if (!product && productId !== PRODUCTION_PLAN_PRODUCT_ID) return [];
   const groups = window.SeungjinQrLabel.getProcessGroups({
     finalProcess: product?.finalProcess || (productId === PRODUCTION_PLAN_PRODUCT_ID ? "2도" : ""),
@@ -3090,7 +3149,7 @@ function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, p
 }
 
 function getProductionPlanStageLabel(job) {
-  return getProductionPlanStageOptions(job?.productId, job?.process).find(option => option.stage === Number(job?.stage))?.label || `${job?.stage || PRODUCTION_PLAN_DEFAULT_STAGE}도`;
+  return getProductionPlanStageOptions(job?.productId, job?.process, job?.purchaseOrderId).find(option => option.stage === Number(job?.stage))?.label || `${job?.stage || PRODUCTION_PLAN_DEFAULT_STAGE}도`;
 }
 
 function getProductionPlanStageSnapshot(job) {
@@ -3098,7 +3157,7 @@ function getProductionPlanStageSnapshot(job) {
 }
 
 function changeProductionPlanStage(job, value) {
-  const option = getProductionPlanStageOptions(job.productId, job.process).find(item => item.stage === Number(value));
+  const option = getProductionPlanStageOptions(job.productId, job.process, job.purchaseOrderId).find(item => item.stage === Number(value));
   if (!option) return false;
   if (job.stage === option.stage) return true;
   const drafts = {...job.stageDrafts, [job.stage]: getProductionPlanStageSnapshot(job)};
@@ -3479,14 +3538,15 @@ function getProductionPlanPreviousWorkSchedule(job) {
 }
 
 function getProductionPlanHourlyRate(job) {
-  const product = getProductionPlanProduct(job?.productId);
+  const product = getProductionPlanEffectiveProduct(job?.productId, job?.purchaseOrderId);
   const key = getProductionPlanStageLabel(job);
-  const group = getProductionPlanStageOptions(job?.productId).find(option => option.stage === Number(job?.stage))?.group || [Number(job?.stage)];
+  const options = getProductionPlanStageOptions(job?.productId, job?.process, job?.purchaseOrderId);
+  const group = options.find(option => option.stage === Number(job?.stage))?.group || [Number(job?.stage)];
   const methods = getProductionPlanProductMethods(product);
   if (job?.process === "자동화" && Number(product?.automaticHourlyProductionRate) > 0
     && group.every(stage => methods[stage - 1] === "실크")) return Number(product.automaticHourlyProductionRate);
   const rates = product?.processHourlyProductionRates || {};
-  return rates[key] ?? (Object.keys(rates).length === 0 && getProductionPlanStageOptions(job?.productId).length === 1 ? product?.hourlyProductionRate : null);
+  return rates[key] ?? (Object.keys(rates).length === 0 && options.length === 1 ? product?.hourlyProductionRate : null);
 }
 
 function getProductionPlanCalculations(job) {
@@ -4169,9 +4229,12 @@ function renderProductionPlanTable() {
   if (!productionPlanTableBody) return;
   productionPlanTableBody.innerHTML = getProductionPlanFilteredJobs().map((job, index) => {
     const product = getProductionPlanProduct(job.productId);
-    const label = product?.productName || job.productName || "제품 선택", empty = !job.purchaseOrderId;
     const orderOptions = getProductionPlanOrderOptions(job);
     const order = orderOptions.find(option => option.purchaseOrderId === job.purchaseOrderId);
+    const baseLabel = product?.productName || job.productName || "제품 선택";
+    const label = order?.shippingProductName ? `${order.shippingProductName} (${baseLabel})` : baseLabel;
+    const empty = !job.purchaseOrderId;
+    const stageOptions = getProductionPlanStageOptions(job.productId, job.process, job.purchaseOrderId);
     const awaitingInbound = job.autoSchedule && (order
       ? isProductionPlanOrderUnreceived(order) : job.autoSchedule.awaitingInbound);
     const detailsId = `production-plan-details-${index}`;
@@ -4182,11 +4245,11 @@ function renderProductionPlanTable() {
       <td><select data-plan-field="machine" aria-label="${escapeAttribute(label)} 기계 번호">${getProductionPlanMachineOptions(job)}</select></td>
       <td>${escapeHtml(product?.clientName || job.clientName || "—")}</td>
       <td class="production-plan-product"><button class="production-plan-product-trigger" type="button" data-plan-product-picker aria-label="${escapeAttribute(label)} 변경">
-        <span><strong>${escapeHtml(label)}</strong></span><i class="ti ti-search" aria-hidden="true"></i></button>
+        <span><strong>${escapeHtml(order?.shippingProductName || baseLabel)}</strong>${order?.shippingProductName ? `<small class="plan-common-origin">공용: ${escapeHtml(baseLabel)}</small>` : ""}</span><i class="ti ti-search" aria-hidden="true"></i></button>
         <div class="production-plan-product-fields"><label class="production-plan-stage-field production-plan-order-field"><span>발주</span><select data-plan-field="purchaseOrderId" aria-label="${escapeAttribute(label)} 발주 선택" ${orderOptions.length < 2 ? "disabled" : ""}>
-        ${orderOptions.length ? orderOptions.map(order => `<option value="${escapeAttribute(order.purchaseOrderId)}" ${order.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(order.purchaseOrderId)} · ${formatNumber(order.totalOrderQuantity)} ea">${escapeHtml(order.orderRound || order.purchaseOrderId)}</option>`).join("") : `<option value="">발주 없음</option>`}</select></label>
-        <label class="production-plan-stage-field"><span>공정</span><select data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${getProductionPlanStageOptions(job.productId, job.process).length < 2 ? "disabled" : ""}>
-        ${getProductionPlanStageOptions(job.productId, job.process).map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label></div></td>
+        ${orderOptions.length ? orderOptions.map(item => `<option value="${escapeAttribute(item.purchaseOrderId)}" ${item.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(item.purchaseOrderId)} · ${formatNumber(item.totalOrderQuantity)} ea">${escapeHtml(`${item.shippingProductName ? `[${item.shippingProductName}] ` : ""}${item.orderRound || item.purchaseOrderId}`)}</option>`).join("") : `<option value="">발주 없음</option>`}</select></label>
+        <label class="production-plan-stage-field"><span>공정</span><select data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${stageOptions.length < 2 ? "disabled" : ""}>
+        ${stageOptions.map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label></div></td>
       <td class="production-plan-auto"><strong>${empty || job.orderQuantity === null ? "—" : `${formatNumber(job.orderQuantity)} ea`}</strong></td>
       <td class="production-plan-auto production-plan-delivery"><strong>${escapeHtml(getProductionPlanDeliveryLabel(job))}</strong>
         ${awaitingInbound ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
@@ -4633,7 +4696,13 @@ let productionAutoPlanPreview;
 let productionAutoPlanLoad;
 
 function isProductionPlanOrderUnreceived(order) {
-  return window.SeungjinProductionPlanner.number(order?.accumulatedInboundQuantity) === 0;
+  const direct = window.SeungjinProductionPlanner.number(order?.accumulatedInboundQuantity);
+  if (direct !== 0) return false;
+  if (order?.shippingProductName || order?.isCommonContainerProduct) {
+    const available = window.SeungjinProductionPlanner.number(order?.availableProductQuantity);
+    if (available !== null && available > 0) return false;
+  }
+  return true;
 }
 
 function getProductionAutoPlanOrders() {
@@ -4775,8 +4844,8 @@ function getProductionAutoPlanSnapshots(factory, start) {
 }
 
 function getProductionAutoPlanStages(order, start, ledger, factory, balance) {
-  const product = getProductionPlanProduct(order.productId);
-  const options = product && getProductionPlanStageOptions(order.productId);
+  const product = getProductionPlanEffectiveProduct(order.productId, order.purchaseOrderId);
+  const options = product && getProductionPlanStageOptions(order.productId, "", order.purchaseOrderId);
   if (!options?.length) throw new Error("등록 제품 또는 인쇄 공정이 없습니다.");
   const methods = getProductionPlanProductMethods(product);
   const history = ledger.filter(item => item.factory === factory && item.date <= start).sort((a,b) => b.date.localeCompare(a.date));
@@ -4905,7 +4974,8 @@ async function previewProductionAutoPlan() {
       ${replacedDates.size ? "<p>계획을 적용하면 선택한 업체의 기존 자동 배치 중 작업자나 실적을 입력하지 않은 작업을 새 근무시간으로 갱신합니다.</p>" : ""}
       ${issues.length ? `<details open><summary>확인 필요 ${issues.length}건</summary><ul>${issues.map(issue => {
         const order = selectedOrders.get(issue.id);
-        const orderLabel = [order.productName, order.orderRound || issue.id, isProductionPlanOrderUnreceived(order) ? "미입고" : "", issue.message];
+        const orderName = order.shippingProductName ? `${order.shippingProductName} (${order.productName})` : order.productName;
+        const orderLabel = [orderName, order.orderRound || issue.id, isProductionPlanOrderUnreceived(order) ? "미입고" : "", issue.message];
         return `<li>${escapeHtml(orderLabel.filter(Boolean).join(" · "))}</li>`;
       }).join("")}</ul></details>` : ""}
       ${days.size ? `<details open><summary>날짜별 배치</summary>
@@ -4913,7 +4983,8 @@ async function previewProductionAutoPlan() {
         <tbody>${result.assignments.map(item => {
           const order = selectedOrders.get(item.orderId);
           const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : order.endDate || "미정";
-          return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,order.productName,order.orderRound].filter(Boolean).join(" · "))}
+          const orderName = order.shippingProductName ? `${order.shippingProductName} (${order.productName})` : order.productName;
+          return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,orderName,order.orderRound].filter(Boolean).join(" · "))}
             ${isProductionPlanOrderUnreceived(order) ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
             <td>${escapeHtml(due)}</td><td>${escapeHtml(item.stageLabel || `${item.stage}도`)} · ${item.process} ${item.machine}</td>
             <td>${formatNumber(item.quantity)} ea</td><td>${item.shiftHours}시간</td></tr>`;
@@ -10642,6 +10713,7 @@ function applyPurchaseOrderFilters() {
       order.productId,
       order.clientName,
       order.productName,
+      order.shippingProductName,
       order.orderRound
     ].some((value) => normalizeSearchText(value).includes(query));
   });
@@ -10690,6 +10762,32 @@ function renderPurchaseOrders(message = "") {
     const displayRate = Math.round(rate);
     const hasShipping = Number.isFinite(order.accumulatedShippingQuantity);
     const shippingRate = Number.isFinite(order.shippingRate) ? order.shippingRate * 100 : null;
+    const variantName = String(order.shippingProductName || "").trim();
+    const isCommonPoolView = Boolean(variantName) && Number(order.accumulatedInboundQuantity || 0) === 0 && Number.isFinite(order.availableProductQuantity);
+    const commonAvailable = isCommonPoolView ? Math.max(0, Number(order.availableProductQuantity || 0)) : 0;
+    const remainingTarget = Number.isFinite(order.remainingShippingQuantity) ? Math.max(0, Number(order.remainingShippingQuantity)) : Math.max(0, Number(order.totalOrderQuantity || 0));
+    const commonShortage = Math.max(0, remainingTarget - commonAvailable);
+    const commonRate = remainingTarget > 0 ? (commonAvailable / remainingTarget) * 100 : (commonAvailable > 0 ? 100 : 0);
+    const productCellHtml = variantName
+      ? `<strong>${escapeHtml(variantName)}</strong>${order.priorityShipping ? ' <span class="po-priority-badge">우선 출고</span>' : ""}<br><small class="po-common-origin">공용: ${escapeHtml(order.productName || "-")}</small>`
+      : escapeHtml(order.productName || "-");
+    const inboundQtyCell = isCommonPoolView
+      ? `<small class="po-common-stock-label">공용 가용</small><br>${formatPurchaseOrderQuantity(commonAvailable)}`
+      : formatPurchaseOrderQuantity(order.accumulatedInboundQuantity);
+    const inboundRemainingCell = isCommonPoolView
+      ? (commonShortage === 0 && remainingTarget > 0
+        ? '<span class="po-common-stock-ok">재고 확보</span>'
+        : `<small class="po-common-stock-short">부족</small><br>${formatPurchaseOrderQuantity(commonShortage)}`)
+      : formatPurchaseOrderQuantity(order.remainingQuantity);
+    const inboundProgressCell = isCommonPoolView
+      ? `<span class="purchase-order-progress">
+          <span class="purchase-order-progress-track"><span style="width:${Math.max(0, Math.min(commonRate, 100))}%"></span></span>
+          <b>${Math.round(commonRate).toLocaleString("ko-KR")}%</b>
+        </span>`
+      : `<span class="purchase-order-progress">
+          <span class="purchase-order-progress-track"><span style="width:${clampedRate}%"></span></span>
+          <b>${displayRate.toLocaleString("ko-KR")}%</b>
+        </span>`;
     const shippingProgress = shippingRate === null ? "-" : `
       <span class="purchase-order-progress purchase-order-shipping-progress">
         <span class="purchase-order-progress-track"><span style="width:${Math.max(0, Math.min(shippingRate, 100))}%"></span></span>
@@ -10700,17 +10798,12 @@ function renderPurchaseOrders(message = "") {
         <td>${index + 1}</td>
         <td><strong>${escapeHtml(order.orderRound || "발주명 미정")}</strong><br><small>${escapeHtml(order.productId || "-")}</small></td>
         <td>${escapeHtml(order.clientName || "-")}</td>
-        <td>${escapeHtml(order.productName || "-")}</td>
+        <td>${productCellHtml}</td>
         <td>발주 ${escapeHtml(order.startDate || "-")}<br><small>${escapeHtml(getPurchaseOrderDeliveryLabel(order))}</small></td>
         <td>${formatPurchaseOrderQuantity(order.totalOrderQuantity)}</td>
-        <td>${formatPurchaseOrderQuantity(order.accumulatedInboundQuantity)}</td>
-        <td>${formatPurchaseOrderQuantity(order.remainingQuantity)}</td>
-        <td>
-          <span class="purchase-order-progress">
-            <span class="purchase-order-progress-track"><span style="width:${clampedRate}%"></span></span>
-            <b>${displayRate.toLocaleString("ko-KR")}%</b>
-          </span>
-        </td>
+        <td>${inboundQtyCell}</td>
+        <td>${inboundRemainingCell}</td>
+        <td>${inboundProgressCell}</td>
         <td>${hasShipping ? formatPurchaseOrderQuantity(order.accumulatedShippingQuantity) : "-"}</td>
         <td>${shippingProgress}</td>
         <td>${Number.isFinite(order.remainingShippingQuantity) ? formatPurchaseOrderQuantity(order.remainingShippingQuantity) : "-"}</td>
@@ -10788,20 +10881,32 @@ function populatePurchaseOrderProductOptions(selectedProductId = "") {
   syncPurchaseOrderProductFields();
 }
 
-function syncPurchaseOrderProductFields() {
+function syncPurchaseOrderProductFields(preferredVariantName = "") {
   const product = getProductByCode(purchaseOrderProduct?.value || "");
   if (purchaseOrderProductName) purchaseOrderProductName.value = product?.productName || "";
   if (purchaseOrderClient) purchaseOrderClient.value = product?.clientName || "";
   if (purchaseOrderProductId) purchaseOrderProductId.value = product?.productCode || "";
+  if (purchaseOrderShippingProductField && purchaseOrderShippingProduct) {
+    const names = product ? normalizeCommonContainerProductNames(product.shippingProductNames) : [];
+    const isCommon = Boolean(product && (isCommonContainerProduct(product.isCommonContainer ?? product.commonContainerProduct) || names.length > 0));
+    const currentVal = preferredVariantName || purchaseOrderShippingProduct.value || "";
+    const optionNames = currentVal && !names.includes(currentVal) ? [...names, currentVal] : names;
+    purchaseOrderShippingProductField.hidden = !isCommon && !currentVal;
+    purchaseOrderShippingProduct.innerHTML = [
+      '<option value="">공용용기 전체 (세부 제품 미지정)</option>',
+      ...optionNames.map((name) => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`)
+    ].join("");
+    purchaseOrderShippingProduct.value = optionNames.includes(currentVal) ? currentVal : "";
+  }
 }
 
 function selectPurchaseOrderProduct(product) {
   if (!product || !purchaseOrderProduct) return;
   purchaseOrderProduct.value = product.productCode || "";
-  syncPurchaseOrderProductFields();
+  syncPurchaseOrderProductFields("");
   purchaseOrderFormMessage.textContent = "";
   closeInboundProductPicker();
-  window.setTimeout(() => purchaseOrderRound?.focus(), 0);
+  window.setTimeout(() => (purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden ? purchaseOrderShippingProduct : purchaseOrderRound)?.focus(), 0);
 }
 
 function openPurchaseOrderModal(order = null) {
@@ -10813,10 +10918,13 @@ function openPurchaseOrderModal(order = null) {
   purchaseOrderModalTitle.textContent = order ? "발주 정보 수정" : "신규 발주 등록";
   purchaseOrderFormMessage.textContent = "";
   purchaseOrderStatusField.hidden = !order;
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.value = "";
   populatePurchaseOrderProductOptions(order?.productId || "");
-  const isProductLocked = Boolean(order && Number(order.accumulatedInboundQuantity || 0) > 0);
+  syncPurchaseOrderProductFields(order?.shippingProductName || "");
+  const isProductLocked = Boolean(order && (Number(order.accumulatedInboundQuantity || 0) > 0 || Number(order.accumulatedShippingQuantity || 0) > 0));
   purchaseOrderProductSearchButton.disabled = isProductLocked;
   purchaseOrderProductName.setAttribute("aria-disabled", String(isProductLocked));
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.disabled = isProductLocked;
   purchaseOrderRound.value = order?.orderRound || "";
   purchaseOrderQuantity.value = formatPurchaseOrderQuantityInput(order?.totalOrderQuantity || "");
   purchaseOrderStartDateControl?.setValue(order?.startDate || getLocalDateInputValue());
@@ -10838,6 +10946,7 @@ function closePurchaseOrderModal() {
   purchaseOrderModal.hidden = true;
   purchaseOrderProductSearchButton.disabled = false;
   purchaseOrderProductName.removeAttribute("aria-disabled");
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.disabled = false;
   if (productModal.hidden && productDetailModal.hidden && inboundProductPickerModal.hidden) {
     document.body.classList.remove("modal-open");
   }
@@ -10848,11 +10957,15 @@ function getPurchaseOrderPayload() {
   const currentOrder = state.purchaseOrderFormMode === "edit"
     ? getPurchaseOrderById(state.editingPurchaseOrderId)
     : null;
+  const shippingProductName = purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden
+    ? String(purchaseOrderShippingProduct?.value || "").trim()
+    : String(currentOrder?.shippingProductName || "").trim();
   return {
     purchaseOrderId: purchaseOrderId.value.trim(),
     productId: product?.productCode || purchaseOrderProductId.value.trim() || currentOrder?.productId || "",
     clientName: product?.clientName || purchaseOrderClient.value.trim() || currentOrder?.clientName || "",
     productName: product?.productName || purchaseOrderProductName.value.trim() || currentOrder?.productName || "",
+    shippingProductName,
     orderRound: purchaseOrderRound.value.trim(),
     startDate: purchaseOrderStartDate.value,
     endDate: purchaseOrderDeliveryType.value === "daily" ? "" : purchaseOrderEndDate.value,
@@ -10868,9 +10981,11 @@ function getPurchaseOrderPayload() {
 function findDuplicatePurchaseOrder(payload) {
   if (state.purchaseOrderFormMode !== "create" || !payload.orderRound) return null;
   const productId = String(payload.productId || "").trim();
+  const shippingProductName = String(payload.shippingProductName || "").trim();
   const orderRound = String(payload.orderRound || "").trim();
   return state.purchaseOrders.find((order) => (
     String(order.productId || "").trim() === productId
+    && String(order.shippingProductName || "").trim() === shippingProductName
     && String(order.orderRound || "").trim() === orderRound
   )) || null;
 }
@@ -10951,8 +11066,26 @@ async function togglePurchaseOrderCompletion(order, button) {
   finally { button.disabled = false; }
 }
 
+async function togglePurchaseOrderPriority(order) {
+  const nextPriority = !order.priorityShipping;
+  const displayName = order.shippingProductName || order.productName || "";
+  try {
+    await requestApi("updatePurchaseOrder", {
+      purchaseOrderId: order.purchaseOrderId,
+      completionAction: nextPriority ? "setPriority" : "clearPriority",
+      userName: signedInAdminName
+    });
+    await loadPurchaseOrders();
+    showToast(nextPriority
+      ? `${displayName} ${order.orderRound || ""} 발주를 우선 출고로 지정했습니다.`
+      : `${displayName} ${order.orderRound || ""} 우선 출고를 해제했습니다.`);
+  } catch (error) {
+    showToast(error.message || "우선 출고 설정에 실패했습니다.");
+  }
+}
+
 async function deletePurchaseOrder(order) {
-  if (!window.confirm(`${order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)) return;
+  if (!window.confirm(`${order.shippingProductName || order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)) return;
   try {
     await requestApi("deletePurchaseOrder", { purchaseOrderId: order.purchaseOrderId });
     await loadPurchaseOrders();
@@ -10973,14 +11106,37 @@ function getInboundPurchaseOrderLabel(order) {
 function populateInboundPurchaseOrders(productId, preferredOrderId = "") {
   if (!inboundPurchaseOrder) return;
   const previousValue = preferredOrderId || inboundPurchaseOrder.value;
-  const orders = state.purchaseOrders.filter((order) => (
+  const product = typeof getProductByCode === "function" ? getProductByCode(productId) : null;
+  const isCommonContainer = Boolean(product && (
+    typeof isCommonContainerProduct === "function"
+      ? isCommonContainerProduct(product.isCommonContainer ?? product.commonContainerProduct)
+      : Boolean(product.isCommonContainer)
+  ));
+  const openProductOrders = state.purchaseOrders.filter((order) => (
     order.productId === productId
-    && !isPurchaseOrderInboundComplete(order)
     && !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order))
+  ));
+  const variantOrders = isCommonContainer ? openProductOrders.filter((order) => String(order.shippingProductName || "").trim()) : [];
+  const orders = openProductOrders.filter((order) => (
+    !String(order.shippingProductName || "").trim()
+    && !isPurchaseOrderInboundComplete(order)
   ));
   if (!productId) {
     inboundPurchaseOrder.innerHTML = '<option value="">제품을 먼저 선택해주세요.</option>';
     inboundPurchaseOrder.disabled = true;
+  } else if (isCommonContainer) {
+    const totalRemaining = variantOrders.reduce((sum, order) => sum + Math.max(0, Number(order.remainingShippingQuantity ?? order.totalOrderQuantity ?? 0)), 0);
+    const poolLabel = variantOrders.length
+      ? `공용용기 통합 입고 (진행 세부 발주 ${variantOrders.length}건 · 잔여 ${totalRemaining.toLocaleString("ko-KR")}ea 자동 연동)`
+      : "공용용기 통합 입고 (세부 발주 등록 시 자동 연동)";
+    inboundPurchaseOrder.innerHTML = [
+      `<option value="">${escapeHtml(poolLabel)}</option>`,
+      ...orders.map((order) => `<option value="${escapeAttribute(order.purchaseOrderId)}">${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`)
+    ].join("");
+    inboundPurchaseOrder.disabled = !orders.length;
+    inboundPurchaseOrder.value = orders.some((order) => order.purchaseOrderId === previousValue)
+      ? previousValue
+      : "";
   } else if (!orders.length) {
     inboundPurchaseOrder.innerHTML = '<option value="">연결 가능한 발주 없음 · 추후 연결 가능</option>';
     inboundPurchaseOrder.disabled = true;
@@ -12664,6 +12820,23 @@ function buildShippingHistoryGroups(boxes = []) {
   });
 }
 
+function formatAllocationOrderBadge(alloc) {
+  if (!alloc || alloc.productName === "미등록") return "";
+  if (Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length > 1) {
+    return alloc.orderAllocations
+      .map((entry) => `${entry.orderRound || entry.purchaseOrderId} ${formatNumber(entry.quantity)}ea`)
+      .join(" + ");
+  }
+  const single = Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length === 1
+    ? alloc.orderAllocations[0]
+    : alloc.purchaseOrderId
+      ? { purchaseOrderId: alloc.purchaseOrderId, orderRound: alloc.purchaseOrderRound }
+      : null;
+  if (!single) return "발주 미연결";
+  const matched = getPurchaseOrderById?.(single.purchaseOrderId);
+  return matched?.orderRound || single.orderRound || single.purchaseOrderId;
+}
+
 function renderShippingHistoryGroups(groups = []) {
   if (!groups.length) {
     return '<div class="shipping-history-empty">출고 처리된 박스 내역이 없습니다.</div>';
@@ -12675,6 +12848,10 @@ function renderShippingHistoryGroups(groups = []) {
         const boxNumbers = group.boxes
           .map((box) => `${box.number}번`)
           .join(", ");
+        const isNormalShipping = !group.shippingType || group.shippingType === "-" || String(group.shippingType).replace(/\s/g, "") === "정상출고";
+        const allocationRows = group.boxes.flatMap((box) =>
+          (Array.isArray(box.shippingAllocations) ? box.shippingAllocations : []).map((alloc) => ({ box, alloc }))
+        );
 
         return `
           <article class="shipping-history-card">
@@ -12687,7 +12864,18 @@ function renderShippingHistoryGroups(groups = []) {
               ${shouldShowTransferCompanySeparately(group.shippingType, group.transferCompany) ? `<span>이관 업체 ${escapeHtml(group.transferCompany)}</span>` : ""}
               <span>출고자 ${escapeHtml(group.shipper)}</span>
               <span class="full">박스 ${escapeHtml(boxNumbers || "-")}</span>
-              ${group.boxes.some(box => box.shippingAllocations?.length) ? `<span class="full common-shipping-result">출고 제품 ${escapeHtml(window.SeungjinCommonShipping.summary(group.boxes))}</span>` : ""}
+              ${allocationRows.length ? `
+                <div class="full common-shipping-detail-allocations">
+                  ${allocationRows.map(({ box, alloc }) => {
+                    const orderBadge = formatAllocationOrderBadge(alloc);
+                    const canReassign = isNormalShipping && box.boxId && alloc.productName && alloc.productName !== "미등록";
+                    const currentOrderId = alloc.purchaseOrderId || alloc.orderAllocations?.[0]?.purchaseOrderId || "";
+                    return `<div class="common-shipping-detail-row">
+                      <span><strong>${escapeHtml(alloc.productName)}</strong> · ${formatNumber(alloc.quantity)} ea${box.sourceBoxNumber ? ` (${box.sourceBoxNumber}번 박스)` : ""}${orderBadge ? ` <em class="common-shipping-order-pill">${escapeHtml(orderBadge)}</em>` : ""}</span>
+                      ${canReassign ? `<button type="button" class="common-shipping-reassign-btn" data-reassign-common-order data-box-id="${escapeAttribute(box.boxId)}" data-product-id="${escapeAttribute(box.productId || state.activeDetailInboundProductId || "")}" data-product-name="${escapeAttribute(alloc.productName)}" data-current-order-id="${escapeAttribute(currentOrderId)}">발주 변경</button>` : ""}
+                    </div>`;
+                  }).join("")}
+                </div>` : ""}
             </div>
           </article>
         `;
@@ -12695,6 +12883,87 @@ function renderShippingHistoryGroups(groups = []) {
     </div>
   `;
 }
+
+async function openReassignCommonOrderDialog({ boxId, productId, productName, currentOrderId }) {
+  if (!boxId || !productName) return;
+  if (!state.purchaseOrdersLoaded) await loadPurchaseOrders().catch(() => null);
+  const candidates = state.purchaseOrders
+    .filter((order) => (
+      String(order.productId || "").trim() === String(productId || "").trim()
+      && String(order.shippingProductName || "").trim() === String(productName || "").trim()
+      && ![order.status, order.storedStatus].includes("취소")
+    ))
+    .sort((a, b) => Number(Boolean(b.priorityShipping)) - Number(Boolean(a.priorityShipping))
+      || String(a.endDate || "9999").localeCompare(String(b.endDate || "9999"))
+      || String(a.startDate || "").localeCompare(String(b.startDate || "")));
+  const dialog = document.createElement("dialog");
+  dialog.className = "common-shipping-dialog common-order-reassign-dialog";
+  const optionLabel = (order) => {
+    const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : (order.endDate ? `납기 ${order.endDate}` : "납기 미정");
+    const status = getPurchaseOrderDisplayStatus(order);
+    return `${order.priorityShipping ? "★ " : ""}${order.orderRound || order.purchaseOrderId} · ${due} · 출고 ${formatNumber(order.accumulatedShippingQuantity || 0)}/${formatNumber(order.totalOrderQuantity)} (${status})`;
+  };
+  dialog.innerHTML = `
+    <form class="common-shipping-form">
+      <header><div><span>공용용기 출고 발주 정정</span><h2>연결 발주 변경</h2></div><button type="button" data-cancel aria-label="닫기">×</button></header>
+      <div class="common-shipping-body">
+        <div class="common-shipping-source"><strong>${escapeHtml(productName)}</strong><span>선택한 출고 건이 집계될 발주를 변경합니다.</span></div>
+        <label><span>연결할 발주</span>
+          <select name="purchaseOrderId">
+            <option value="">발주 미연결</option>
+            ${candidates.map((order) => `<option value="${escapeAttribute(order.purchaseOrderId)}" ${order.purchaseOrderId === currentOrderId ? "selected" : ""}>${escapeHtml(optionLabel(order))}</option>`).join("")}
+          </select>
+        </label>
+        ${!candidates.length ? '<p class="common-shipping-help" style="margin-top:10px">이 세부 제품명으로 등록된 발주가 없습니다.</p>' : ""}
+      </div>
+      <footer><p role="alert" data-error></p><div><button type="button" data-cancel>취소</button><button type="submit" class="common-shipping-submit">발주 변경 저장</button></div></footer>
+    </form>`;
+  const closeDialog = () => { dialog.close(); dialog.remove(); };
+  dialog.addEventListener("click", (event) => { if (event.target.closest("[data-cancel]")) closeDialog(); });
+  dialog.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitBtn = dialog.querySelector('[type="submit"]');
+    const errorEl = dialog.querySelector("[data-error]");
+    const nextOrderId = dialog.querySelector('select[name="purchaseOrderId"]').value.trim();
+    submitBtn.disabled = true;
+    errorEl.textContent = "";
+    try {
+      await requestApi("reassignCommonContainerShippingOrder", {
+        boxId,
+        productId,
+        productName,
+        purchaseOrderId: nextOrderId,
+        userName: signedInAdminName
+      });
+      closeDialog();
+      await Promise.all([loadPurchaseOrders(), loadInventoryDashboard(false)]);
+      if (state.activeDetailInboundSource === "shipping" && state.activeDetailInboundId) {
+        const refreshed = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
+        if (refreshed) {
+          state.activeShippingDetailItem = refreshed;
+          renderShippingDetail(refreshed);
+        }
+      }
+      showToast("출고 건의 연결 발주를 변경했습니다.");
+    } catch (error) {
+      errorEl.textContent = error.message || "발주 변경에 실패했습니다.";
+      submitBtn.disabled = false;
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+inboundDetailContent?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reassign-common-order]");
+  if (!button) return;
+  openReassignCommonOrderDialog({
+    boxId: button.dataset.boxId || "",
+    productId: button.dataset.productId || "",
+    productName: button.dataset.productName || "",
+    currentOrderId: button.dataset.currentOrderId || ""
+  });
+});
 
 function normalizeTransferCompanyValue(value) {
   const text = String(value || "").trim();
@@ -14360,7 +14629,11 @@ function renderProductDetail(product) {
     ${isCommonContainer ? `
       <section class="product-detail-section" aria-labelledby="detailSharedTitle">
         <h3 id="detailSharedTitle">공용용기 출고 제품 <span class="product-section-count">${commonContainerProductCount}종</span></h3>
-        ${commonContainerProductNames.length ? `<ul class="product-shared-names">${commonContainerProductNames.map((name) => `<li>${escapeHtml(name)}</li>`).join("")}</ul>` : '<p class="product-detail-note">등록된 출고 제품명이 없습니다.</p>'}
+        ${commonContainerProductNames.length ? `<ul class="product-shared-names">${commonContainerProductNames.map((name) => {
+          const override = product.shippingProductProcessOverrides?.[name];
+          const route = override?.processRoute || override?.finalProcess || "";
+          return `<li>${escapeHtml(name)}${route ? ` <small class="product-variant-override-badge">예외: ${escapeHtml(route)}</small>` : ""}</li>`;
+        }).join("")}</ul>` : '<p class="product-detail-note">등록된 출고 제품명이 없습니다.</p>'}
       </section>
     ` : ""}
 
@@ -15881,6 +16154,7 @@ function openProductModal(mode = "create", product = null) {
   productCodePreview.placeholder = mode === "edit" ? "제품코드는 수정할 수 없습니다." : "자동 생성됩니다.";
   renderClientOptions();
   setProductProcessForm(product);
+  state.productShippingProcessOverrides = {};
 
   if ((mode === "edit" || mode === "copy") && product) {
     productCodePreview.value = mode === "edit" ? product.productCode || "" : "";
@@ -15897,15 +16171,21 @@ function openProductModal(mode = "create", product = null) {
       1,
       Number(product.shippingProductTypeCount) || 1, shippingProductNames.length
     );
+    state.productShippingProcessOverrides = product.shippingProductProcessOverrides && typeof product.shippingProductProcessOverrides === "object"
+      ? JSON.parse(JSON.stringify(product.shippingProductProcessOverrides))
+      : {};
     productCommonContainer.checked = isCommonContainer;
     renderCommonContainerProductNameFields(shippingProductTypeCount, shippingProductNames);
     syncCommonContainerFields();
+    if (typeof renderProductShippingProcessOverrides === "function") renderProductShippingProcessOverrides();
     productOrderQuantity.value = extractQuantityNumber(product.orderQuantity);
     productDueDate.value = toDateInputValue(product.dueDate);
     productBoxQuantity.value = extractQuantityNumber(product.boxQuantity);
     productTrayQuantity.value = extractQuantityNumber(product.trayQuantity);
     productHourlyProductionRate.value = product.hourlyProductionRate ?? "";
     productNote.value = normalizeEditableValue(product.note);
+  } else if (typeof renderProductShippingProcessOverrides === "function") {
+    renderProductShippingProcessOverrides();
   }
 
   renderProductImageSelection();
@@ -16090,6 +16370,156 @@ function syncCommonContainerFields() {
   productShippingProductNames.querySelectorAll("button").forEach(button => {
     button.disabled = !isEnabled || state.isSavingProduct || inputs.length <= 1;
   });
+  if (typeof syncProductShippingOverrideOptions === "function") syncProductShippingOverrideOptions();
+}
+
+function getDefaultHourlyRateForStage(method, stageCount) {
+  const normalized = normalizeProductProcessMethod(method);
+  if (normalized === "박") return 700;
+  if (normalized === "실크") return stageCount === 1 ? 1250 : 812.5;
+  return null;
+}
+
+function buildDefaultVariantProcessOverride() {
+  const stageCount = Math.max(1, Math.min(6, Number(String(productFinalProcess?.value || "").match(/^([1-6])도$/)?.[1]) || 1));
+  const stages = Array.from({ length: stageCount }, (_, index) => {
+    const control = getProductProcessStageControls?.()[index];
+    return normalizeProductProcessMethod(control?.value) || "실크";
+  });
+  const rates = Object.fromEntries(stages.map((method, index) => [`${index + 1}도`, getDefaultHourlyRateForStage(method, stageCount)]));
+  const hasSilk = stages.includes("실크");
+  return {
+    finalProcess: `${stageCount}도`,
+    ...Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`processStage${index + 1}`, stages[index] || ""])),
+    processGroups: stages.map((_, index) => [index + 1]),
+    processHourlyProductionRates: rates,
+    automaticHourlyProductionRate: hasSilk ? 2250 : null
+  };
+}
+
+function syncProductShippingOverrideOptions() {
+  if (!productShippingOverrideSelect) return;
+  const names = getCommonContainerProductNameValues().filter(Boolean);
+  const overrides = state.productShippingProcessOverrides || {};
+  const available = names.filter((name) => !overrides[name]);
+  const prev = productShippingOverrideSelect.value;
+  productShippingOverrideSelect.innerHTML = [
+    '<option value="">출고 제품명 선택</option>',
+    ...available.map((name) => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`)
+  ].join("");
+  if (available.includes(prev)) productShippingOverrideSelect.value = prev;
+  const disabled = !productCommonContainer?.checked || state.isSavingProduct || !available.length;
+  productShippingOverrideSelect.disabled = disabled;
+  if (addProductShippingOverride) addProductShippingOverride.disabled = disabled;
+  if (productShippingProcessOverrideCount) {
+    const count = Object.keys(overrides).filter((name) => names.includes(name)).length;
+    productShippingProcessOverrideCount.textContent = count ? `예외 ${count}종 설정됨` : "기본 공정 사용";
+  }
+}
+
+function renderProductShippingProcessOverrides() {
+  if (!productShippingProcessOverrideList) return;
+  const names = new Set(getCommonContainerProductNameValues().filter(Boolean));
+  const overrides = state.productShippingProcessOverrides || {};
+  const entries = Object.entries(overrides).filter(([name]) => names.has(name));
+  if (!entries.length) {
+    productShippingProcessOverrideList.innerHTML = '<p class="common-container-override-empty">공정이 다른 세부 제품이 없으면 비워 두세요. (공용용기 기본 공정 자동 적용)</p>';
+    syncProductShippingOverrideOptions();
+    return;
+  }
+  productShippingProcessOverrideList.innerHTML = entries.map(([name, spec]) => {
+    const finalProcess = String(spec.finalProcess || "1도");
+    const count = Number(finalProcess.match(/^([1-6])도$/)?.[1]) || 0;
+    const stages = Array.from({ length: count }, (_, idx) => normalizeProductProcessMethod(spec[`processStage${idx + 1}`]) || "실크");
+    const hasSilk = stages.includes("실크");
+    return `
+      <div class="common-container-override-card" data-variant-override-name="${escapeAttribute(name)}">
+        <div class="common-container-override-head">
+          <strong>${escapeHtml(name)}</strong>
+          <button type="button" class="common-container-override-remove" data-remove-variant-override="${escapeAttribute(name)}">삭제</button>
+        </div>
+        <div class="common-container-override-grid">
+          <label class="form-field">
+            <span>최종공정</span>
+            <select data-override-final>
+              ${["1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"].map((opt) => `<option value="${opt}" ${opt === finalProcess ? "selected" : ""}>${opt}</option>`).join("")}
+            </select>
+          </label>
+          ${count ? stages.map((method, idx) => `
+            <label class="form-field">
+              <span>${idx + 1}도 방식</span>
+              <select data-override-stage="${idx + 1}">
+                <option value="실크" ${method === "실크" ? "selected" : ""}>실크</option>
+                <option value="박" ${method === "박" ? "selected" : ""}>박</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>${idx + 1}도 생산량(개/시)</span>
+              <input type="number" step="any" min="0" data-override-rate="${idx + 1}도" value="${escapeAttribute(spec.processHourlyProductionRates?.[`${idx + 1}도`] ?? "")}" placeholder="예: 1250" />
+            </label>
+          `).join("") : `
+            <label class="form-field">
+              <span>시간당 생산량</span>
+              <input type="number" step="any" min="0" data-override-rate="${escapeAttribute(finalProcess)}" value="${escapeAttribute(spec.processHourlyProductionRates?.[finalProcess] ?? "")}" placeholder="예: 1000" />
+            </label>
+          `}
+          ${hasSilk ? `
+            <label class="form-field">
+              <span>자동 인쇄(개/시)</span>
+              <input type="number" step="any" min="0" data-override-auto-rate value="${escapeAttribute(spec.automaticHourlyProductionRate ?? "")}" placeholder="예: 2250" />
+            </label>
+          ` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+  syncProductShippingOverrideOptions();
+}
+
+function updateVariantProcessOverrideFromCard(card, changedTarget) {
+  const name = card.dataset.variantOverrideName;
+  if (!name) return;
+  state.productShippingProcessOverrides ||= {};
+  const current = state.productShippingProcessOverrides[name] || buildDefaultVariantProcessOverride();
+  const finalProcess = card.querySelector("[data-override-final]")?.value || "1도";
+  const count = Number(finalProcess.match(/^([1-6])도$/)?.[1]) || 0;
+  const isStructuralChange = changedTarget?.matches("[data-override-final], [data-override-stage]");
+  const nextStages = Array.from({ length: 6 }, (_, idx) => {
+    if (idx >= count) return "";
+    const select = card.querySelector(`[data-override-stage="${idx + 1}"]`);
+    return normalizeProductProcessMethod(select?.value || current[`processStage${idx + 1}`]) || "실크";
+  });
+  const nextRates = {};
+  if (count) {
+    for (let idx = 0; idx < count; idx += 1) {
+      const key = `${idx + 1}도`;
+      const input = card.querySelector(`[data-override-rate="${key}"]`);
+      if (isStructuralChange && (!input || changedTarget?.matches(`[data-override-stage="${idx + 1}"], [data-override-final]`))) {
+        nextRates[key] = getDefaultHourlyRateForStage(nextStages[idx], count);
+      } else {
+        const raw = input?.value?.trim();
+        nextRates[key] = raw === "" || raw === undefined ? null : Number(raw);
+      }
+    }
+  } else {
+    const input = card.querySelector(`[data-override-rate="${finalProcess}"]`);
+    const raw = input?.value?.trim();
+    nextRates[finalProcess] = raw === "" || raw === undefined ? null : Number(raw);
+  }
+  const hasSilk = nextStages.includes("실크");
+  const autoInput = card.querySelector("[data-override-auto-rate]");
+  const autoRaw = autoInput?.value?.trim();
+  const automaticHourlyProductionRate = hasSilk
+    ? (isStructuralChange && autoInput == null ? 2250 : (autoRaw === "" || autoRaw === undefined ? null : Number(autoRaw)))
+    : null;
+  state.productShippingProcessOverrides[name] = {
+    finalProcess,
+    ...Object.fromEntries(nextStages.map((method, idx) => [`processStage${idx + 1}`, method])),
+    processGroups: count ? Array.from({ length: count }, (_, idx) => [idx + 1]) : [],
+    processHourlyProductionRates: nextRates,
+    automaticHourlyProductionRate
+  };
+  if (isStructuralChange) renderProductShippingProcessOverrides();
 }
 
 function extractQuantityNumber(value) {
@@ -16220,6 +16650,9 @@ function getProductFormPayload() {
     "공용용기 제품": isCommonContainer ? "유" : "무",
     "출고시 제품 종류 수": isCommonContainer ? shippingProductTypeCount : "",
     "출고시 제품명 목록": isCommonContainer ? JSON.stringify(shippingProductNames) : "[]",
+    shippingProductProcessOverrides: isCommonContainer
+      ? Object.fromEntries(Object.entries(state.productShippingProcessOverrides || {}).filter(([name]) => shippingProductNames.includes(name)))
+      : {},
     "사용 여부": usage,
     "발주량": orderQuantity ? `${Number(orderQuantity).toLocaleString("ko-KR")} ea` : "",
     "납기일": productDueDate.value.trim(),

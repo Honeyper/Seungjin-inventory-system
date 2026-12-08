@@ -45,6 +45,7 @@ export const SUPABASE_MUTATION_ACTIONS = new Set([
   "classifyRemainingInventory",
   "adjustRemainingInventory",
   "updateShippingStatus",
+  "reassignCommonContainerShippingOrder",
   "adjustMissingInventory",
   "updateInventoryBoxMove",
   "returnTransferredInventory",
@@ -642,6 +643,53 @@ function createOrUpdateProduct(action, payload, state, changes, now) {
     try { shippingProductNames = JSON.parse(text(namesValue) || "[]").map(text).filter(Boolean); } catch (_error) { shippingProductNames = []; }
   }
   const isCommonContainer = [true, "유", "예", "true", "1"].includes(payload["공용용기 제품"] ?? current?.isCommonContainer ?? false);
+  const rawOverrides = Object.prototype.hasOwnProperty.call(payload, "shippingProductProcessOverrides")
+    ? payload.shippingProductProcessOverrides
+    : current?.shippingProductProcessOverrides;
+  let parsedOverrides = {};
+  if (isCommonContainer && rawOverrides !== undefined && rawOverrides !== null && rawOverrides !== "") {
+    let sourceOverrides = rawOverrides;
+    if (typeof sourceOverrides === "string") {
+      try { sourceOverrides = JSON.parse(sourceOverrides); } catch (_error) { throw new ValidationError("세부 제품 공정 설정 형식을 확인해주세요."); }
+    }
+    if (!sourceOverrides || typeof sourceOverrides !== "object" || Array.isArray(sourceOverrides)) {
+      throw new ValidationError("세부 제품 공정 설정 형식을 확인해주세요.");
+    }
+    const allowedNames = new Set(shippingProductNames);
+    for (const [variantName, overrideInput] of Object.entries(sourceOverrides)) {
+      const cleanName = text(variantName);
+      if (!cleanName || !allowedNames.has(cleanName) || !overrideInput || typeof overrideInput !== "object") continue;
+      const overrideProcess = getProductProcess(overrideInput, overrideInput);
+      const overrideRateKeys = overrideProcess.groups.length
+        ? overrideProcess.groups.map(group => group.map(step => `${step}도`).join("+"))
+        : [overrideProcess.finalProcess];
+      const overrideSubmittedRates = overrideInput.processHourlyProductionRates;
+      if (overrideSubmittedRates !== undefined && (!overrideSubmittedRates || typeof overrideSubmittedRates !== "object" || Array.isArray(overrideSubmittedRates))) {
+        throw new ValidationError(`${cleanName} 공정의 시간당 생산량을 확인해주세요.`);
+      }
+      if (overrideSubmittedRates && Object.keys(overrideSubmittedRates).some(key => !overrideRateKeys.includes(key))) {
+        throw new ValidationError(`${cleanName} 생산량의 공정 구성이 일치하지 않습니다.`);
+      }
+      const overrideRates = Object.fromEntries(overrideRateKeys.map(key => [
+        key,
+        parseProductHourlyProductionRate(overrideSubmittedRates ? overrideSubmittedRates[key] : undefined)
+      ]));
+      const overrideAutoRate = parseProductHourlyProductionRate(overrideInput.automaticHourlyProductionRate);
+      parsedOverrides[cleanName] = {
+        finalProcess: overrideProcess.finalProcess,
+        ...Object.fromEntries(overrideProcess.stages.map((method, index) => [`processStage${index + 1}`, method])),
+        processGroups: overrideProcess.groups,
+        processRoute: overrideProcess.groups.map(group => {
+          const methods = group.map(step => overrideProcess.stages[step - 1]);
+          return methods.every(method => method === methods[0])
+            ? `${group.map(step => `${step}도`).join("+")}${methods[0] ? ` ${methods[0]}` : ""}`
+            : group.map(step => `${step}도 ${overrideProcess.stages[step - 1]}`).join("+");
+        }).join(" → ") || overrideProcess.finalProcess,
+        processHourlyProductionRates: overrideRates,
+        automaticHourlyProductionRate: overrideAutoRate
+      };
+    }
+  }
   const productImageUrls = stringList(
     payload.productImageUrls ?? payload["제품 이미지 목록"] ?? current?.productImageUrls,
     payload.productImageUrl ?? payload["제품 이미지"] ?? current?.productImageUrl
@@ -660,6 +708,7 @@ function createOrUpdateProduct(action, payload, state, changes, now) {
     commonContainerProduct: isCommonContainer ? "유" : "무",
     shippingProductTypeCount: isCommonContainer ? number(payload["출고시 제품 종류 수"] ?? shippingProductNames.length) : 0,
     shippingProductNames: isCommonContainer ? shippingProductNames : [],
+    ...(isCommonContainer && Object.keys(parsedOverrides).length ? { shippingProductProcessOverrides: parsedOverrides } : {}),
     dustRemovalStatus: text(payload["박가루제거 유무"] ?? current?.dustRemovalStatus) || "무",
     flameTreatmentStatus: text(payload["화염처리 유무"] ?? current?.flameTreatmentStatus) || "무",
     useStatus: text(payload["사용 여부"] ?? current?.useStatus) || "사용중",
@@ -686,7 +735,9 @@ function createOrUpdateProduct(action, payload, state, changes, now) {
     updatedAt: parts.date.replaceAll("-", "."),
     updatedTime: parts.time
   };
+  if (!isCommonContainer || !Object.keys(parsedOverrides).length) delete product.shippingProductProcessOverrides;
   if (current) Object.assign(current, product); else products.push(product);
+  if (current && (!isCommonContainer || !Object.keys(parsedOverrides).length)) delete current.shippingProductProcessOverrides;
   changes.products.upserts.push({ product_id: productId, data: product });
   return { productId, updated: Boolean(current) };
 }
@@ -700,6 +751,7 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
     if (current.status === "취소") throw new ValidationError("취소된 발주는 완료 처리할 수 없습니다.");
     current.status = closed ? "임의 완료" : "진행 중";
     current.storedStatus = current.status;
+    if (closed) current.priorityShipping = false;
     current.updatedAt = dateParts(now).timestamp;
     current.manualCompletedAt = closed ? current.updatedAt : "";
     current.manualCompletedBy = closed ? text(payload.userName || "Admin") : "";
@@ -707,7 +759,29 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
     changes.purchaseOrders.upserts.push({ purchase_order_id: current.purchaseOrderId, product_id: current.productId, data: current });
     return { purchaseOrderId: current.purchaseOrderId, status: current.status };
   }
+  if (current && ["setPriority", "clearPriority"].includes(payload.completionAction)) {
+    const enable = payload.completionAction === "setPriority";
+    if (enable && [current.status, current.storedStatus].some((s) => ["취소", "임의 완료"].includes(s))) {
+      throw new ValidationError("완료되거나 취소된 발주는 우선 출고로 지정할 수 없습니다.");
+    }
+    const timestamp = dateParts(now).timestamp;
+    const variant = text(current.shippingProductName);
+    if (enable) {
+      for (const sibling of state.orders) {
+        if (sibling !== current && text(sibling.productId) === text(current.productId) && text(sibling.shippingProductName) === variant && sibling.priorityShipping) {
+          sibling.priorityShipping = false;
+          sibling.updatedAt = timestamp;
+          changes.purchaseOrders.upserts.push({ purchase_order_id: sibling.purchaseOrderId, product_id: sibling.productId, data: sibling });
+        }
+      }
+    }
+    current.priorityShipping = enable;
+    current.updatedAt = timestamp;
+    changes.purchaseOrders.upserts.push({ purchase_order_id: current.purchaseOrderId, product_id: current.productId, data: current });
+    return { purchaseOrderId: current.purchaseOrderId, priorityShipping: enable };
+  }
   const productId = text(payload.productId || current?.productId);
+  const shippingProductName = text(Object.prototype.hasOwnProperty.call(payload, "shippingProductName") ? payload.shippingProductName : current?.shippingProductName);
   const total = integer(payload.totalOrderQuantity ?? current?.totalOrderQuantity);
   const startDate = text(payload.startDate || current?.startDate);
   const deliveryType = text(payload.deliveryType ?? current?.deliveryType ?? "date");
@@ -723,15 +797,17 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
   const accumulatedInbound = number(current?.accumulatedInboundQuantity);
   if (current && total < currentTotal && total < accumulatedInbound) throw new ValidationError("총 발주량은 현재 누적 입고량보다 작게 변경할 수 없습니다.");
   const orderRound = text(payload.orderRound ?? current?.orderRound);
-  if (orderRound && state.orders.some((item) => item !== current && text(item.productId) === productId && text(item.orderRound) === orderRound)) throw new ValidationError("동일 제품과 발주 차수가 이미 등록되어 있습니다.");
+  if (orderRound && state.orders.some((item) => item !== current && text(item.productId) === productId && text(item.shippingProductName) === shippingProductName && text(item.orderRound) === orderRound)) throw new ValidationError("동일 제품과 발주 차수가 이미 등록되어 있습니다.");
   const parts = dateParts(now);
   const orderId = current?.purchaseOrderId || generatePurchaseOrderId(state.orders, productId, now);
+  const nextStatus = [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중";
   const order = {
     ...(current || {}),
     purchaseOrderId: orderId,
     productId,
     clientName: text(payload.clientName || current?.clientName),
     productName: text(payload.productName || current?.productName),
+    ...(shippingProductName ? { shippingProductName } : {}),
     orderRound,
     startDate,
     endDate,
@@ -741,15 +817,20 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
     accumulatedInboundQuantity: accumulatedInbound,
     remainingQuantity: Math.max(total - accumulatedInbound, 0),
     inboundRate: total > 0 ? accumulatedInbound / total : 0,
-    status: [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중",
-    storedStatus: [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중",
+    status: nextStatus,
+    storedStatus: nextStatus,
+    ...(current?.priorityShipping || payload.priorityShipping ? { priorityShipping: nextStatus === "취소" || nextStatus === "임의 완료" ? false : Boolean(payload.priorityShipping ?? current?.priorityShipping) } : {}),
     note: text(payload.note ?? current?.note),
     registrant: text(payload.registrant || current?.registrant || "Admin"),
     registeredAt: current?.registeredAt || parts.timestamp,
     updatedAt: parts.timestamp
   };
+  if (!shippingProductName) delete order.shippingProductName;
   order.status = purchaseOrderStatus(order, parts.date);
-  if (current) Object.assign(current, order); else state.orders.push(order);
+  if (current) {
+    Object.assign(current, order);
+    if (!shippingProductName) delete current.shippingProductName;
+  } else state.orders.push(order);
   changes.purchaseOrders.upserts.push({ purchase_order_id: orderId, product_id: productId, data: order });
   return { purchaseOrderId: orderId };
 }
@@ -1447,7 +1528,13 @@ function mutateInventory(action, payload, state, changes, now) {
       && payload.autoShippingInspection === true
       && number(payload.inspectionQuantity) > 0;
     const quantityMap = getBoxQuantityMap(payload);
-    const allocationPlans = planCommonContainerShipping(state.shippingProductReferences ?? state.products, boxes, payload, quantityMap);
+    const allocationPlans = planCommonContainerShipping(
+      state.shippingProductReferences ?? state.products,
+      boxes,
+      payload,
+      quantityMap,
+      state.commonContainerOpenOrders || []
+    );
     if (payload.commonContainerPartialShipment === true || (status === "보관" && boxes.some(box => box.sourceBoxId))) {
       return applyCommonContainerQuantityShipping(state, boxes, payload, changes, parts, allocationPlans, completesWithInspection);
     }
@@ -1671,6 +1758,87 @@ function returnInventory(action, payload, state, changes, now) {
   return { managementId: text(payload.managementId), status: resolveAggregateStockStatus(related), returnStatus: targetStatus, returnMode: mode, storage, returnedAt: parts.timestamp, returnedBoxes: boxes.map((box) => ({ number: box.number, quantity: number(box.quantity) })), updatedBoxRows: boxes.length };
 }
 
+function reassignCommonContainerShippingOrder(payload, state, changes, now) {
+  const boxId = text(payload.boxId);
+  const productName = text(payload.productName);
+  const targetOrderId = text(payload.purchaseOrderId);
+  if (!boxId || !productName || productName === "미등록") {
+    throw new ValidationError("발주를 변경할 공용용기 출고 내역을 선택해주세요.");
+  }
+  const box = state.boxes.find((item) => text(item.boxId) === boxId);
+  if (!box) throw new ValidationError("대상 출고 박스를 찾을 수 없습니다.");
+  if (normalizeStatus(box.rawStatus || box.status) !== "출고완료") {
+    throw new ValidationError("출고완료된 박스만 연결 발주를 변경할 수 있습니다.");
+  }
+  const shippingType = normalizeStatus(box.shippingType);
+  if (shippingType && shippingType !== "정상출고") {
+    throw new ValidationError("정상출고 내역만 연결 발주를 변경할 수 있습니다.");
+  }
+  if (!Array.isArray(box.shippingAllocations) || !box.shippingAllocations.length) {
+    throw new ValidationError("공용용기 출고 배분 정보가 없는 박스입니다.");
+  }
+  const allocation = box.shippingAllocations.find((item) => text(item?.productName) === productName);
+  if (!allocation) {
+    throw new ValidationError("해당 박스에서 선택한 출고 제품을 찾을 수 없습니다.");
+  }
+  let targetOrder = null;
+  if (targetOrderId) {
+    targetOrder = state.orders.find((order) =>
+      text(order.purchaseOrderId) === targetOrderId
+      && text(order.productId) === text(box.productId)
+      && text(order.shippingProductName) === productName
+    );
+    if (!targetOrder) {
+      throw new ValidationError("선택한 발주가 이 제품과 일치하지 않습니다.");
+    }
+    if ([targetOrder.status, targetOrder.storedStatus].includes("취소")) {
+      throw new ValidationError("취소된 발주로는 변경할 수 없습니다.");
+    }
+  }
+  const previousOrderIds = Array.isArray(allocation.orderAllocations) && allocation.orderAllocations.length
+    ? allocation.orderAllocations.map((entry) => text(entry.purchaseOrderId)).filter(Boolean)
+    : (text(allocation.purchaseOrderId) ? [text(allocation.purchaseOrderId)] : []);
+  if (targetOrder) {
+    allocation.purchaseOrderId = targetOrder.purchaseOrderId;
+    if (text(targetOrder.orderRound)) allocation.purchaseOrderRound = text(targetOrder.orderRound);
+    else delete allocation.purchaseOrderRound;
+    allocation.orderAllocations = [{
+      purchaseOrderId: targetOrder.purchaseOrderId,
+      orderRound: text(targetOrder.orderRound),
+      quantity: number(allocation.quantity),
+    }];
+  } else {
+    delete allocation.purchaseOrderId;
+    delete allocation.purchaseOrderRound;
+    delete allocation.orderAllocations;
+  }
+  const parts = dateParts(now);
+  box.shippingUpdatedAt = parts.timestamp;
+  box.commonContainerShippingHistory = [
+    ...(Array.isArray(box.commonContainerShippingHistory) ? box.commonContainerShippingHistory : []),
+    {
+      action: "발주변경",
+      at: parts.timestamp,
+      actor: text(payload.userName || "Admin"),
+      productName,
+      previousPurchaseOrderIds: previousOrderIds,
+      purchaseOrderId: targetOrder ? targetOrder.purchaseOrderId : "",
+      purchaseOrderRound: targetOrder ? text(targetOrder.orderRound) : "",
+      quantity: number(allocation.quantity),
+    }
+  ];
+  upsertBoxes([box], changes);
+  return {
+    boxId: box.boxId,
+    managementId: box.managementId,
+    productId: box.productId,
+    productName,
+    purchaseOrderId: targetOrder ? targetOrder.purchaseOrderId : "",
+    purchaseOrderRound: targetOrder ? text(targetOrder.orderRound) : "",
+    shippingAllocations: clone(box.shippingAllocations),
+  };
+}
+
 export function applyMutation(action, payload, sourceState, now = new Date()) {
   const state = clone(sourceState);
   const changes = emptyChanges();
@@ -1726,6 +1894,8 @@ export function applyMutation(action, payload, sourceState, now = new Date()) {
     result = { managementId, deletedStockRows: records.length, deletedBoxRows: boxes.length };
   } else if (["getInboundBoxQrs", "saveShippingInspection", "cancelDiscardedBoxes", "classifyRemainingInventory", "adjustRemainingInventory", "updateShippingStatus", "updateInventoryBoxMove"].includes(action)) {
     result = mutateInventory(action, payload, state, changes, now);
+  } else if (action === "reassignCommonContainerShippingOrder") {
+    result = reassignCommonContainerShippingOrder(payload, state, changes, now);
   } else if (action === "adjustMissingInventory") {
     result = adjustMissingInventory(payload, state, changes, now);
   } else if (action === "returnTransferredInventory" || action === "returnTakenOutInventory") {

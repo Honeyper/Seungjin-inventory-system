@@ -1,4 +1,5 @@
 import { ValidationError } from "./request-errors.js";
+import { allocateQuantityToCommonOrders, sortOpenCommonContainerOrders } from "./purchase-order-shipping.js";
 
 const UNREGISTERED_SHIPPING_PRODUCT = "미등록";
 
@@ -12,8 +13,16 @@ export function commonContainerInfo(product = {}) {
   return { isCommonContainer: enabled, shippingProductNames: Array.isArray(names) ? [...new Set(names.map(name => String(name).trim()).filter(Boolean))] : [] };
 }
 
+export function commonContainerProcessOverrides(product = {}) {
+  let overrides = product?.shippingProductProcessOverrides;
+  if (typeof overrides === "string") {
+    try { overrides = JSON.parse(overrides); } catch { overrides = {}; }
+  }
+  return overrides && typeof overrides === "object" && !Array.isArray(overrides) ? overrides : {};
+}
+
 // Allocations describe a shipment from a source box; the stock product ID stays unchanged.
-export function planCommonContainerShipping(products, boxes, payload, quantityMap) {
+export function planCommonContainerShipping(products, boxes, payload, quantityMap, openOrders = []) {
   const status = String(payload.status || "");
   const type = String(payload.shippingType || payload["출고유형"] || "정상출고");
   const normalCompletion = status === "출고완료" && type === "정상출고";
@@ -25,6 +34,14 @@ export function planCommonContainerShipping(products, boxes, payload, quantityMa
     const id = String(entry?.boxId || "");
     if (!id || entries.has(id) || !boxes.some(box => box.boxId === id)) throw new ValidationError("출고 제품을 지정한 박스를 다시 확인해주세요.");
     entries.set(id, entry);
+  }
+  const remainingByOrderId = new Map();
+  for (const order of openOrders || []) {
+    if (!order?.purchaseOrderId) continue;
+    const remaining = Number.isFinite(order.remainingShippingQuantity)
+      ? Math.max(0, Number(order.remainingShippingQuantity))
+      : Math.max(0, Number(order.totalOrderQuantity || 0) - Number(order.accumulatedShippingQuantity || 0));
+    remainingByOrderId.set(order.purchaseOrderId, remaining);
   }
   for (const box of boxes) {
     const product = products.find(item => (item.productId || item.productCode) === box.productId);
@@ -64,7 +81,33 @@ export function planCommonContainerShipping(products, boxes, payload, quantityMa
       if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new ValidationError(`${box.number}번 박스의 제품별 수량은 1 이상의 정수여야 합니다.`);
       seen.add(name);
       total += quantity;
-      return { productName: name, quantity };
+      const result = { productName: name, quantity };
+      if (normalCompletion && name !== UNREGISTERED_SHIPPING_PRODUCT) {
+        const matchingOrders = sortOpenCommonContainerOrders(
+          (openOrders || []).filter(order =>
+            String(order.productId || "").trim() === String(box.productId || "").trim()
+            && String(order.shippingProductName || "").trim() === name
+          )
+        );
+        const requestedOrderId = String(item?.purchaseOrderId || "").trim();
+        const explicitUnlinked = item?.manualOrderSelected === true && !requestedOrderId;
+        if (requestedOrderId && !matchingOrders.some(order => order.purchaseOrderId === requestedOrderId)) {
+          throw new ValidationError(`${box.number}번 박스의 선택한 발주가 현재 진행 중인 발주와 일치하지 않습니다. 최신 목록을 확인해주세요.`);
+        }
+        const orderAllocations = allocateQuantityToCommonOrders(
+          quantity,
+          matchingOrders,
+          requestedOrderId,
+          explicitUnlinked,
+          remainingByOrderId
+        );
+        if (orderAllocations.length) {
+          result.purchaseOrderId = orderAllocations[0].purchaseOrderId;
+          if (orderAllocations[0].orderRound) result.purchaseOrderRound = orderAllocations[0].orderRound;
+          result.orderAllocations = orderAllocations;
+        }
+      }
+      return result;
     });
     if (total !== expected) throw new ValidationError(`${box.number}번 박스의 제품별 합계가 박스 수량(${expected} ea)과 다릅니다.`);
     plans.set(box.boxId, normalized);

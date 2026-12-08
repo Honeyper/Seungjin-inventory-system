@@ -15899,3 +15899,197 @@ small, em {
   .plan-staff-list {padding:.25rem 1rem 1rem;}
   .plan-staff-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+/* Common-container variant orders, priority badge, process overrides, and shipping order reassignment */
+.po-common-origin,
+.plan-common-origin {
+  display: block;
+  margin-top: 2px;
+  color: #66758b;
+  font-size: 0.76rem;
+  font-weight: 400;
+}
+
+.po-priority-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.po-common-stock-label {
+  color: #4b6182;
+  font-size: 0.72rem;
+}
+
+.po-common-stock-ok {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e8f7ee;
+  color: #15803d;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.po-common-stock-short {
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.common-shipping-detail-allocations {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed #dce4f0;
+}
+
+.common-shipping-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: #334867;
+}
+
+.common-shipping-order-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.common-shipping-reassign-btn {
+  padding: 3px 9px;
+  border: 1px solid #cbd7e8;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e3a6d;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.common-shipping-reassign-btn:hover {
+  background: #f1f5fb;
+  border-color: #93b0db;
+}
+
+.common-container-override-box {
+  margin-top: 12px;
+  border: 1px solid #dce4f0;
+  border-radius: 10px;
+  background: #f8fafd;
+  overflow: hidden;
+}
+
+.common-container-override-box > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #1c3154;
+}
+
+.common-container-override-box > summary small {
+  color: #66758b;
+  font-weight: 400;
+}
+
+.common-container-override-box > summary em {
+  color: #2563eb;
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.common-container-override-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid #e4ebf4;
+  background: #fff;
+  display: grid;
+  gap: 10px;
+}
+
+.common-container-override-picker {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.common-container-override-picker select {
+  flex: 1;
+  min-width: 0;
+}
+
+.common-container-override-list {
+  display: grid;
+  gap: 10px;
+}
+
+.common-container-override-empty {
+  margin: 0;
+  color: #66758b;
+  font-size: 0.8rem;
+}
+
+.common-container-override-card {
+  border: 1px solid #dce4f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafcff;
+  display: grid;
+  gap: 8px;
+}
+
+.common-container-override-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.common-container-override-remove {
+  padding: 2px 8px;
+  border: 1px solid #f0c9c9;
+  border-radius: 5px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.common-container-override-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.product-variant-override-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+}

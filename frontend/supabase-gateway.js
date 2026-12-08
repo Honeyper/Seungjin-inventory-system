@@ -41,6 +41,7 @@
     "classifyRemainingInventory",
     "adjustRemainingInventory",
     "updateShippingStatus",
+    "reassignCommonContainerShippingOrder",
     "saveMobileShipping",
     "adjustMissingInventory",
     "updateInventoryBoxMove",
@@ -65,7 +66,8 @@
     classifyRemainingInventory: ["getProducts", "getInventoryDashboard"],
     adjustRemainingInventory: ["getProducts", "getInventoryDashboard"],
     adjustMissingInventory: ["getProducts", "getInventoryDashboard"],
-    updateShippingStatus: ["getProducts", "getInventoryDashboard"],
+    updateShippingStatus: ["getProducts", "getPurchaseOrders", "getInventoryDashboard"],
+    reassignCommonContainerShippingOrder: ["getPurchaseOrders", "getInventoryDashboard"],
     updateInventoryBoxMove: ["getInventoryDashboard"],
     returnTransferredInventory: ["getProducts", "getInventoryDashboard"],
     returnTakenOutInventory: ["getProducts", "getInventoryDashboard"]

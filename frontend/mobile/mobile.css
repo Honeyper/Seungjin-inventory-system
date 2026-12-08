@@ -12258,3 +12258,322 @@ button.shipping-product-visual.has-photo:focus-visible {
 @media (max-width: 370px) {
   #homeScreen .mobile-menu-card .menu-copy strong { font-size: clamp(14px, 4.3vw, 16px); }
 }
+
+/* Compact & high-readability mobile UI scale (2026-12-08) */
+@supports not (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+  select,
+  textarea {
+    font-size: 14px !important;
+  }
+}
+
+.screen {
+  padding: max(12px, env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+}
+
+.app-screen {
+  padding-bottom: calc(66px + env(safe-area-inset-bottom));
+}
+
+#loginScreen {
+  padding: max(18px, env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+}
+
+#loginScreen .login-hero {
+  min-height: 180px;
+  padding: 6px 6px 0;
+}
+
+#loginScreen .hero-copy {
+  margin-top: 18px;
+}
+
+#loginScreen .hero-copy h1 {
+  font-size: 20px;
+}
+
+#loginScreen .login-card {
+  padding: 16px 14px;
+  border-radius: 16px;
+}
+
+#homeScreen .mobile-home-header {
+  margin-bottom: 10px;
+}
+
+#homeScreen .mobile-brand strong {
+  font-size: 20px;
+}
+
+#homeScreen .mobile-brand em {
+  font-size: 10px;
+}
+
+#homeScreen .small-outline-button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+#homeScreen .welcome-panel {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+#homeScreen .welcome-panel h1 {
+  font-size: 15.5px;
+  line-height: 1.3;
+}
+
+#homeScreen .welcome-panel p {
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+
+#homeScreen .welcome-art {
+  width: 40px;
+  height: 40px;
+}
+
+#homeScreen .mobile-menu-list {
+  grid-auto-rows: 78px;
+  gap: 8px;
+}
+
+#homeScreen .mobile-menu-card,
+#homeScreen .mobile-menu-card.locked {
+  grid-template-columns: 28px minmax(0, 1fr) 46px 10px;
+  column-gap: 8px;
+  height: 78px;
+  min-height: 78px;
+  padding: 10px 12px;
+  border-radius: 13px;
+}
+
+#homeScreen .mobile-menu-card .menu-icon {
+  width: 26px;
+  height: 26px;
+}
+
+#homeScreen .mobile-menu-card .menu-copy {
+  grid-template-rows: 19px 28px;
+  gap: 3px;
+}
+
+#homeScreen .mobile-menu-card .menu-copy strong {
+  height: 19px;
+  font-size: 14.5px;
+  line-height: 19px;
+}
+
+#homeScreen .mobile-menu-card .menu-copy small {
+  height: 28px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+#homeScreen .mobile-menu-card .status-pill {
+  width: 46px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.mobile-toolbar {
+  min-height: 42px;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.mobile-toolbar h1 {
+  font-size: 16px;
+}
+
+.nav-icon-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.scan-button {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+.shipping-controls {
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.mobile-search {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+
+.shipping-live-clock {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  border-radius: 9px;
+}
+
+#shippingScreen .manual-shipping-open-button {
+  padding: 8px 9px;
+  border-radius: 10px;
+  gap: 6px;
+}
+
+#shippingScreen .manual-shipping-open-copy strong {
+  font-size: 12px;
+}
+
+#shippingScreen .manual-shipping-open-copy small {
+  font-size: 10px;
+}
+
+.shipping-list-totals {
+  padding: 6px 9px;
+  border-radius: 10px;
+  gap: 6px;
+}
+
+.shipping-list-totals span {
+  font-size: 10.5px;
+}
+
+.shipping-list-totals strong {
+  font-size: 14.5px;
+}
+
+.shipping-action-row {
+  gap: 5px;
+  font-size: 12px;
+}
+
+.shipping-action-row .control-button,
+.shipping-completed-toggle {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.shipping-list-panel {
+  gap: 8px;
+}
+
+.shipping-product-card {
+  padding: 10px 11px;
+  border-radius: 12px;
+}
+
+.shipping-product-card::before {
+  top: 10px;
+  bottom: 10px;
+  width: 3.5px;
+}
+
+.shipping-card-head {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 9px;
+  padding: 0 0 8px;
+}
+
+.shipping-product-visual {
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+}
+
+.shipping-product-visual img {
+  width: 38px;
+  height: 38px;
+}
+
+.shipping-product-visual.has-photo img {
+  width: 100%;
+  height: 100%;
+}
+
+.shipping-product-visual.is-placeholder > i {
+  font-size: 19px;
+}
+
+.shipping-client {
+  font-size: 10.5px;
+  padding: 2px 6px;
+}
+
+.shipping-product-name {
+  font-size: 13.5px;
+  line-height: 1.32;
+}
+
+.shipping-card-meta {
+  gap: 3px 7px;
+  font-size: 11px;
+}
+
+.shipping-status-badge,
+.shipping-pending-state-badge {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+.shipping-card-metrics,
+.shipping-card-actions {
+  gap: 6px;
+}
+
+.shipping-card-actions button,
+.ship-now-button,
+.shipping-primary-action,
+.shipping-secondary-action,
+.box-add-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.bottom-nav {
+  padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+}
+
+.bottom-nav button {
+  grid-template-rows: 22px 14px;
+  row-gap: 3px;
+  padding: 4px 2px;
+}
+
+.bottom-nav .bottom-nav-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.bottom-nav button span {
+  min-height: 14px;
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+.confirm-dialog,
+.manual-shipping-sheet {
+  border-radius: 14px;
+}
+
+.confirm-dialog h2,
+.manual-shipping-sheet h2 {
+  font-size: 15.5px;
+}
+
+.confirm-dialog .confirm-actions button,
+.scanner-bottom button {
+  min-height: 38px;
+  font-size: 13px;
+  border-radius: 9px;
+}

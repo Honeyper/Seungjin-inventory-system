@@ -17,7 +17,12 @@ import {
   SUPABASE_MUTATION_ACTIONS
 } from "./state-engine.js";
 import { buildSheetBackupNotifications } from "./backup-notifications.js";
-import { formatPurchaseOrders, readPurchaseOrdersWithShipping } from "./purchase-order-shipping.js";
+import {
+  formatPurchaseOrders,
+  readPurchaseOrdersWithShipping,
+  sortOpenCommonContainerOrders,
+  totalShippedByOrder
+} from "./purchase-order-shipping.js";
 import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, saveMovementPlan } from "./movement-plan.js";
 
@@ -265,6 +270,31 @@ function buildBoxQrData(box: JsonRecord) {
   });
 }
 
+async function readOpenOrdersForCommonContainer(productId: string) {
+  const normalizedId = String(productId || "").trim();
+  if (!normalizedId) return [];
+  if (USE_PRODUCTION_TOTALS) {
+    const { purchaseOrders } = await readProductionPurchaseOrders();
+    return sortOpenCommonContainerOrders(
+      purchaseOrders.filter((order: JsonRecord) =>
+        String(order.productId || "").trim() === normalizedId
+        && Boolean(String(order.shippingProductName || "").trim())
+      )
+    );
+  }
+  const encodedId = encodeURIComponent(normalizedId);
+  const [orderRows, boxRows] = await Promise.all([
+    databaseRows(`dev_purchase_orders?product_id=eq.${encodedId}&select=data&order=updated_at.desc,purchase_order_id.desc`),
+    databaseRows(`dev_inventory_boxes?product_id=eq.${encodedId}&select=box_id,management_id,product_id,quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType,shipping_allocations:data->shippingAllocations`)
+  ]);
+  const orders = orderRows
+    .map((row) => row.data as JsonRecord)
+    .filter((order) => Boolean(String(order?.shippingProductName || "").trim()));
+  if (!orders.length) return [];
+  const totals = totalShippedByOrder(boxRows);
+  return sortOpenCommonContainerOrders(formatPurchaseOrders(orders, totals));
+}
+
 // Read shipment contents without generating QR codes or changing QR print status.
 async function readCommonContainerShipping(payload: JsonRecord) {
   const { productId, query } = buildInboundQrFilters(payload);
@@ -504,15 +534,45 @@ async function loadShippingMutationState(payload: JsonRecord) {
     databaseRows(`dev_inventory_boxes?${scopeColumn}=eq.${encodedScopeValue}&select=box_id,management_id,product_id,storage,box_number,data`)
   ]);
 
+  const isNormalCompletion = status === "출고완료" && (!shippingType || shippingType === "정상출고");
+  const isCommonContainer = Boolean(productRows[0]?.data && commonContainerInfo(productRows[0].data).isCommonContainer);
+  const commonContainerOpenOrders = isNormalCompletion && isCommonContainer && productId
+    ? await readOpenOrdersForCommonContainer(productId)
+    : [];
+
   return {
     version,
     // Management-scoped reads must not recalculate product-wide inbound totals.
     products: needsProductScope ? productRows.map((row) => row.data) : [],
     shippingProductReferences: productRows.map((row) => row.data),
+    commonContainerOpenOrders,
     orders: [],
     inbounds: [],
     records: mapInventoryRecordRows(recordRows),
     boxes: mapInventoryBoxRows(boxRows)
+  };
+}
+
+async function loadReassignCommonShippingOrderState(payload: JsonRecord) {
+  const boxId = String(payload.boxId || "").trim();
+  const productId = String(payload.productId || "").trim();
+  if (!boxId) throw new ValidationError("발주를 변경할 출고 박스를 선택해주세요.");
+  const version = await loadStateVersion();
+  const boxRows = await databaseRows(
+    `dev_inventory_boxes?box_id=eq.${encodeURIComponent(boxId)}&select=box_id,management_id,product_id,storage,box_number,data&limit=1`
+  );
+  const boxes = mapInventoryBoxRows(boxRows);
+  const resolvedProductId = productId || String(boxes[0]?.productId || "").trim();
+  const orderRows = resolvedProductId
+    ? await databaseRows(`dev_purchase_orders?product_id=eq.${encodeURIComponent(resolvedProductId)}&select=purchase_order_id,product_id,data`)
+    : [];
+  return {
+    version,
+    products: [],
+    orders: orderRows.map((row) => row.data),
+    inbounds: [],
+    records: [],
+    boxes
   };
 }
 
@@ -594,6 +654,9 @@ async function loadCanonicalState(action: string, payload: JsonRecord) {
   if (action === "updateShippingStatus" || action === "updateInventoryBoxMove") {
     return loadShippingMutationState(payload);
   }
+  if (action === "reassignCommonContainerShippingOrder") {
+    return loadReassignCommonShippingOrderState(payload);
+  }
   return loadFullCanonicalState();
 }
 
@@ -612,7 +675,13 @@ async function commitCanonicalMutation(action: string, payload: JsonRecord, outb
       const product = state.shippingProductReferences?.[0];
       if (!product) throw new ValidationError("출고할 제품 정보를 다시 불러와주세요.");
       if (commonContainerInfo(product).isCommonContainer) {
-        return { commonContainerShipping: { product, boxes: state.boxes.filter(box => box.productId === payload.productId) } };
+        return {
+          commonContainerShipping: {
+            product,
+            boxes: state.boxes.filter(box => box.productId === payload.productId),
+            openOrders: state.commonContainerOpenOrders || []
+          }
+        };
       }
     }
     const readFinished = Date.now();
@@ -700,11 +769,23 @@ async function readProductionPurchaseOrders() {
   const rows = await databaseRequest("rpc/read_seungjin_purchase_order_list", {
     method: "POST",
     body: "{}"
-  }) as Array<[JsonRecord, number]>;
+  }) as Array<[JsonRecord, number, number?, boolean?]>;
+  const extraByOrderId = new Map<string, JsonRecord>();
+  for (const row of rows) {
+    const order = row[0];
+    if (!order?.purchaseOrderId) continue;
+    if (row.length >= 3) {
+      extraByOrderId.set(String(order.purchaseOrderId), {
+        availableProductQuantity: Math.max(0, Number(row[2]) || 0),
+        isCommonContainerProduct: Boolean(row[3])
+      });
+    }
+  }
   return {
     purchaseOrders: formatPurchaseOrders(
       rows.map(([order]) => order),
-      new Map(rows.map(([order, quantity]) => [order.purchaseOrderId, Number(quantity)]))
+      new Map(rows.map(([order, quantity]) => [order.purchaseOrderId, Number(quantity)])),
+      extraByOrderId.size ? extraByOrderId : null
     )
   };
 }
@@ -1274,7 +1355,12 @@ async function handleRequest(request: Request) {
   }
 
   if (action === "getCommonContainerShipping") {
-    return jsonResponse(request, { ok: true, data: await readCommonContainerShipping(payload) });
+    const shipping = await readCommonContainerShipping(payload);
+    const resolvedProductId = String(shipping.product?.productId || shipping.product?.productCode || payload.productId || "").trim();
+    const openOrders = shipping.product && commonContainerInfo(shipping.product).isCommonContainer && resolvedProductId
+      ? await readOpenOrdersForCommonContainer(resolvedProductId)
+      : [];
+    return jsonResponse(request, { ok: true, data: { ...shipping, openOrders } });
   }
 
   if (action === "getMobilePendingShipping") {
@@ -1332,6 +1418,20 @@ async function handleRequest(request: Request) {
     }
     const result = await commitCanonicalMutation(action, {
       managementId, productId, boxId, expectedQuantity, userName: session.user_payload.name
+    });
+    return jsonResponse(request, { ok: true, data: result });
+  }
+
+  if (action === "reassignCommonContainerShippingOrder") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 출고 연결 발주를 변경할 수 있습니다." }, 403);
+    }
+    const result = await commitCanonicalMutation(action, {
+      boxId: String(payload.boxId || "").trim(),
+      productId: String(payload.productId || "").trim(),
+      productName: String(payload.productName || "").trim(),
+      purchaseOrderId: String(payload.purchaseOrderId || "").trim(),
+      userName: session.user_payload.name
     });
     return jsonResponse(request, { ok: true, data: result });
   }
