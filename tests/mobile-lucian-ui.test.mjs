@@ -1,10 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const html = fs.readFileSync(new URL("../frontend/mobile/index.html", import.meta.url), "utf8");
 const css = fs.readFileSync(new URL("../frontend/mobile/mobile-lucian.css", import.meta.url), "utf8");
 const js = fs.readFileSync(new URL("../frontend/mobile/mobile-lucian.js", import.meta.url), "utf8");
+
+test("스캔 알림은 자신이 수정한 속성으로 알림 감시를 다시 실행하지 않는다", () => {
+  let observer;
+  let options;
+  let shown = true;
+  const pending = [];
+  function changeAttribute(attribute) {
+    if (options.attributes && (!options.attributeFilter || options.attributeFilter.includes(attribute))) pending.push(observer);
+  }
+  const toast = {
+    textContent: "스캔 완료", classList: { contains: () => shown }, addEventListener() {},
+    style: { setProperty() { changeAttribute("style"); }, set opacity(value) { changeAttribute("style"); } },
+    dataset: { set lucianTone(value) { changeAttribute("data-lucian-tone"); } }
+  };
+  const source = js.match(/^  function setupToastSwipe\(\) \{[^]*?\n  \}/m)[0];
+  vm.runInNewContext(source + "\nsetupToastSwipe();", {
+    document: { getElementById: () => toast },
+    MutationObserver: class {
+      constructor(callback) { observer = callback; }
+      observe(_target, settings) { options = settings; }
+    }
+  });
+  assert.ok(options.childList);
+  pending.push(observer);
+  pending.shift()();
+  assert.equal(pending.length, 0, "showing a QR result must stop after one observer callback");
+  shown = false;
+  changeAttribute("class");
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  assert.equal(pending.length, 0, "dismissing a QR result must not observe its own style reset");
+});
 
 test("모바일 Lucian UX/UI 리디자인 레이어가 올바르게 연결되고 제품 사진 크기를 보존한다", () => {
   assert.match(html, /<body class="lucian-mobile">/);
