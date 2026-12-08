@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#061f4c" />
+    <meta name="theme-color" content="#f4f2ee" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="승진 관리프로그램" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -13,6 +13,11 @@
     <link rel="apple-touch-icon" sizes="180x180" href="../assets/seungjin-apple-touch-r123.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      rel="stylesheet"
+    />
     <link
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
@@ -21,9 +26,10 @@
     <link rel="stylesheet" href="../common-container-shipping.css?v=20261026-common-partial-r139">
     <link rel="stylesheet" href="../discard-reason.css?v=20261119-discard-reason-r168-compact-r170" />
     <link rel="stylesheet" href="../icons.css?v=20261016-thin-r116" />
+    <link rel="stylesheet" href="./mobile-lucian.css?v=20261208-lucian-dev-r1" />
     <link rel="icon" type="image/svg+xml" href="../assets/seungjin-symbol.svg?v=20261016-blue-r117" />
   </head>
-  <body>
+  <body class="lucian-mobile">
     <main class="mobile-app" id="mobileApp">
       <section class="screen" id="loginScreen" aria-labelledby="loginTitle">
         <div class="login-hero">
@@ -685,5 +691,6 @@
     <script src="./dashboard-cache.js?v=20260928-refresh-v2"></script>
     <script src="../discard-reason.js?v=20261119-discard-reason-r168"></script>
     <script src="./mobile.js?v=20260917-audit-eligible-status-v1-prd-audit-category-r15-reliability-r20-monthly-r21-common-shipping-r23-inbound-confirmation-r32-bulk-move-r33-survey-r34-monthly-day30-r36-scan-label-r40-audit-storage-r41-camera-focus-r42-reopen-cache-r45-search-batch-r50-thin-icons-r116-blue-symbol-r117-common-partial-r139-discard-reason-r168"></script>
+    <script src="./mobile-lucian.js?v=20261208-lucian-dev-r1"></script>
   </body>
 </html>
