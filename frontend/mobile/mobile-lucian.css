@@ -2164,29 +2164,39 @@ body.lucian-mobile .common-shipping-dialog .common-shipping-submit {
 }
 
 /* ==========================================================================
-   11. #070 / #435 FLOATING TOAST WITH SWIPE-TO-DISMISS
+   11. #070 / #435 FLOATING TOAST WITH COUNTDOWN BAR & SWIPE-TO-DISMISS
    ========================================================================== */
 body.lucian-mobile #mobileApp .toast {
+  position: fixed;
+  left: 50%;
   bottom: calc(66px + env(safe-area-inset-bottom));
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  max-width: min(360px, calc(100vw - 24px));
-  padding: 10px 14px;
-  border-radius: 16px;
+  width: max-content;
+  min-width: 176px;
+  max-width: min(352px, calc(100vw - 24px));
+  padding: 10px 15px 11px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
   background: rgba(22, 21, 27, 0.94);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.35;
+  text-align: left;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.09),
     0 18px 36px -14px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   touch-action: pan-y;
-  transform: translate(-50%, 18px) scale(0.94);
+  pointer-events: none;
+  transform: translate(-50%, 18px) scale(0.93);
   transition:
-    transform 0.44s var(--ux-spring),
+    transform 0.46s var(--ux-spring),
     opacity 0.26s var(--ux-ease);
 }
 
@@ -2197,19 +2207,54 @@ body.lucian-mobile #mobileApp .toast::before {
   height: 7px;
   border-radius: 50%;
   background: var(--ux-mint);
+  box-shadow: 0 0 0 3px rgba(17, 156, 114, 0.28);
+}
+
+body.lucian-mobile #mobileApp .toast::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ux-mint);
+  opacity: 0.78;
+  transform-origin: left center;
+  transform: scaleX(0);
 }
 
 body.lucian-mobile #mobileApp .toast[data-lucian-tone="error"]::before {
+  background: var(--ux-danger);
+  box-shadow: 0 0 0 3px rgba(217, 58, 85, 0.3);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="error"]::after {
   background: var(--ux-danger);
 }
 
 body.lucian-mobile #mobileApp .toast[data-lucian-tone="warn"]::before {
   background: var(--ux-warn);
+  box-shadow: 0 0 0 3px rgba(214, 115, 30, 0.3);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="warn"]::after {
+  background: var(--ux-warn);
 }
 
 body.lucian-mobile #mobileApp .toast.show {
   opacity: 1;
+  pointer-events: auto;
   transform: translate(calc(-50% + var(--toast-dx, 0px)), 0) scale(1);
+}
+
+body.lucian-mobile #mobileApp .toast.show::after {
+  animation: lucian-toast-bar 2.4s linear forwards;
+}
+
+@keyframes lucian-toast-bar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 /* ==========================================================================
