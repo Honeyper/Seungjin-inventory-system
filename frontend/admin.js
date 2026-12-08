@@ -99,6 +99,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-08", title:"모바일 헤더 위 여백 조정", items:["출고관리와 재고수정 화면의 상단 여백을 넓혔습니다. 상태바 영역 아래에도 여백을 확보했습니다."] },
   { date:"2026-12-08", title:"모바일 QR 스캔 멈춤 수정", items:["QR 스캔 알림이 뜰 때 화면이 멈추는 문제를 수정했습니다. 카메라 초점 조정 중에도 QR을 읽습니다."] },
   { date:"2026-11-20", title:"라벨 순번 명칭 변경", items:["두 라벨 레이아웃의 순서 항목을 순번으로 변경했습니다."] },
   { date:"2026-11-20", title:"박스 폐기 버튼 색상 변경", items:["재고 상세의 박스 폐기 버튼을 붉은색 배경과 흰색 글자로 변경했습니다."] },
