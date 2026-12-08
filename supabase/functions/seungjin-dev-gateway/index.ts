@@ -1334,7 +1334,7 @@ async function handleRequest(request: Request) {
     }
     const data = action === "getMovementPlan"
       ? await readMovementPlan(databaseRequest, payload.date)
-      : await saveMovementPlan(databaseRequest, payload);
+      : await saveMovementPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
     return data ? jsonResponse(request, { ok: true, data })
       : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);
   }

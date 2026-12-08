@@ -102,17 +102,31 @@
 }
 
 .movement-plan-table {
-  min-width: 39rem;
+  min-width: 46rem;
 }
 
-.movement-plan-time { width: 7.5rem; }
-.movement-plan-product { width: 31%; }
-.movement-plan-quantity { width: 7.7rem; }
-.movement-plan-confirm { width: 3.8rem; }
-.movement-plan-remove { width: 3.55rem; }
+.movement-plan-time { width: 14%; }
+.movement-plan-company { width: 13%; }
+.movement-plan-quantity { width: 13%; }
+.movement-plan-boxes { width: 10%; }
+.movement-plan-confirm { width: 8%; }
+.movement-plan-note { width: 15%; }
+.movement-plan-remove { width: 6%; }
 
-.movement-plan-inbound-table .movement-plan-product { width: 25%; }
-.movement-plan-company { width: 16%; }
+.movement-plan-cell-confirm label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+}
+
+.movement-plan-cell-confirm label > span {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: #405675;
+  overflow-wrap: anywhere;
+}
 
 .movement-plan-inbound-table input[data-movement-field="inboundCompany"][readonly] {
   background: #f7f9fc;
@@ -125,7 +139,8 @@
   text-align: center;
 }
 
-.movement-plan-table th {
+.movement-plan-view .movement-plan-table th {
+  width: auto;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -133,6 +148,9 @@
   background: #f4f7fb;
   font-size: calc(0.73rem + var(--movement-plan-text-increase));
 }
+
+.movement-plan-table .movement-plan-text-heading { padding-inline-start: 0.95rem; text-align: start; }
+.movement-plan-table .movement-plan-number-heading { padding-inline-end: 0.95rem; text-align: end; }
 
 .movement-plan-table td {
   font-size: calc(0.78rem + var(--movement-plan-text-increase));
@@ -218,11 +236,6 @@
 }
 
 @media (orientation: landscape) and (max-width: 1360px) {
-  .movement-plan-inbound-table .movement-plan-time { width: 7rem; }
-  .movement-plan-inbound-table .movement-plan-quantity { width: 6.2rem; }
-  .movement-plan-inbound-table .movement-plan-confirm { width: 3.2rem; }
-  .movement-plan-inbound-table .movement-plan-remove { width: 3rem; }
-
   #movementPlanView > .management-page-heading {
     min-height: 2.6rem;
     margin-bottom: 0.65rem;

@@ -51,12 +51,12 @@
       for (const item of items) {
         const row = body.insertRow();
         const fields = [
-          [item.time || "—", "numeric"],
+          [item.time || "—", "centered"],
           [item.productName || "—"],
           ...(inbound ? [[item.inboundCompany || "—"]] : []),
           [quantity(item.quantity, "EA"), "numeric"],
           [quantity(item.boxes, "box"), "numeric"],
-          [item.confirmed ? "✓" : "—", item.confirmed ? "confirmed checked" : "confirmed"],
+          [item.confirmed ? "✓" : "—", item.confirmed ? "centered confirmed checked" : "centered confirmed"],
           [item.note || "—"]
         ];
         fields.forEach(([value, className]) => {
@@ -64,7 +64,15 @@
           cell.textContent = value;
           if (className) cell.className = className;
         });
-        row.querySelector(".confirmed").setAttribute("aria-label", item.confirmed ? "확인됨" : "미확인");
+        const confirmation = row.querySelector(".confirmed");
+        if (item.confirmed) {
+          const name = document.createElement("span");
+          name.textContent = item.confirmedBy || "이름 미기록";
+          confirmation.append(name);
+          confirmation.setAttribute("aria-label", `확인됨, ${name.textContent}`);
+        } else {
+          confirmation.setAttribute("aria-label", "미확인");
+        }
       }
       if (!items.length && emptyMessage) {
         const empty = body.insertRow().insertCell();

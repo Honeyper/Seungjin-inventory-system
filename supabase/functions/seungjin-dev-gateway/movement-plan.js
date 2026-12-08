@@ -62,7 +62,7 @@ export async function readMovementPlan(databaseRequest, value) {
     : { date, revision: null, rows: { inbound: [], outbound: [] } };
 }
 
-export async function saveMovementPlan(databaseRequest, input) {
+export async function saveMovementPlan(databaseRequest, input, actorName) {
   const date = getDate(input.date);
   const { baseRevision, revision } = input;
   if (typeof revision !== "string" || !revisionPattern.test(revision) || baseRevision === revision
@@ -70,14 +70,24 @@ export async function saveMovementPlan(databaseRequest, input) {
     throw new ValidationError("계획 저장 정보가 올바르지 않습니다. 다시 열어 주세요.");
   }
   const rows = normalizeRows(input.rows);
-  if (baseRevision !== null && rows.inbound.some(row => row.inboundCompany === undefined)) {
-    const previous = await readMovementPlan(databaseRequest, date);
-    const previousById = new Map(previous.rows.inbound.map(row => [row.id, row]));
-    for (const row of rows.inbound) {
+  const needsPrevious = rows.inbound.some(row => row.inboundCompany === undefined)
+    || directions.some(direction => rows[direction].some(row => row.confirmed));
+  const previous = baseRevision !== null && needsPrevious ? await readMovementPlan(databaseRequest, date) : null;
+  if (previous?.revision === revision) return previous;
+  if (previous && previous.revision !== baseRevision) return null;
+
+  for (const direction of directions) {
+    const previousById = new Map((previous?.rows[direction] || []).map(row => [row.id, row]));
+    for (const row of rows[direction]) {
       const saved = previousById.get(row.id);
-      if (row.inboundCompany === undefined && saved?.inboundCompany !== undefined && row.productId === saved.productId
-          && (row.productId || row.productName === saved.productName)) {
+      if (direction === "inbound" && row.inboundCompany === undefined && saved?.inboundCompany !== undefined
+          && row.productId === saved.productId && (row.productId || row.productName === saved.productName)) {
         row.inboundCompany = saved.inboundCompany;
+      }
+      if (row.confirmed) {
+        // Only an unchecked-to-checked transition uses the current session's name.
+        const confirmedBy = saved?.confirmed ? saved.confirmedBy : actorName;
+        if (typeof confirmedBy === "string" && confirmedBy.trim()) row.confirmedBy = confirmedBy.trim();
       }
     }
   }

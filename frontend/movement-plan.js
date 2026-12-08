@@ -5,7 +5,7 @@
   const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const printQuantity = (value, unit) => value === "" ? unit : `${formatQuantity(value)} ${unit}`;
 
-  function create({ view, today, request, chooseProduct, getProductByCode, escape, storageKey }) {
+  function create({ view, today, request, chooseProduct, getProductByCode, escape, storageKey, confirmingUser }) {
     const dateInput = view.querySelector("#movementPlanDate");
     const weekday = view.querySelector("#movementPlanWeekday");
     const tables = view.querySelector("#movementPlanTables");
@@ -116,7 +116,7 @@
           const headers = ["시간", "제품명", ...(isInbound ? ["입고처"] : []), "수량 (EA)", "박스", "확인", "특이사항"];
           const rows = day.rows[direction].filter(hasRowContent).map(row => {
             const values = [row.time || "__:__", row.productName, ...(isInbound ? [inboundCompany(row)] : []),
-              printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? "완료" : "", row.note];
+              printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? row.confirmedBy || "완료" : "", row.note];
             return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
           });
           return `<table class="movement-plan-print-table${isInbound ? " is-inbound" : ""}">
@@ -147,8 +147,8 @@
           </div>
           <div class="production-plan-table-wrap movement-plan-table-wrap" tabindex="0" role="region" aria-label="${title} 표">
             <table class="production-plan-table movement-plan-table${isInbound ? " movement-plan-inbound-table" : ""}" role="table" aria-labelledby="movement-${direction}-title">
-              <colgroup><col class="movement-plan-time"><col class="movement-plan-product">${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-quantity"><col class="movement-plan-confirm"><col><col class="movement-plan-remove"></colgroup>
-              <thead><tr><th scope="col">시간</th><th scope="col">제품명</th>${isInbound ? '<th scope="col">입고처</th>' : ""}<th scope="col">수량 (EA)</th><th scope="col">박스</th><th scope="col">확인</th><th scope="col">특이사항</th><th scope="col" aria-label="삭제"></th></tr></thead>
+              <colgroup><col class="movement-plan-time"><col>${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-boxes"><col class="movement-plan-confirm"><col class="movement-plan-note"><col class="movement-plan-remove"></colgroup>
+              <thead><tr><th scope="col" class="movement-plan-text-heading">시간</th><th scope="col" class="movement-plan-text-heading">제품명</th>${isInbound ? '<th scope="col" class="movement-plan-text-heading">입고처</th>' : ""}<th scope="col" class="movement-plan-number-heading">수량 (EA)</th><th scope="col" class="movement-plan-number-heading">박스</th><th scope="col">확인</th><th scope="col" class="movement-plan-text-heading">특이사항</th><th scope="col" aria-label="삭제"></th></tr></thead>
               <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
             </table>
           </div>
@@ -174,7 +174,7 @@
         ${isInbound ? `<td role="cell" class="movement-plan-cell-company">${input("inboundCompany", "text", "입고처", `maxlength="200" placeholder="입고처" ${row.productId ? `readonly title="${escape(company)}"` : ""}`, company)}</td>` : ""}
         <td role="cell" class="movement-plan-cell-quantity">${inputWithUnit("quantity", "수량 EA", "EA")}</td>
         <td role="cell" class="movement-plan-cell-boxes">${inputWithUnit("boxes", "박스", "box")}</td>
-        <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /></label></td>
+        <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /><span data-movement-confirmed-by ${row.confirmed ? "" : "hidden"}>${escape(row.confirmedBy || "이름 미기록")}</span></label></td>
         <td role="cell" class="movement-plan-cell-note">${input("note", "text", "특이사항", 'maxlength="300" placeholder="특이사항"')}</td>
         <td role="cell" class="movement-plan-cell-delete"><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
       </tr>`;
@@ -201,7 +201,7 @@
       render();
       try {
         const result = await request("getMovementPlan", { date: value });
-        day.savedRows = result.rows;
+        day.savedRows = structuredClone(result.rows);
         day.loaded = true;
         day.message = "";
         if (!draft || (!day.dirty && day.revision !== result.revision)) {
@@ -241,7 +241,7 @@
       const rows = mergeSavedRows(day.rows, result.rows);
       day.rows = rows;
       day.revision = result.revision;
-      day.savedRows = result.rows;
+      day.savedRows = structuredClone(result.rows);
       day.dirty = Object.values(rows).some(items => items.some(isIncomplete));
       day.saveId = null;
       if (automatic) {
@@ -346,8 +346,16 @@
           input.setSelectionRange(caret, caret);
         }
         row[field] = digits;
+      } else if (field === "confirmed") {
+        row.confirmed = input.checked;
+        const stored = day.savedRows && findRow({ rows: day.savedRows }, row.id);
+        if (row.confirmed) row.confirmedBy = stored?.confirmed ? stored.confirmedBy : confirmingUser;
+        else delete row.confirmedBy;
+        const name = input.parentElement.querySelector("[data-movement-confirmed-by]");
+        name.textContent = row.confirmedBy || "이름 미기록";
+        name.hidden = !row.confirmed;
       } else {
-        row[field] = field === "confirmed" ? input.checked : input.value;
+        row[field] = input.value;
       }
       update(day);
     });
