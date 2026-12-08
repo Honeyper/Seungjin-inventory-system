@@ -1340,10 +1340,10 @@ body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu-popover b
   color: var(--ux-danger);
 }
 
-/* Card footer: #426 hairline metrics + #438 tactile primary action */
+/* Card footer: symmetric 3-column balance (16.7% / 50% / 83.3%) */
 body.lucian-mobile #mobileApp #shippingScreen .shipping-card-footer {
-  grid-template-columns: minmax(0, 1fr) 82px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0;
   padding: 6px 0 4px;
   border-top: 1px solid var(--ux-line);
   align-items: center;
@@ -1351,7 +1351,7 @@ body.lucian-mobile #mobileApp #shippingScreen .shipping-card-footer {
 
 body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric {
   min-height: 34px;
-  padding: 0 5px;
+  padding: 0 6px;
 }
 
 body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric + .metric {
@@ -1388,10 +1388,11 @@ body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric-val
 
 /* #438 Tactile Spring Action Button */
 body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action {
-  width: 100%;
+  width: min(94px, calc(100% - 10px));
+  justify-self: center;
   min-height: 36px;
   height: 36px;
-  margin: 0;
+  margin: 0 auto;
   padding: 0 10px;
   border: 0;
   border-radius: 10px;
@@ -2479,8 +2480,12 @@ body.lucian-mobile #mobileApp #scannerScreen .scanner-bottom button:active {
   }
 
   body.lucian-mobile #mobileApp #shippingScreen .shipping-card-footer {
-    grid-template-columns: minmax(0, 1fr) 74px;
-    gap: 6px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 0;
+  }
+
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action {
+    width: min(86px, calc(100% - 8px));
   }
 
   body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .control-button,
