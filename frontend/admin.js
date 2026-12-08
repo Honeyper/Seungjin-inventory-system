@@ -590,11 +590,9 @@ const SYSTEM_UPDATE_HISTORY = [
 ];
 const adminEnvironmentBadge = document.querySelector("#adminEnvironmentBadge");
 
-if (
-  !session
-  || session.role !== "admin"
-  || (window.SeungjinDataGateway?.enabled && !window.SeungjinDataGateway.hasSession(session))
-) {
+const adminSessionAllowed = session?.role === "admin"
+  && (!window.SeungjinDataGateway?.enabled || window.SeungjinDataGateway.hasSession(session));
+if (!adminSessionAllowed) {
   document.body.style.visibility = "hidden";
   location.replace(session?.role === "movement_plan_viewer" && window.SeungjinDataGateway?.hasSession(session)
     ? "./movement-plan-viewer.html" : "./index.html");
@@ -3052,12 +3050,12 @@ const movementPlan = window.SeungjinMovementPlan?.create({
   }
 });
 setCurrentInboundTime();
-setActiveView(getCurrentView());
+if (adminSessionAllowed) setActiveView(getCurrentView());
 updateInboundSummary();
 updateShippingSettlementSummary();
 renderInboundDefectReasons();
-adminListAutoRefresh?.start();
-if (window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
+if (adminSessionAllowed) adminListAutoRefresh?.start();
+if (adminSessionAllowed && window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
   void loadBackupNotifications();
   scheduleDailyBackupNotification();
   document.addEventListener("visibilitychange", () => {
@@ -13025,6 +13023,7 @@ async function requestApi(action, payload = {}) {
 }
 
 async function performAdminApiRequest(action, payload = {}) {
+  if (!adminSessionAllowed) throw new Error("관리자 로그인이 필요합니다.");
   if (window.SeungjinCommonShipping) {
     payload = await window.SeungjinCommonShipping.prepare(action, payload, requestApi);
   }
