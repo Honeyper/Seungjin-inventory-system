@@ -1,0 +1,2399 @@
+/*
+ * Seungjin Mobile UI — Lucian UX/UI Prompt Design System (DEV)
+ * Inspired by https://lucianlabs.dev/uxui-prompt/ (MIT)
+ * Integrated prompts:
+ *   #013 Stretch Switch, #018 Rolling Odometer Stepper, #027 Expanding Focus Search,
+ *   #039 Sliding Pill Tabs, #041 Bottom Tab Bar Lift, #061 Lightbox Zoom,
+ *   #062 Login Card Feedback, #070 Stacked/Swipeable Toast, #085 Pull-to-Refresh,
+ *   #092 Filter-Reset Empty State, #178 Batch Selection Dock, #214 Interactive Bento,
+ *   #227 Live Status Dot, #328 Expanding Detail Card, #336 Spring Bottom Sheet,
+ *   #412 Compact Mobile Header, #426 Odometer Stat Strip, #438 Loading→Done Button,
+ *   #439 Skeleton Shimmer, #475 Morph Popover Menu.
+ */
+
+:root {
+  --ux-page: #f4f2ee;
+  --ux-surface: #ffffff;
+  --ux-surface-2: #f6f4f0;
+  --ux-surface-3: #ece9e2;
+  --ux-ink: #16151b;
+  --ux-ink-2: #57535f;
+  --ux-ink-3: #8e8a97;
+  --ux-line: rgba(22, 21, 27, 0.085);
+  --ux-line-2: rgba(22, 21, 27, 0.16);
+  --ux-navy: #0b2559;
+  --ux-navy-2: #12387a;
+  --ux-accent: #2f6fed;
+  --ux-accent-2: #4f46e5;
+  --ux-accent-soft: rgba(47, 111, 237, 0.11);
+  --ux-accent-ink: #ffffff;
+  --ux-mint: #119c72;
+  --ux-mint-soft: rgba(17, 156, 114, 0.12);
+  --ux-warn: #d6731e;
+  --ux-warn-soft: rgba(214, 115, 30, 0.12);
+  --ux-danger: #d93a55;
+  --ux-danger-soft: rgba(217, 58, 85, 0.11);
+  --ux-glass: rgba(244, 242, 238, 0.86);
+  --ux-glass-surface: rgba(255, 255, 255, 0.92);
+  --ux-shadow: rgba(22, 21, 27, 0.08);
+  --ux-shadow-strong: rgba(22, 21, 27, 0.24);
+  --ux-card-shadow:
+    0 0 0 1px var(--ux-line),
+    0 1px 2px rgba(22, 21, 27, 0.035),
+    0 12px 24px -18px rgba(22, 21, 27, 0.22);
+  --ux-float-shadow:
+    0 0 0 1px var(--ux-line),
+    0 18px 42px -18px rgba(22, 21, 27, 0.32);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ux-spring-snappy: cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+/* Base typography & tactile resets */
+body.lucian-mobile {
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    sans-serif;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  color: var(--ux-ink);
+  background: var(--ux-page);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.lucian-mobile #mobileApp {
+  background: var(--ux-page);
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp :focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+body.lucian-mobile #mobileApp .mobile-search input:focus-visible,
+body.lucian-mobile #mobileApp .box-picker-search input:focus-visible,
+body.lucian-mobile #mobileApp .field-control input:focus-visible,
+body.lucian-mobile #mobileApp .quantity-editor-stepper input:focus-visible {
+  outline: none;
+}
+
+@supports not (-webkit-touch-callout: none) {
+  body.lucian-mobile #mobileApp input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+  body.lucian-mobile #mobileApp select,
+  body.lucian-mobile #mobileApp textarea,
+  body.lucian-mobile .common-shipping-dialog input,
+  body.lucian-mobile .common-shipping-dialog select {
+    font-size: 13.5px !important;
+  }
+}
+
+/* #336 background screen scale when a bottom sheet modal is open */
+body.lucian-mobile #mobileApp .screen {
+  transition: transform 0.38s var(--ux-ease), filter 0.32s var(--ux-ease);
+  transform-origin: 50% 0%;
+}
+
+body.lucian-mobile.lucian-sheet-open #mobileApp .screen.active {
+  transform: scale(0.972);
+  border-radius: 18px;
+}
+
+/* ==========================================================================
+   1. LOGIN SCREEN (#062 Login Card Feedback + #025 Focus Halo + #438 Submit)
+   ========================================================================== */
+body.lucian-mobile #mobileApp #loginScreen {
+  padding: max(18px, env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 86% 6%, rgba(47, 111, 237, 0.1), transparent 34%),
+    radial-gradient(circle at 12% 18%, rgba(17, 156, 114, 0.07), transparent 28%),
+    var(--ux-page);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-hero {
+  min-height: 124px;
+  padding: 6px 4px 12px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .mobile-brand {
+  gap: 9px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .mobile-brand img {
+  width: 34px;
+  height: 34px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .brand-copy strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ux-ink);
+  letter-spacing: -0.03em;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .brand-copy em {
+  font-size: 9.5px;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .hero-copy {
+  margin-top: 14px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .hero-copy h1 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card {
+  padding: 18px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  transition: transform 0.35s var(--ux-ease), box-shadow 0.3s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card.u062-shake {
+  animation: lucian-u062-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes lucian-u062-shake {
+  15% { transform: translateX(-8px) rotate(-0.5deg); }
+  30% { transform: translateX(7px) rotate(0.45deg); }
+  45% { transform: translateX(-5px) rotate(-0.3deg); }
+  60% { transform: translateX(4px) rotate(0.2deg); }
+  75% { transform: translateX(-2px); }
+  100% { transform: none; }
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card-head {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-lock {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-lock img {
+  width: 19px;
+  height: 19px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card-head h2 {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card-head p {
+  font-size: 12px;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .mobile-field {
+  margin-bottom: 10px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .mobile-field label {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ux-ink-2);
+  margin-bottom: 5px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .field-control {
+  min-height: 44px;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--ux-line-2);
+  background: var(--ux-surface-2);
+  padding: 0 11px;
+  transition:
+    background-color 0.22s var(--ux-ease),
+    border-color 0.22s var(--ux-ease),
+    box-shadow 0.22s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .field-control:focus-within {
+  background: var(--ux-surface);
+  border-color: var(--ux-accent);
+  box-shadow: 0 0 0 3px var(--ux-accent-soft);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-card.has-login-error .field-control {
+  border-color: rgba(217, 58, 85, 0.55);
+  box-shadow: 0 0 0 3px var(--ux-danger-soft);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .ghost-icon-button {
+  transition: transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .ghost-icon-button:active {
+  transform: scale(0.84);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .lucian-caps-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ux-warn-soft);
+  color: var(--ux-warn);
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-preferences {
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .login-preferences label {
+  font-size: 11.5px;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .form-message {
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 10px;
+  transition: opacity 0.25s var(--ux-ease), transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .form-message.error {
+  padding: 8px 10px;
+  background: var(--ux-danger-soft);
+  color: var(--ux-danger);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .primary-action,
+body.lucian-mobile #mobileApp #loginScreen .secondary-action {
+  min-height: 44px;
+  height: 44px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 700;
+  transition:
+    transform 0.35s var(--ux-spring-snappy),
+    background-color 0.25s var(--ux-ease),
+    box-shadow 0.25s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .primary-action {
+  background: var(--ux-navy);
+  box-shadow: 0 10px 22px -12px rgba(11, 37, 89, 0.55);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .primary-action:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+   2. HOME SCREEN (#412 Compact Header + #214 Interactive Bento Cards)
+   ========================================================================== */
+body.lucian-mobile #mobileApp #homeScreen {
+  padding: max(10px, env(safe-area-inset-top)) 12px calc(68px + env(safe-area-inset-bottom));
+  background: var(--ux-page);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header {
+  min-height: 46px;
+  margin: 0 0 10px;
+  padding: 0 2px;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header .mobile-brand {
+  gap: 8px;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header .mobile-brand img {
+  width: 30px;
+  height: 30px;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header .brand-copy {
+  row-gap: 1px;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header .brand-copy strong {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--ux-ink);
+  letter-spacing: -0.03em;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-home-header .brand-copy em {
+  font-size: 9px;
+  color: var(--ux-ink-3);
+  letter-spacing: 0.02em;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .small-outline-button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  transition: transform 0.32s var(--ux-spring), background-color 0.2s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .small-outline-button:active {
+  transform: scale(0.93);
+  background: var(--ux-surface-3);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .small-outline-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel {
+  min-height: 0;
+  height: auto;
+  margin: 0 0 11px;
+  padding: 13px 54px 13px 15px;
+  border-radius: 18px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel::before,
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel::after {
+  display: none;
+  content: none;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel > div:first-child {
+  padding: 0;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel h1 {
+  margin: 0 0 3px;
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-panel p {
+  max-width: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .welcome-art {
+  top: 50%;
+  right: 12px;
+  bottom: auto;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  opacity: 0.14;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-list {
+  grid-auto-rows: 74px;
+  gap: 9px;
+}
+
+/* #214 Bento interactive tile cards */
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card,
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card.locked {
+  grid-template-columns: 40px minmax(0, 1fr) auto 14px;
+  column-gap: 11px;
+  height: 74px;
+  min-height: 74px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 17px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  text-align: left;
+  transition:
+    transform 0.35s var(--ux-spring),
+    box-shadow 0.26s var(--ux-ease),
+    background-color 0.2s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card:not(.locked):active {
+  transform: scale(0.975);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(47, 111, 237, 0.45),
+    0 12px 24px -16px rgba(47, 111, 237, 0.38);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card.locked {
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .menu-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--ux-accent-soft);
+  color: var(--ux-navy);
+  transition: transform 0.4s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card:not(.locked):active .menu-icon {
+  transform: scale(1.07) rotate(-4deg);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card.locked .menu-icon {
+  background: var(--ux-surface-3);
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .menu-icon .mobile-line-icon,
+body.lucian-mobile #mobileApp #homeScreen .menu-icon .menu-generated-icon {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.5;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .menu-copy {
+  grid-template-rows: auto auto;
+  gap: 2px;
+  text-align: left;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .menu-copy strong {
+  height: auto;
+  font-size: 14.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ux-ink);
+  text-align: left;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .menu-copy small {
+  height: auto;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ux-ink-2);
+  text-align: left;
+  -webkit-line-clamp: 1;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .status-pill.ready {
+  background: var(--ux-mint-soft);
+  color: var(--ux-mint);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .status-pill.ready::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ux-mint);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card.locked .status-pill.pending {
+  background: var(--ux-surface-3);
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card .menu-arrow {
+  width: 14px;
+  height: 14px;
+  color: var(--ux-ink-3);
+  transition: transform 0.35s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #homeScreen .mobile-menu-card:not(.locked):active .menu-arrow {
+  transform: translateX(3px);
+  color: var(--ux-accent);
+}
+
+/* ==========================================================================
+   3. SHIPPING & INVENTORY MOVE TOP BAR (#412 Compact Frosted Header)
+   ========================================================================== */
+body.lucian-mobile #mobileApp #shippingScreen,
+body.lucian-mobile #mobileApp #inventoryMoveScreen {
+  padding: max(6px, env(safe-area-inset-top)) 11px calc(62px + env(safe-area-inset-bottom));
+  background: var(--ux-page);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-toolbar,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-toolbar {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  min-height: calc(46px + env(safe-area-inset-top));
+  margin: calc(-1 * max(6px, env(safe-area-inset-top))) -11px 7px;
+  padding: max(6px, env(safe-area-inset-top)) 11px 6px;
+  gap: 8px;
+  border-bottom: 1px solid var(--ux-line);
+  background: var(--ux-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: none;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-toolbar h1,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-toolbar h1 {
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .nav-icon-button,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .nav-icon-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  border: 0;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  color: var(--ux-ink);
+  transition: transform 0.3s var(--ux-spring), background-color 0.2s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .nav-icon-button:active,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .nav-icon-button:active {
+  transform: scale(0.88);
+  background: var(--ux-surface-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .nav-icon-button svg,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .nav-icon-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .scan-button,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .scan-button {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ux-navy);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 5px;
+  box-shadow: 0 8px 18px -10px rgba(11, 37, 89, 0.6);
+  transition: transform 0.34s var(--ux-spring-snappy), background-color 0.2s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .scan-button:active,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .scan-button:active {
+  transform: scale(0.92);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .scan-button svg,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .scan-button svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.6;
+}
+
+/* ==========================================================================
+   4. CONTROLS: #027 Search, #227 Live Dot, #426 KPI Strip, #013 Stretch Switch
+   ========================================================================== */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-controls,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-controls {
+  gap: 5px;
+  margin: 0 0 7px;
+}
+
+/* #027 Focus-reactive compact search bar */
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  gap: 7px;
+  transition: box-shadow 0.24s var(--ux-ease), transform 0.28s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search:focus-within,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search:focus-within {
+  box-shadow:
+    0 0 0 1.5px var(--ux-accent),
+    0 6px 18px -10px rgba(47, 111, 237, 0.35);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search svg,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ux-ink-3);
+  transition: color 0.22s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search:focus-within svg,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search:focus-within svg {
+  color: var(--ux-accent);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search input,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search input {
+  font-size: 13px;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .mobile-search input::placeholder,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-search input::placeholder {
+  color: var(--ux-ink-3);
+}
+
+/* #227 Live clock strip with pulsing indicator dot */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock > span,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ux-accent-soft);
+  color: var(--ux-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock > span::before,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock > span::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ux-mint);
+  box-shadow: 0 0 0 0 rgba(17, 156, 114, 0.5);
+  animation: lucian-live-pulse 2.2s ease-out infinite;
+}
+
+@keyframes lucian-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(17, 156, 114, 0.55); }
+  70% { box-shadow: 0 0 0 5px rgba(17, 156, 114, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(17, 156, 114, 0); }
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock strong,
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock time,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock strong,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock time {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-live-clock time,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-live-clock time {
+  color: var(--ux-ink-2);
+}
+
+/* Manual shipping CTA + #426 Odometer 2-Column Stat Strip */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-registration-row {
+  grid-template-columns: 98px minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .manual-shipping-open-button {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  grid-template-columns: 15px minmax(0, 1fr);
+  gap: 5px;
+  background: linear-gradient(135deg, var(--ux-navy), var(--ux-navy-2));
+  color: #ffffff;
+  box-shadow: 0 8px 18px -12px rgba(11, 37, 89, 0.65);
+  transition: transform 0.34s var(--ux-spring-snappy);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .manual-shipping-open-button:active {
+  transform: scale(0.94);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .manual-shipping-open-button .manual-shipping-open-icon,
+body.lucian-mobile #mobileApp #shippingScreen .manual-shipping-open-button .manual-shipping-open-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .manual-shipping-open-button .manual-shipping-open-copy strong {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals {
+  height: 40px;
+  min-height: 40px;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals > div {
+  grid-template-rows: 12px 17px;
+  gap: 1px;
+  padding: 0 6px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals > div + div {
+  border-left: 1px solid var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals span {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 12px;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals p {
+  font-size: 14px;
+  line-height: 17px;
+  gap: 2px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals strong {
+  display: inline-block;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 17px;
+  letter-spacing: -0.025em;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-totals small {
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 12px;
+  color: var(--ux-ink-3);
+}
+
+/* #426 digit roll pop when totals update */
+.lucian-stat-roll {
+  animation: lucian-stat-roll-in 0.42s var(--ux-spring);
+}
+
+@keyframes lucian-stat-roll-in {
+  0% { opacity: 0.35; transform: translateY(6px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Search batch dock */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-search-batch {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  gap: 6px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-search-batch p {
+  font-size: 12px;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-search-batch .primary-action {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  background: var(--ux-navy);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* Action row: count + refresh + #013 stretch switch + filter */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-action-row {
+  min-height: 30px;
+  padding: 0 1px;
+  gap: 5px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row p,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-action-row p {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row p strong,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-action-row p strong {
+  display: inline-block;
+  margin: 0 1px;
+  font-size: 16.5px;
+  font-weight: 850;
+  line-height: 1;
+  color: var(--ux-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .control-button,
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .shipping-completed-toggle,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-action-row .control-button {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  color: var(--ux-ink);
+  font-size: 11px;
+  font-weight: 600;
+  gap: 4px;
+  transition:
+    transform 0.3s var(--ux-spring),
+    background-color 0.22s var(--ux-ease),
+    box-shadow 0.22s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .control-button:active,
+body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .shipping-completed-toggle:active,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-action-row .control-button:active {
+  transform: scale(0.93);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .control-button svg,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .control-button svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--ux-accent);
+}
+
+body.lucian-mobile #mobileApp .control-button.is-loading svg {
+  animation: lucian-spin 0.8s linear infinite;
+}
+
+@keyframes lucian-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* #013 Stretch Switch inside 완료 박스 toggle */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-completed-toggle.active {
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1.2px rgba(17, 156, 114, 0.45);
+  color: var(--ux-mint);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-toggle-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ux-surface-3);
+  box-shadow: inset 0 1px 2px rgba(22, 21, 27, 0.12);
+  overflow: hidden;
+  transition: background-color 0.28s var(--ux-ease), box-shadow 0.28s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-toggle-track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #2fd8a8, #14b8a6 55%, #0ea5e9);
+  opacity: 0;
+  transition: opacity 0.28s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-completed-toggle.active .shipping-toggle-track::before {
+  opacity: 1;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-toggle-track span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 2px 5px rgba(0, 0, 0, 0.22);
+  transform: none;
+  transition:
+    left 0.48s var(--ux-spring),
+    width 0.28s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-completed-toggle.active .shipping-toggle-track span {
+  left: 14px;
+  transform: none;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-completed-toggle.u013-stretch .shipping-toggle-track span {
+  width: 17px;
+  transition:
+    left 0.48s var(--ux-spring),
+    width 0.16s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-completed-toggle.active.u013-stretch .shipping-toggle-track span {
+  left: 9px;
+}
+
+/* #475 Morph Popover Filter Menu */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-filter-menu {
+  border: 0;
+  border-radius: 16px;
+  padding: 6px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-float-shadow);
+  transform-origin: top right;
+  animation: lucian-popover-in 0.34s var(--ux-spring) both;
+}
+
+@keyframes lucian-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.94);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-filter-menu button {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ux-ink);
+  transition: background-color 0.18s var(--ux-ease), transform 0.25s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-filter-menu button:active {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   5. #085 PULL-TO-REFRESH INDICATOR & #439 SKELETON SHIMMER
+   ========================================================================== */
+.lucian-ptr-indicator {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  border-radius: 50%;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-float-shadow);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-44px) scale(0.85);
+}
+
+.lucian-ptr-indicator svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--ux-ink-3);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 56;
+  stroke-dashoffset: 56;
+  transition: stroke 0.2s var(--ux-ease);
+}
+
+.lucian-ptr-indicator.is-ready svg {
+  stroke: var(--ux-accent);
+}
+
+.lucian-ptr-indicator.is-loading {
+  opacity: 1 !important;
+  transform: translateY(6px) scale(1) !important;
+  transition: transform 0.4s var(--ux-spring), opacity 0.25s var(--ux-ease);
+}
+
+.lucian-ptr-indicator.is-loading svg {
+  stroke: var(--ux-accent);
+  stroke-dashoffset: 16 !important;
+  animation: lucian-spin 0.8s linear infinite;
+}
+
+.lucian-ptr-indicator.is-release {
+  transition: transform 0.45s var(--ux-spring), opacity 0.25s var(--ux-ease);
+}
+
+.lucian-ptr-list-release {
+  transition: transform 0.48s var(--ux-spring);
+}
+
+/* ==========================================================================
+   6. SHIPPING CARDS (#328 Card + #061 Photo + #426 Metrics + #438 Button)
+   ========================================================================== */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-list-panel,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-list-panel {
+  gap: 8px;
+  padding: 2px 1px 10px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-card,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-card {
+  padding: 9px 11px 5px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  transition:
+    transform 0.34s var(--ux-spring),
+    box-shadow 0.28s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-card.lucian-card-fresh,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-card.lucian-card-fresh {
+  animation: lucian-card-enter 0.48s var(--ux-spring) backwards;
+  animation-delay: calc(var(--lucian-i, 0) * 38ms);
+}
+
+@keyframes lucian-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-card:has(.shipping-product-details[open]) {
+  box-shadow:
+    0 0 0 1px rgba(47, 111, 237, 0.26),
+    0 18px 34px -20px rgba(22, 21, 27, 0.28);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-card::before,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-card::before {
+  display: none;
+  content: none;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-head,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-head {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 0 0 6px;
+  align-items: center;
+}
+
+/* Crisp, clear 64x64 product photo — never shrunk away! */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual {
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+  transition: transform 0.34s var(--ux-spring), box-shadow 0.24s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen button.shipping-product-visual.has-photo:active,
+body.lucian-mobile #mobileApp #inventoryMoveScreen button.shipping-product-visual.has-photo:active {
+  transform: scale(0.93);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual img,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual.has-photo img,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual.has-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual.is-placeholder > i,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual.is-placeholder > i {
+  font-size: 22px;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual.is-placeholder > small,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual.is-placeholder > small {
+  font-size: 8px;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-client,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-client {
+  margin-bottom: 2px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-title,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-title {
+  margin-top: 0;
+  font-size: 13.5px;
+  line-height: 1.26;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-name,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -0.025em;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-meta,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-meta {
+  margin-top: 3px;
+  gap: 4px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-meta span,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-meta span {
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink-2);
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.3;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-status-actions,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-status-actions {
+  gap: 2px;
+  align-self: start;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-status-stack,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-status-stack {
+  gap: 3px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-status-badge,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-status-badge {
+  padding: 2.5px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-pending-state-badge,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-pending-state-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-menu summary,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu summary {
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-menu-goo,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu-goo {
+  display: none;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-menu-popover,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu-popover {
+  top: 34px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-float-shadow);
+  animation: lucian-popover-in 0.32s var(--ux-spring) both;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-menu-popover button,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu-popover button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ux-ink);
+  opacity: 1;
+  animation: none;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-menu-popover button.danger,
+body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-menu-popover button.danger {
+  color: var(--ux-danger);
+}
+
+/* Card footer: #426 hairline metrics + #438 tactile primary action */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-footer {
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 8px;
+  padding: 6px 0 4px;
+  border-top: 1px solid var(--ux-line);
+  align-items: center;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric {
+  min-height: 34px;
+  padding: 0 5px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric + .metric {
+  border-left: 1px solid var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric > span:first-child {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric-value-row {
+  margin-top: 2px;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric-value-row strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-card-metrics .metric-value-row small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ux-ink-3);
+}
+
+/* #438 Tactile Spring Action Button */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action {
+  width: 100%;
+  min-height: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ux-navy);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 6px 14px -8px rgba(11, 37, 89, 0.55);
+  transition:
+    transform 0.36s var(--ux-spring-snappy),
+    background-color 0.24s var(--ux-ease),
+    box-shadow 0.24s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action:active {
+  transform: scale(0.92);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action.shipping-cancel-button {
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-primary-action.shipping-pending-register-button {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+/* #328 Compact Details Accordion */
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details {
+  margin: 4px 0 0;
+  padding-top: 0;
+  border-top: 1px solid var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] {
+  margin: 4px 0 0;
+  padding-top: 2px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details summary,
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] summary {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 2px;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details-title {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details-chevron {
+  width: 15px;
+  height: 15px;
+  font-size: 14px;
+  color: var(--ux-ink-3);
+  transition: transform 0.42s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] .shipping-product-details-grid {
+  gap: 6px;
+  padding: 4px 0 4px;
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] .shipping-product-detail-item {
+  min-height: 40px;
+  padding: 6px 9px;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] .shipping-product-detail-item span {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #shippingScreen .shipping-product-details[open] .shipping-product-detail-item strong {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   7. INVENTORY MOVE SCREEN (#178 Batch Dock + #039 Segmented Mode Pills)
+   ========================================================================== */
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-controls {
+  padding: 9px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-destination-modes {
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--ux-surface-2);
+  gap: 4px;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-destination-modes span {
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 650;
+  transition: background-color 0.25s var(--ux-ease), color 0.25s var(--ux-ease), box-shadow 0.25s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-destination-modes input:checked + span {
+  background: var(--ux-navy);
+  color: #ffffff;
+  box-shadow: 0 4px 10px -6px rgba(11, 37, 89, 0.55);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-bulk-destination {
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-bulk-destination select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-bulk-actions {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-bulk-actions button {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 650;
+  transition: transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .move-bulk-actions button:active {
+  transform: scale(0.94);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-storage-grid {
+  gap: 6px;
+  padding: 7px 0;
+  border-top-color: var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .storage-card {
+  min-height: 48px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .storage-card small {
+  font-size: 9.5px;
+  color: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .storage-card strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-storage-select {
+  min-height: 24px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ux-navy);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-summary {
+  gap: 6px;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-metrics .metric {
+  padding: 2px 4px;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-metrics .metric-value-row strong {
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-primary-actions {
+  gap: 6px;
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-primary-actions button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: transform 0.34s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-primary-actions button:active {
+  transform: scale(0.94);
+}
+
+body.lucian-mobile #mobileApp #inventoryMoveScreen .inventory-move-item .item-worker {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top-color: var(--ux-line);
+  font-size: 10px;
+  color: var(--ux-ink-3);
+}
+
+/* Remove left accent stripes & modernize inventory remaining box picker */
+body.lucian-mobile #mobileApp .inventory-box-overview {
+  gap: 7px;
+  margin-bottom: 8px;
+  padding: 9px 0;
+  border-color: var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp .inventory-box-overview-head strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp .inventory-box-scope-switch {
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface-2);
+  gap: 4px;
+}
+
+body.lucian-mobile #mobileApp .inventory-box-scope-switch button {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+}
+
+body.lucian-mobile #mobileApp .inventory-box-scope-switch button[aria-pressed="true"] {
+  border: 0;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  box-shadow: 0 0 0 1px var(--ux-line), 0 4px 10px -6px rgba(22, 21, 27, 0.2);
+}
+
+body.lucian-mobile #mobileApp .inventory-remaining-box {
+  gap: 5px;
+  min-height: 90px;
+  padding: 9px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp .inventory-remaining-box.is-scanned {
+  border: 0;
+  background: rgba(47, 111, 237, 0.08);
+  box-shadow: inset 0 0 0 1.5px var(--ux-accent);
+}
+
+body.lucian-mobile #mobileApp .inventory-remaining-box > b {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile #mobileApp .shipping-product-group-header {
+  border-left: 0;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-body .confirm-meta-list.inventory-move-confirm-routes > span {
+  border-left: 0;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+/* ==========================================================================
+   8. BOTTOM TAB BAR (#039 Sliding Active Pill + #041 Icon Micro-Lift)
+   ========================================================================== */
+body.lucian-mobile #mobileApp .bottom-nav {
+  position: fixed;
+  min-height: calc(56px + env(safe-area-inset-bottom));
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ux-line);
+  background: var(--ux-glass-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 -10px 26px -18px rgba(22, 21, 27, 0.16);
+}
+
+body.lucian-mobile #mobileApp .bottom-nav .lucian-nav-pill {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  z-index: 0;
+  height: 46px;
+  border-radius: 13px;
+  background: var(--ux-accent-soft);
+  pointer-events: none;
+  transform: translateX(var(--pill-x, 8px));
+  width: var(--pill-w, 64px);
+  transition:
+    transform 0.48s var(--ux-spring),
+    width 0.42s var(--ux-spring),
+    opacity 0.25s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button {
+  position: relative;
+  z-index: 1;
+  min-height: 46px;
+  grid-template-rows: 21px 13px;
+  row-gap: 2px;
+  padding: 4px 2px;
+  border-radius: 13px;
+  color: var(--ux-ink-3);
+  background: transparent;
+  transition: color 0.26s var(--ux-ease), transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button:not(:disabled):active {
+  transform: scale(0.92);
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button.active {
+  color: var(--ux-navy);
+  background: transparent;
+}
+
+body.lucian-mobile #mobileApp .bottom-nav .mobile-line-icon.bottom-nav-icon,
+body.lucian-mobile #mobileApp .bottom-nav .bottom-nav-icon,
+body.lucian-mobile #mobileApp .bottom-nav img.bottom-nav-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.4;
+  transition: transform 0.46s var(--ux-spring), color 0.25s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button.active .mobile-line-icon.bottom-nav-icon,
+body.lucian-mobile #mobileApp .bottom-nav button.active .bottom-nav-icon {
+  transform: translateY(-2px) scale(1.08);
+  stroke-width: 1.75;
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button span {
+  min-height: 13px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 13px;
+}
+
+body.lucian-mobile #mobileApp .bottom-nav button.active span {
+  font-weight: 750;
+}
+
+/* ==========================================================================
+   9. SPRING BOTTOM SHEETS (#336) & ROLLING QUANTITY STEPPER (#018)
+   ========================================================================== */
+body.lucian-mobile #mobileApp .action-confirm-backdrop,
+body.lucian-mobile #mobileApp .quantity-editor-backdrop,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal,
+body.lucian-mobile #mobileApp #manualShippingModal {
+  background: rgba(16, 18, 28, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.lucian-mobile #mobileApp .mobile-action-dialog,
+body.lucian-mobile #mobileApp .mobile-quantity-editor,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .mobile-box-picker,
+body.lucian-mobile #mobileApp #manualShippingModal .manual-shipping-picker {
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--ux-page);
+  box-shadow: var(--ux-float-shadow);
+  will-change: transform;
+  animation: lucian-sheet-up 0.42s var(--ux-spring) both;
+}
+
+@keyframes lucian-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lucian-sheet-grabber {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 2px;
+  background: var(--ux-surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.lucian-sheet-grabber::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ux-line-2);
+  transition: background-color 0.2s var(--ux-ease), width 0.3s var(--ux-spring);
+}
+
+.lucian-sheet-grabber:active::before {
+  width: 46px;
+  background: var(--ux-ink-3);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-header,
+body.lucian-mobile #mobileApp .quantity-editor-header,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-header,
+body.lucian-mobile #mobileApp #manualShippingModal .box-picker-header {
+  min-height: 48px;
+  padding: 6px 14px 10px;
+  border-bottom: 1px solid var(--ux-line);
+  background: var(--ux-surface);
+  gap: 9px;
+  touch-action: none;
+}
+
+body.lucian-mobile #mobileApp .action-dialog-header {
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+}
+
+body.lucian-mobile #mobileApp .action-dialog-icon,
+body.lucian-mobile #mobileApp .action-dialog-header > button,
+body.lucian-mobile #mobileApp .quantity-editor-header button,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-header button,
+body.lucian-mobile #mobileApp #manualShippingModal .box-picker-header button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+  color: var(--ux-ink);
+  transition: transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-header > button:active,
+body.lucian-mobile #mobileApp .quantity-editor-header button:active,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-header button:active,
+body.lucian-mobile #mobileApp #manualShippingModal .box-picker-header button:active {
+  transform: scale(0.88);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-icon i,
+body.lucian-mobile #mobileApp .action-dialog-header > button i,
+body.lucian-mobile #mobileApp .quantity-editor-header i,
+body.lucian-mobile #mobileApp .quantity-editor-header svg {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+}
+
+body.lucian-mobile #mobileApp .action-dialog-header h2,
+body.lucian-mobile #mobileApp .quantity-editor-header h2,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-header h2,
+body.lucian-mobile #mobileApp #manualShippingModal .box-picker-header h2 {
+  margin-top: 1px;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-body,
+body.lucian-mobile #mobileApp .quantity-editor-body,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-box-stage,
+body.lucian-mobile #mobileApp #manualShippingModal .box-picker-product-stage {
+  padding: 11px 13px 14px;
+}
+
+body.lucian-mobile #mobileApp .action-dialog-product,
+body.lucian-mobile #mobileApp .quantity-editor-product,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-selected-product {
+  padding: 10px 12px;
+  border: 0;
+  border-left: 0;
+  border-radius: 13px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp .action-dialog-product strong,
+body.lucian-mobile #mobileApp .quantity-editor-product strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp .box-picker-search {
+  min-height: 38px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line);
+  transition: box-shadow 0.24s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp .box-picker-search:focus-within {
+  box-shadow:
+    0 0 0 1.5px var(--ux-accent),
+    0 6px 18px -10px rgba(47, 111, 237, 0.35);
+}
+
+body.lucian-mobile #mobileApp .box-picker-product-button {
+  min-height: 60px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  gap: 8px;
+  transition: transform 0.3s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .box-picker-product-button:active {
+  transform: scale(0.97);
+}
+
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-check-card {
+  min-height: 78px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  transition: transform 0.3s var(--ux-spring), box-shadow 0.22s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-check-card.selected {
+  box-shadow:
+    inset 0 0 0 1.5px var(--ux-accent),
+    0 8px 18px -12px rgba(47, 111, 237, 0.35);
+}
+
+/* #018 Rolling Odometer Quantity Stepper */
+body.lucian-mobile #mobileApp .quantity-editor-input-card {
+  margin-top: 10px;
+  padding: 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper {
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper.u018-shake {
+  animation: lucian-u018-no 0.42s var(--ux-ease);
+}
+
+@keyframes lucian-u018-no {
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+  100% { transform: none; }
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper > button {
+  min-height: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ux-surface);
+  color: var(--ux-navy);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 4px 10px -6px rgba(22, 21, 27, 0.25);
+  font-size: 20px;
+  font-weight: 600;
+  transition: transform 0.38s var(--ux-spring), background-color 0.2s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper > button:active {
+  transform: scale(0.86);
+  background: var(--ux-surface-3);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper > label {
+  min-height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 10px;
+  box-shadow: none;
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper input {
+  font-size: 20px !important;
+  font-weight: 800;
+  text-align: center;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.28s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper input.u018-bump-up {
+  animation: lucian-u018-up 0.28s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .quantity-editor-stepper input.u018-bump-down {
+  animation: lucian-u018-down 0.28s var(--ux-spring);
+}
+
+@keyframes lucian-u018-up {
+  0% { transform: translateY(6px); opacity: 0.5; }
+  100% { transform: none; opacity: 1; }
+}
+
+@keyframes lucian-u018-down {
+  0% { transform: translateY(-6px); opacity: 0.5; }
+  100% { transform: none; opacity: 1; }
+}
+
+body.lucian-mobile #mobileApp .action-dialog-footer,
+body.lucian-mobile #mobileApp .quantity-editor-footer,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-footer {
+  padding: 9px 13px calc(9px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ux-line);
+  background: var(--ux-glass-surface);
+  backdrop-filter: blur(14px);
+  gap: 7px;
+}
+
+body.lucian-mobile #mobileApp .mobile-action-dialog .action-dialog-footer .compact,
+body.lucian-mobile #mobileApp .quantity-editor-footer .compact,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-footer .primary-action,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-footer .secondary-action {
+  min-height: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: transform 0.32s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp .mobile-action-dialog .action-dialog-footer .compact:active,
+body.lucian-mobile #mobileApp .quantity-editor-footer .compact:active,
+body.lucian-mobile #mobileApp #shippingBoxPickerModal .box-picker-footer button:active {
+  transform: scale(0.95);
+}
+
+/* ==========================================================================
+   10. #061 PRODUCT IMAGE LIGHTBOX & COMMON CONTAINER DIALOG (MOBILE)
+   ========================================================================== */
+body.lucian-mobile #mobileApp .product-image-lightbox > section {
+  border: 0;
+  border-radius: 22px;
+  box-shadow: var(--ux-float-shadow);
+  animation: lucian-lightbox-in 0.36s var(--ux-spring) both;
+}
+
+@keyframes lucian-lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body.lucian-mobile #mobileApp .product-image-lightbox header {
+  padding: 12px 14px;
+  border-bottom-color: var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp .product-image-lightbox h2 {
+  font-size: 15.5px;
+  font-weight: 750;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp .product-image-lightbox header button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+body.lucian-mobile .common-shipping-dialog {
+  width: min(430px, calc(100vw - 16px));
+  border: 0;
+  border-radius: 20px;
+  background: var(--ux-page);
+  color: var(--ux-ink);
+  box-shadow: var(--ux-float-shadow);
+  font-family: inherit;
+}
+
+body.lucian-mobile .common-shipping-dialog::backdrop {
+  background: rgba(16, 18, 28, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+body.lucian-mobile .common-shipping-form header {
+  padding: 12px 14px;
+  background: var(--ux-surface);
+  border-bottom: 1px solid var(--ux-line);
+}
+
+body.lucian-mobile .common-shipping-form h2 {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile .common-shipping-body {
+  padding: 11px 13px;
+}
+
+body.lucian-mobile .common-shipping-bulk,
+body.lucian-mobile .common-shipping-box {
+  border: 0;
+  border-radius: 14px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+  padding: 11px;
+  margin-bottom: 10px;
+}
+
+body.lucian-mobile .common-shipping-dialog select,
+body.lucian-mobile .common-shipping-dialog input {
+  height: 36px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lucian-mobile .common-shipping-order-row {
+  border-radius: 10px;
+  background: var(--ux-accent-soft);
+  color: var(--ux-accent) !important;
+}
+
+body.lucian-mobile .common-shipping-order-row select {
+  border-color: rgba(47, 111, 237, 0.3) !important;
+  background: var(--ux-surface);
+  color: var(--ux-ink) !important;
+}
+
+body.lucian-mobile .common-shipping-form footer {
+  padding: 10px 13px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ux-line);
+  background: var(--ux-surface);
+}
+
+body.lucian-mobile .common-shipping-dialog button {
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+body.lucian-mobile .common-shipping-dialog .common-shipping-submit {
+  border: 0;
+  background: var(--ux-navy);
+}
+
+/* ==========================================================================
+   11. #070 / #435 FLOATING TOAST WITH COUNTDOWN BAR & SWIPE-TO-DISMISS
+   ========================================================================== */
+body.lucian-mobile #mobileApp .toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  min-width: 176px;
+  max-width: min(352px, calc(100vw - 24px));
+  padding: 10px 15px 11px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(22, 21, 27, 0.94);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 18px 36px -14px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  touch-action: pan-y;
+  pointer-events: none;
+  transform: translate(-50%, 18px) scale(0.93);
+  transition:
+    transform 0.46s var(--ux-spring),
+    opacity 0.26s var(--ux-ease);
+}
+
+body.lucian-mobile #mobileApp .toast::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ux-mint);
+  box-shadow: 0 0 0 3px rgba(17, 156, 114, 0.28);
+}
+
+body.lucian-mobile #mobileApp .toast::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ux-mint);
+  opacity: 0.78;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="error"]::before {
+  background: var(--ux-danger);
+  box-shadow: 0 0 0 3px rgba(217, 58, 85, 0.3);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="error"]::after {
+  background: var(--ux-danger);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="warn"]::before {
+  background: var(--ux-warn);
+  box-shadow: 0 0 0 3px rgba(214, 115, 30, 0.3);
+}
+
+body.lucian-mobile #mobileApp .toast[data-lucian-tone="warn"]::after {
+  background: var(--ux-warn);
+}
+
+body.lucian-mobile #mobileApp .toast.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(calc(-50% + var(--toast-dx, 0px)), 0) scale(1);
+}
+
+body.lucian-mobile #mobileApp .toast.show::after {
+  animation: lucian-toast-bar 2.4s linear forwards;
+}
+
+@keyframes lucian-toast-bar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* ==========================================================================
+   12. #092 EMPTY STATE WITH FILTER RESET + #336 QR SCANNER SHEET
+   ========================================================================== */
+body.lucian-mobile #mobileApp .shipping-list-panel .empty-state {
+  min-height: 280px;
+  padding: 28px 18px;
+}
+
+body.lucian-mobile #mobileApp .empty-state > div {
+  padding: 24px 18px;
+  border-radius: 20px;
+  background: var(--ux-surface);
+  box-shadow: var(--ux-card-shadow);
+}
+
+body.lucian-mobile #mobileApp .empty-state-icon {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+body.lucian-mobile #mobileApp .empty-state-icon i {
+  font-size: 24px;
+}
+
+body.lucian-mobile #mobileApp .empty-state h2 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ux-ink);
+}
+
+body.lucian-mobile #mobileApp .empty-state p {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--ux-ink-2);
+}
+
+body.lucian-mobile #mobileApp .empty-state .primary-action,
+.lucian-reset-filter-btn {
+  min-height: 38px;
+  margin-top: 14px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ux-navy);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 0.32s var(--ux-spring);
+}
+
+.lucian-reset-filter-btn:active {
+  transform: scale(0.94);
+}
+
+/* QR Scanner sheet refinement */
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel {
+  border-radius: 22px 22px 0 0;
+  background: var(--ux-page);
+  box-shadow: var(--ux-float-shadow);
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-mode-toggle {
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--ux-surface-3);
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-mode-toggle span {
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-bottom button {
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 0.32s var(--ux-spring);
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-bottom button:active {
+  transform: scale(0.95);
+}
+
+/* ==========================================================================
+   13. SMALL VIEWPORT POLISH & PREFERS-REDUCED-MOTION
+   ========================================================================== */
+@media (max-width: 360px) {
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-card-head,
+  body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-card-head {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-product-visual,
+  body.lucian-mobile #mobileApp #inventoryMoveScreen .shipping-product-visual {
+    width: 60px;
+    height: 60px;
+  }
+
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-card-footer {
+    grid-template-columns: minmax(0, 1fr) 74px;
+    gap: 6px;
+  }
+
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .control-button,
+  body.lucian-mobile #mobileApp #shippingScreen .shipping-action-row .shipping-completed-toggle {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.lucian-mobile #mobileApp *,
+  body.lucian-mobile #mobileApp *::before,
+  body.lucian-mobile #mobileApp *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
