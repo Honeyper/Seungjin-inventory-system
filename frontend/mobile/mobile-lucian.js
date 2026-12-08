@@ -260,7 +260,8 @@
           searchInput.dispatchEvent(new Event("input", { bubbles: true }));
           searchInput.focus();
         });
-        emptyBox.appendChild(btn);
+        const actionsRow = emptyBox.querySelector(".empty-shipping-actions");
+        (actionsRow || emptyBox).appendChild(btn);
       }
     });
     panelObserver.observe(panel, { childList: true });
