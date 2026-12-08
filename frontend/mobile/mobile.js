@@ -5663,10 +5663,11 @@ async function startScannerCamera() {
       elements.scannerVideo.srcObject = stream;
     }
     await elements.scannerVideo.play();
-    await tuneScannerCamera(stream);
     if (document.hidden || state.scannerInputMode !== "camera" || elements.scannerScreen?.hidden) { stopScannerCamera(); return; }
-    scheduleScannerCameraTuning(stream);
     startBarcodeDetection();
+    // Some camera drivers leave autofocus requests pending while video is already usable.
+    void tuneScannerCamera(stream).catch(() => {});
+    scheduleScannerCameraTuning(stream);
   } catch (error) {
     if (cameraGeneration !== state.scannerCameraGeneration || document.hidden || elements.scannerScreen?.hidden || state.scannerInputMode !== "camera") return;
     stopScannerCamera();
@@ -6805,11 +6806,7 @@ async function handleQrValue(rawValue, options = {}) {
 
   try {
     const canLookupBox = window.SeungjinDataGateway?.canRead("getInventoryBoxByQr");
-    try {
-      await ensureDashboardLoaded();
-    } catch (error) {
-      if (!canLookupBox) throw error;
-    }
+    if (!canLookupBox) await ensureDashboardLoaded();
     if (!isCurrentScan()) return;
     let matched = state.activeWorkflow === "inventoryMove"
       ? findInventoryMoveByQrValue(value)

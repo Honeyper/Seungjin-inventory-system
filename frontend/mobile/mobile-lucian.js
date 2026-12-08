@@ -492,7 +492,8 @@
     };
 
     const obs = new MutationObserver(() => {
-      toast.dataset.lucianTone = classifyTone(toast.textContent || "");
+      const tone = classifyTone(toast.textContent || "");
+      if (toast.dataset.lucianTone !== tone) toast.dataset.lucianTone = tone;
       if (!toast.classList.contains("show")) {
         toast.style.setProperty("--toast-dx", "0px");
         toast.style.opacity = "";
@@ -500,6 +501,7 @@
     });
     obs.observe(toast, {
       attributes: true,
+      attributeFilter: ["class"],
       childList: true,
       characterData: true,
       subtree: true

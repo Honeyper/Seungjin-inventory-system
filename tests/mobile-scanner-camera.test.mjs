@@ -21,6 +21,29 @@ function runtime(devices=[],initialId='wide') {
 }
 const devices=[{kind:'videoinput',deviceId:'ultra',label:'Rear ultra wide camera'},{kind:'videoinput',deviceId:'wide',label:'Rear wide camera'},{kind:'videoinput',deviceId:'tele',label:'Rear telephoto camera'},{kind:'videoinput',deviceId:'front',label:'Front camera'}];
 
+test('카메라가 재생되면 초점 조정 응답을 기다리지 않고 QR 인식을 시작한다', async () => {
+ const calls = [];
+ const focusing = Promise.withResolvers();
+ const {stream} = camera('wide', 'Rear wide');
+ const app = loadFunctions(mobileSource, ['startScannerCamera'], {
+  state: {scannerCameraGeneration:0,scannerInputMode:'camera'}, document:{hidden:false},
+  elements:{scannerScreen:{hidden:false},scannerVideo:{play:async()=>calls.push('preview')}},
+  navigator:{mediaDevices:{getUserMedia(){}}}, syncScannerTorchControl(){}, renderScannerCameraSwitch(){},
+  ensureQrDecoderLoaded:async()=>{}, getScannerStream:async()=>stream,
+  tuneScannerCamera:()=>{calls.push('focus');return focusing.promise;},
+  scheduleScannerCameraTuning:()=>calls.push('refocus'), startBarcodeDetection:()=>calls.push('scan')
+ });
+ const opening = app.startScannerCamera();
+ await new Promise(setImmediate);
+ try {
+  assert.deepEqual(calls.slice(0, 2), ['preview', 'scan']);
+  assert.equal(app.state.scannerCameraRequestPending, false);
+ } finally {
+  focusing.resolve();
+  await opening;
+ }
+});
+
 test('S21처럼 여러 렌즈가 있으면 초광각 대신 기본 광각을 선택하고 기존 스트림을 종료한다',async()=>{
  const {app,requests,streams}=runtime(devices,'ultra');const stream=await app.getScannerStream();
  assert.equal(requests[1].video.deviceId.exact,'wide');assert.equal(stream.getVideoTracks()[0].getSettings().deviceId,'wide');assert.equal(streams[0].track.readyState,'ended');

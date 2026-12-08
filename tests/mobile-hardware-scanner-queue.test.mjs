@@ -260,6 +260,8 @@ for (const workflow of ["shipping", "inventoryMove"]) {
       assert.equal(payload.boxId, box.boxId);
       return { box, row };
     };
+    let requestedDashboard = false;
+    app.ensureDashboardLoaded = async () => { requestedDashboard = true; };
     app.loadShippingDashboard = async () => assert.fail("A QR miss must not reload the entire inventory");
     scan(globalThis.SeungjinQrPayload.create(box.boxId));
     await app.processHardwareScannerQueue();
@@ -267,6 +269,7 @@ for (const workflow of ["shipping", "inventoryMove"]) {
     assert.deepEqual(Array.from(snapshot()), [box.boxId]);
     assert.equal(state.dashboard[0], row);
     assert.equal(state.dashboardSnapshot, baseline);
+    assert.equal(requestedDashboard, false);
     assert.deepEqual(calls.messages, []);
   });
 }
