@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko" class="movement-viewer-root">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f7fa">
+    <title>입출고 계획 | 승진</title>
+    <link rel="manifest" href="./admin.webmanifest">
+    <link rel="stylesheet" href="./movement-plan-viewer.css?v=20261208-r224">
+    <link rel="icon" href="./assets/seungjin-symbol.svg" type="image/svg+xml">
+  </head>
+  <body>
+    <main class="movement-viewer" id="movementViewer" hidden>
+      <header class="viewer-toolbar">
+        <h1>입출고 계획</h1>
+        <div class="viewer-date">
+          <button type="button" data-date-step="-1" aria-label="이전 날짜">‹</button>
+          <input type="date" id="viewerDate" aria-label="계획 날짜">
+          <button type="button" data-date-step="1" aria-label="다음 날짜">›</button>
+          <button type="button" id="viewerToday">오늘</button>
+        </div>
+        <div class="viewer-filters" role="group" aria-label="표시할 계획">
+          <button type="button" data-view="all" aria-pressed="true">전체</button>
+          <button type="button" data-view="inbound" aria-pressed="false">입고</button>
+          <button type="button" data-view="outbound" aria-pressed="false">출고</button>
+        </div>
+        <div class="viewer-actions">
+          <label class="viewer-scale">
+            <span>배율</span>
+            <select id="viewerScale">
+              <option value="0.70">70%</option>
+              <option value="0.75">75%</option>
+              <option value="0.825" selected>82.5% (기본)</option>
+              <option value="0.90">90%</option>
+              <option value="1">100%</option>
+            </select>
+          </label>
+          <button type="button" id="viewerFullscreen" hidden>전체화면</button>
+          <button type="button" id="viewerRefresh">새로고침</button>
+          <button type="button" id="viewerLogout">로그아웃</button>
+        </div>
+      </header>
+      <p class="viewer-status" id="viewerStatus" role="status" hidden></p>
+      <div class="viewer-tables" id="viewerTables">
+        <section class="viewer-panel" data-plan="inbound" aria-labelledby="viewerInbound">
+          <h2 id="viewerInbound">입고 계획</h2>
+          <div class="viewer-table-wrap" role="region" aria-labelledby="viewerInbound" tabindex="0">
+            <table>
+              <thead><tr>
+                <th scope="col">시간</th><th scope="col">제품명</th><th scope="col">입고처</th>
+                <th scope="col">수량</th><th scope="col">박스</th><th scope="col">확인</th><th scope="col">특이사항</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="viewer-panel" data-plan="outbound" aria-labelledby="viewerOutbound">
+          <h2 id="viewerOutbound">출고 계획</h2>
+          <div class="viewer-table-wrap" role="region" aria-labelledby="viewerOutbound" tabindex="0">
+            <table>
+              <thead><tr>
+                <th scope="col">시간</th><th scope="col">제품명</th><th scope="col">수량</th>
+                <th scope="col">박스</th><th scope="col">확인</th><th scope="col">특이사항</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script src="./config.js"></script>
+    <script src="./http-client.js?v=20260918-reliability-r20-performance-r177"></script>
+    <script src="./supabase-gateway.js?v=20261208-r224"></script>
+    <script src="./movement-plan-viewer.js?v=20261208-r224"></script>
+  </body>
+</html>

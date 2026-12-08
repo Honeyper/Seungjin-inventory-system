@@ -1303,6 +1303,10 @@ async function handleRequest(request: Request) {
   if (!session) {
     return jsonResponse(request, { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해주세요." }, 401);
   }
+  const movementPlanViewer = session.user_payload?.role === "movement_plan_viewer";
+  if (movementPlanViewer && action !== "getMovementPlan") {
+    return jsonResponse(request, { ok: false, message: "조회 전용 계정은 입출고 계획만 볼 수 있습니다." }, 403);
+  }
 
   if (action === "refresh") {
     return jsonResponse(request, {
@@ -1325,7 +1329,7 @@ async function handleRequest(request: Request) {
   }
 
   if (action === "getMovementPlan" || action === "saveMovementPlan") {
-    if (session.user_payload.role !== "admin") {
+    if (session.user_payload.role !== "admin" && !movementPlanViewer) {
       return jsonResponse(request, { ok: false, message: "관리자만 입출고 계획을 이용할 수 있습니다." }, 403);
     }
     const data = action === "getMovementPlan"

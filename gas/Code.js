@@ -1061,7 +1061,7 @@ function login(payload) {
     };
   }
 
-  if (account.role !== 'admin') {
+  if (account.role !== 'admin' && account.role !== 'movement_plan_viewer') {
     return {
       success: false,
       code: 'ACCESS_DENIED',
@@ -1087,8 +1087,11 @@ function getLoginAccounts_() {
 
   collectAccountsFromBlock_(values, '관리자 계정', 'admin', accounts);
   collectAccountsFromBlock_(values, '작업자 계정', 'worker', accounts);
+  const systemAccounts = [];
+  collectAccountsFromBlock_(values, '시스템 계정', 'movement_plan_viewer', systemAccounts);
+  const staffIds = new Set(accounts.map(account => account.accountId));
 
-  return accounts;
+  return accounts.concat(systemAccounts.filter(account => !staffIds.has(account.accountId)));
 }
 
 function collectAccountsFromBlock_(values, blockTitle, role, accounts) {
@@ -1103,12 +1106,14 @@ function collectAccountsFromBlock_(values, blockTitle, role, accounts) {
   const headerRow = values[headerRowIndex] || [];
   const headers = headerRow.slice(startColIndex, startColIndex + 4).map((header) => String(header || '').trim());
 
-  const nameOffset = headers.indexOf('이름');
+  const isSystem = role === 'movement_plan_viewer';
+  const nameOffset = headers.indexOf(isSystem ? '용도' : '이름');
   const accountOffset = headers.indexOf('계정');
   const passwordOffset = headers.indexOf('비밀번호');
   const activeOffset = headers.indexOf('활성화 여부');
 
   if (nameOffset < 0 || accountOffset < 0 || passwordOffset < 0 || activeOffset < 0) {
+    if (isSystem) return;
     throw new Error(`${blockTitle} 영역의 헤더를 확인해주세요.`);
   }
 
@@ -1123,7 +1128,7 @@ function collectAccountsFromBlock_(values, blockTitle, role, accounts) {
       break;
     }
 
-    if (accountId && password) {
+    if (accountId && password && (!isSystem || name === '태블릿 입출고')) {
       accounts.push({
         name,
         accountId,

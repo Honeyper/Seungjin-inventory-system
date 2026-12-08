@@ -1106,11 +1106,17 @@ async function attemptAdminLogin() {
       return;
     }
 
-    state.user = {
+    const signedInUser = {
       ...loginResult.user,
       supabaseSessionToken: loginResult.supabaseSessionToken || "",
       supabaseSessionExpiresAt: loginResult.supabaseSessionExpiresAt || ""
     };
+    if (signedInUser.role === "movement_plan_viewer") {
+      sessionStorage.setItem("seungjinAdminSession", JSON.stringify(signedInUser));
+      window.location.replace("../movement-plan-viewer.html");
+      return;
+    }
+    state.user = signedInUser;
     saveLoginPreferences({ accountId, password });
     saveSession(state.user);
     if (!state.scannedShippingRows.length) {

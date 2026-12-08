@@ -94,7 +94,7 @@ async function handleLogin() {
       supabaseSessionExpiresAt: loginResult.supabaseSessionExpiresAt || ""
     }));
     setMessage(loginResult.message || "로그인되었습니다.", "success");
-    window.location.href = "./admin.html";
+    window.location.href = loginResult.user.role === "movement_plan_viewer" ? "./movement-plan-viewer.html" : "./admin.html";
   } catch (error) {
     setMessage(error.message || "로그인 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
   } finally {
