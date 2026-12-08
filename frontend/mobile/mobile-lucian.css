@@ -587,10 +587,11 @@ body.lucian-mobile #mobileApp #inventoryMoveScreen {
 
 body.lucian-mobile #mobileApp #shippingScreen .mobile-toolbar,
 body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-toolbar {
+  --toolbar-top-padding: calc(16px + env(safe-area-inset-top));
   grid-template-columns: 34px minmax(0, 1fr) auto;
-  min-height: calc(46px + env(safe-area-inset-top));
+  min-height: calc(40px + var(--toolbar-top-padding));
   margin: calc(-1 * max(6px, env(safe-area-inset-top))) -14px 7px;
-  padding: max(6px, env(safe-area-inset-top)) 14px 6px;
+  padding: var(--toolbar-top-padding) 14px 6px;
   gap: 8px;
   border-bottom: 1px solid var(--ux-line);
   background: var(--ux-glass);
@@ -601,6 +602,9 @@ body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-toolbar {
 
 body.lucian-mobile #mobileApp #shippingScreen .mobile-toolbar h1,
 body.lucian-mobile #mobileApp #inventoryMoveScreen .mobile-toolbar h1 {
+  inset-block: var(--toolbar-top-padding) 6px;
+  block-size: max-content;
+  margin-block: auto;
   font-size: 16.5px;
   font-weight: 800;
   line-height: 1.15;
