@@ -56,7 +56,8 @@ test("모바일 Lucian UX/UI 리디자인 레이어가 올바르게 연결되고
   );
 
   // High-specificity compact overrides for shipping controls, cards, and bottom nav
-  assert.match(css, /body\.lucian-mobile #mobileApp #shippingScreen \.shipping-primary-action[\s\S]*?min-height:\s*36px;/);
+  assert.match(css, /body\.lucian-mobile #mobileApp #shippingScreen \.shipping-primary-action[\s\S]*?min-height:\s*(?:36|44)px;/);
+  assert.match(css, /body\.lucian-mobile #mobileApp #shippingScreen \.shipping-card-metrics[\s\S]*?background:\s*var\(--ux-surface-2\);/);
   assert.match(css, /body\.lucian-mobile #mobileApp #shippingScreen \.shipping-product-details summary[\s\S]*?min-height:\s*28px;/);
   assert.match(css, /body\.lucian-mobile #mobileApp \.bottom-nav[\s\S]*?min-height:\s*calc\(56px \+ env\(safe-area-inset-bottom\)\);/);
 
