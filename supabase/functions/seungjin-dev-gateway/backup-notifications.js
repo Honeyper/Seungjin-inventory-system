@@ -10,6 +10,7 @@ const ACTION_LABELS = {
   createInbound: "입고 등록",
   updateInbound: "입고 수정",
   changeInboundProduct: "입고 제품 변경",
+  splitInboundOrders: "입고 발주 나누기",
   deleteInbound: "입고 삭제",
   cancelInboundBox: "박스 입고 취소",
   getInboundBoxQrs: "입고 QR 생성",

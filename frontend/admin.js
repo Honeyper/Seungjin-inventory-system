@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"입고 상세보기에서 발주 나누기", items:["이미 등록된 입고의 박스를 여러 발주로 나눌 수 있습니다. 기존 박스 QR은 그대로 사용할 수 있습니다."] },
   { date:"2026-12-08", title:"입출고 계획 확인자 표시", items:["확인 체크를 저장한 계정의 이름을 표시합니다. 태블릿 조회 화면의 확인 칸에는 확인자 이름이 표시됩니다."] },
   { date:"2026-12-08", title:"태블릿 입출고 계획 조회 화면", items:["조회 전용 계정은 입출고 계획만 볼 수 있습니다. 배율은 110%까지 선택할 수 있고 전체화면을 지원합니다."] },
   { date:"2026-12-08", title:"모바일 헤더 위 여백 조정", items:["출고관리와 재고수정 화면의 상단 여백을 넓혔습니다. 상태바 영역 아래에도 여백을 확보했습니다."] },
@@ -995,6 +996,12 @@ const closeInboundDetailModalButton = document.querySelector("#closeInboundDetai
 const closeInboundDetailButton = document.querySelector("#closeInboundDetailButton");
 const editInboundFromDetailButton = document.querySelector("#editInboundFromDetailButton");
 const changeInboundProductButton = document.querySelector("#changeInboundProductButton");
+const splitInboundOrdersButton = document.querySelector("#splitInboundOrdersButton");
+const inboundOrderSplit = window.SeungjinInboundOrderSplit?.create({
+  dialog: document.querySelector("#inboundOrderSplitDialog"),
+  request: requestApi,
+  onSaved: applyInboundOrderSplit
+});
 const inboundProductChangeDialog = document.querySelector("#inboundProductChangeDialog");
 const inboundProductChangeOrder = document.querySelector("#inboundProductChangeOrder");
 const inboundProductChangeStatus = document.querySelector("#inboundProductChangeStatus");
@@ -2686,6 +2693,9 @@ closeInboundDetailModalButton?.addEventListener("click", closeInboundDetailModal
 closeInboundDetailButton?.addEventListener("click", closeInboundDetailModal);
 editInboundFromDetailButton?.addEventListener("click", openDetailInboundEdit);
 changeInboundProductButton?.addEventListener("click", openInboundProductChangePicker);
+splitInboundOrdersButton?.addEventListener("click", () => {
+  if (state.activeDetailInboundRecord) void inboundOrderSplit.open(state.activeDetailInboundRecord);
+});
 document.querySelector("#inboundProductChangeForm")?.addEventListener("submit", saveInboundProductChange);
 document.querySelector("#cancelInboundProductChange")?.addEventListener("click", () => inboundProductChangeDialog.close());
 inboundProductChangeDialog?.addEventListener("cancel", (event) => {
@@ -14287,6 +14297,36 @@ function getInboundByManagementId(managementId, productId = "") {
   return normalizeInboundDetailRecord(mergeInboundAttachmentDetails(matched, matchingCandidates));
 }
 
+function applyInboundOrderSplit(result, { managementId, productId }) {
+  const saved = result.savedInbounds.map(normalizeInboundDetailRecord);
+  const groupIds = new Set(saved.map(row => row.managementId));
+  const sameProduct = row => row.productId === productId;
+  const matchesOrigin = row => sameProduct(row) && row.managementId === managementId;
+  const hasOriginal = state.todayInbounds.some(matchesOrigin);
+  state.inboundMutationRevision = (state.inboundMutationRevision || 0) + 1;
+  state.inventoryMutationRevision = (state.inventoryMutationRevision || 0) + 1;
+  state.purchaseOrderMutationRevision = (state.purchaseOrderMutationRevision || 0) + 1;
+  if (hasOriginal) {
+    state.todayInbounds = state.todayInbounds.flatMap(row => {
+      if (matchesOrigin(row)) return saved;
+      return sameProduct(row) && groupIds.has(row.managementId) ? [] : [row];
+    });
+  }
+  try {
+    getAdminResponseCacheKeys(localStorage).filter(key => key.startsWith(`${ADMIN_CACHE_PREFIX}:inbounds:`))
+      .forEach(key => localStorage.removeItem(key));
+  } catch (_error) {}
+  renderTodayInbounds();
+  if (inboundDetailModal?.hidden === false && state.activeDetailInboundSource === "inbound"
+      && state.activeDetailInboundId === managementId && state.activeDetailInboundProductId === productId) {
+    state.activeDetailInboundRecord = saved[0];
+    renderInboundDetail(saved[0]);
+  }
+  showToast(`입고를 ${saved.length}건의 발주로 나눴습니다.`);
+  void refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeInventory: state.inventoryLoaded })
+    .catch(() => showToast("분할은 저장됐습니다. 목록을 새로고침해 주세요."));
+}
+
 function getInventoryRecordByManagementId(managementId, productId = "") {
   const targetManagementId = String(managementId || "").trim();
   const targetProductId = String(productId || "").trim();
@@ -14368,6 +14408,10 @@ function setInboundDetailMode(mode) {
 
   if (changeInboundProductButton) {
     changeInboundProductButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound";
+  }
+  if (splitInboundOrdersButton) {
+    splitInboundOrdersButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound"
+      || !inboundOrderSplit || !window.SeungjinDataGateway?.canRead("getInboundOrderSplit");
   }
 
   if (editInboundFromDetailButton) {
@@ -14775,6 +14819,8 @@ function renderInboundDetail(inbound) {
         ${detailItem("납기일", inbound.dueDate)}
         ${detailItem("등록자", inbound.registrant)}
         ${detailItem("발주 ID", inbound.purchaseOrderId, false, "full-span")}
+        ${inbound.inboundSplitSourceId && inbound.inboundSplitSourceId !== inbound.managementId
+          ? detailItem("분할 원본 입고", inbound.inboundSplitSourceId, false, "full-span") : ""}
         ${isInventoryDetail ? detailItem("최종 재고 확인일시", inbound.lastInventoryCheckedAt, false, "full-span") : ""}
       </div>
     </section>
@@ -15675,7 +15721,7 @@ async function saveInboundEdit() {
   let saved = false;
   try {
     const payload = await getInboundEditPayload();
-    const validationMessage = validateInboundEditPayload(payload);
+    const validationMessage = validateInboundEditPayload(payload, Boolean(state.activeDetailInboundRecord?.inboundSplitSourceId));
 
     if (validationMessage) {
       showToast(validationMessage);
@@ -15781,7 +15827,7 @@ async function getInboundEditPayload() {
   return payload;
 }
 
-function validateInboundEditPayload(payload) {
+function validateInboundEditPayload(payload, splitInbound = false) {
   if (!payload.managementId) {
     return "수정할 입고 관리 ID가 필요합니다.";
   }
@@ -15810,14 +15856,13 @@ function validateInboundEditPayload(payload) {
     return "상태를 선택해주세요.";
   }
 
-  if (!payload.defectReason) {
+  if (!payload.defectReason && (!splitInbound || payload.inspectionQuantity > 0 || payload.defectQuantity > 0)) {
     return "불량 사유를 선택해주세요.";
   }
 
   const positiveNumberFields = [
     ["boxQuantity", "박스당 수량"],
-    ["inboundBoxCount", "완박스 수"],
-    ["inspectionQuantity", "검수 수량"]
+    ...(!splitInbound ? [["inboundBoxCount", "완박스 수"], ["inspectionQuantity", "검수 수량"]] : [])
   ];
 
   const invalidPositive = positiveNumberFields.find(([field]) => !Number.isFinite(payload[field]) || payload[field] <= 0);
@@ -15827,7 +15872,8 @@ function validateInboundEditPayload(payload) {
 
   const zeroNumberFields = [
     ["remainQuantity", "잔량"],
-    ["defectQuantity", "불량 수량"]
+    ["defectQuantity", "불량 수량"],
+    ...(splitInbound ? [["inboundBoxCount", "완박스 수"], ["inspectionQuantity", "검수 수량"]] : [])
   ];
 
   const invalidZero = zeroNumberFields.find(([field]) => !Number.isFinite(payload[field]) || payload[field] < 0);
