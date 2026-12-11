@@ -8706,31 +8706,6 @@ small, em {
   opacity: 0.62;
 }
 
-.toast {
-  position: fixed;
-  right: 1.4rem;
-  bottom: 1.4rem;
-  z-index: 20;
-  max-width: min(28rem, calc(100vw - 2rem));
-  padding: 0.95rem 1.15rem;
-  color: #fff;
-  font-weight: 400;
-  border-radius: 0.45rem;
-  background: rgba(6, 31, 76, 0.95);
-  box-shadow: 0 1rem 2rem rgba(8, 42, 98, 0.2);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(0.7rem);
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease;
-}
-
-.toast.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 .page-view[hidden] {
   display: none;
 }

@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"저장 및 실패 알림 개선", items:["PC와 모바일 알림을 최대 세 장까지 표시합니다. 마우스를 올리거나 키보드로 선택하면 펼쳐지고, 옆으로 밀거나 닫기 버튼으로 없앨 수 있습니다."] },
   { date:"2026-12-11", title:"상세보기 제품 변경 위치 개선", items:["입고·재고 상세보기에서 제품명 옆 연필 아이콘으로 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
   { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
@@ -1821,7 +1822,7 @@ async function loadBackupNotifications({ showLoading = false, force = false } = 
     if (!state.backupNotifications.length && backupNotificationList) {
       backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 알림을 불러오지 못했습니다. 새로고침으로 다시 시도해주세요.</p>';
     }
-    if (showLoading) showToast(error.message || "백업 알림을 불러오지 못했습니다.");
+    if (showLoading) showToast(error.message || "백업 알림을 불러오지 못했습니다.", { type: "error" });
   } finally {
     state.isLoadingBackupNotifications = false;
     updateNotificationRefreshButton();
@@ -4128,7 +4129,7 @@ function openProductionPlanBaseline(job) {
   });
   const label = [getProductionPlanProduct(job.productId)?.productName || job.productName, job.orderRound, getProductionPlanStageLabel(job)].filter(Boolean).join(" · ");
   const result = productionPlanBaselineDialog.open(job, state.productionPlanDate, label);
-  if (result.error) showToast(result.error);
+  if (result.error) showToast(result.error, { type: "error" });
 }
 function closeProductionPlanBaseline() { productionPlanBaselineDialog?.close(); }
 
@@ -5135,7 +5136,7 @@ function saveProductionPlanDraft() {
         : `${state.productionPlanDate} ${state.productionPlanFactory} 생산계획을 저장했습니다.`;
       productionPlanStatus.dataset.type = "success";
     }
-    showToast("생산계획을 저장했습니다.");
+    showToast("생산계획을 저장했습니다.", { type: "success" });
     return true;
   } catch (error) {
     if (productionPlanStatus) {
@@ -6417,7 +6418,7 @@ async function queueShippingThenComplete(row) {
     row.dataset.activeShippingBoxes = JSON.stringify(activeBoxes);
     completeShipping(row);
   } catch (error) {
-    showToast(error.message || "출고 처리 준비 중 문제가 발생했습니다.");
+    showToast(error.message || "출고 처리 준비 중 문제가 발생했습니다.", { type: "error" });
   }
 }
 
@@ -6535,7 +6536,7 @@ async function confirmShippingWaiting() {
     if (shippingWaitingConfirmMessage) {
       shippingWaitingConfirmMessage.textContent = error.message || "출고 대기 등록 중 문제가 발생했습니다.";
     }
-    showToast(error.message || "출고 대기 등록 중 문제가 발생했습니다.");
+    showToast(error.message || "출고 대기 등록 중 문제가 발생했습니다.", { type: "error" });
   }
 }
 
@@ -7014,7 +7015,7 @@ async function cancelShippingWaiting(row) {
     await updateShippingStatus(row, "검수완료", { selectedBoxes: waitingBoxes });
     showToast("출고 대기를 취소했습니다.");
   } catch (error) {
-    showToast(error.message || "출고 대기 취소 중 문제가 발생했습니다.");
+    showToast(error.message || "출고 대기 취소 중 문제가 발생했습니다.", { type: "error" });
   }
 }
 
@@ -7187,7 +7188,7 @@ async function saveSelectedShippingCancellation() {
     if (shippingCancelMessage) {
       shippingCancelMessage.textContent = error.message || "출고 취소 중 문제가 발생했습니다.";
     }
-    showToast(error.message || "출고 취소 중 문제가 발생했습니다.");
+    showToast(error.message || "출고 취소 중 문제가 발생했습니다.", { type: "error" });
   }
 }
 
@@ -7643,7 +7644,7 @@ async function saveShippingCompletion() {
     if (shippingCompletionMessage) {
       shippingCompletionMessage.textContent = error.message || "출고 처리 중 문제가 발생했습니다.";
     }
-    showToast(error.message || "출고 처리 중 문제가 발생했습니다.");
+    showToast(error.message || "출고 처리 중 문제가 발생했습니다.", { type: "error" });
   }
 }
 
@@ -9186,7 +9187,7 @@ async function saveInbound() {
   const validationMessage = validateInboundPayload(payload);
 
   if (validationMessage) {
-    showToast(validationMessage);
+    showToast(validationMessage, { type: "error" });
     return;
   }
 
@@ -9210,7 +9211,7 @@ async function saveInbound() {
     updateInboundSummary();
     showToast(`입고 등록이 저장되었습니다.${managementId}`);
   } catch (error) {
-    showToast(saved ? "입고는 등록됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 등록 저장에 실패했습니다."));
+    showToast(saved ? "입고는 등록됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 등록 저장에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {
     setInboundSaving(false);
   }
@@ -10500,7 +10501,7 @@ async function saveExistingStock() {
 
   if (validationMessage) {
     existingStockFormMessage.textContent = validationMessage;
-    showToast(validationMessage);
+    showToast(validationMessage, { type: "error" });
     return;
   }
 
@@ -10538,7 +10539,7 @@ async function saveExistingStock() {
     showToast(`${categoryLabel}로 기존 재고가 저장되었습니다.${managementId}`);
   } catch (error) {
     existingStockFormMessage.textContent = error.message || "기존 재고 저장에 실패했습니다.";
-    showToast(error.message || "기존 재고 저장에 실패했습니다.");
+    showToast(error.message || "기존 재고 저장에 실패했습니다.", { type: "error" });
   } finally {
     setExistingStockSaving(false);
   }
@@ -11168,7 +11169,7 @@ async function togglePurchaseOrderCompletion(order, button) {
     await requestApi("updatePurchaseOrder", { purchaseOrderId: order.purchaseOrderId, completionAction: closed ? "reopen" : "complete", userName: signedInAdminName });
     await loadPurchaseOrders();
     showToast(closed ? "발주 완료를 취소했습니다." : "발주 완료 처리했습니다.");
-  } catch (error) { showToast(error.message || "발주 완료 처리에 실패했습니다."); }
+  } catch (error) { showToast(error.message || "발주 완료 처리에 실패했습니다.", { type: "error" }); }
   finally { button.disabled = false; }
 }
 
@@ -11186,7 +11187,7 @@ async function togglePurchaseOrderPriority(order) {
       ? `${displayName} ${order.orderRound || ""} 발주를 우선 출고로 지정했습니다.`
       : `${displayName} ${order.orderRound || ""} 우선 출고를 해제했습니다.`);
   } catch (error) {
-    showToast(error.message || "우선 출고 설정에 실패했습니다.");
+    showToast(error.message || "우선 출고 설정에 실패했습니다.", { type: "error" });
   }
 }
 
@@ -11197,7 +11198,7 @@ async function deletePurchaseOrder(order) {
     await loadPurchaseOrders();
     showToast("발주를 삭제했습니다.");
   } catch (error) {
-    showToast(error.message || "발주 삭제에 실패했습니다.");
+    showToast(error.message || "발주 삭제에 실패했습니다.", { type: "error" });
   }
 }
 
@@ -11441,7 +11442,7 @@ async function loadInventoryDashboardRequest(showLoadingToast = true) {
     renderInventoryBars(inventoryLocationQuantityBars, [], "ea");
     renderInventoryTable("재고 정보를 불러오지 못했습니다.");
     renderShippingTable("재고 정보를 불러오지 못했습니다.");
-    showToast(error.message || "재고 정보를 불러오지 못했습니다.");
+    showToast(error.message || "재고 정보를 불러오지 못했습니다.", { type: "error" });
     return false;
   }
 }
@@ -13548,7 +13549,7 @@ async function deleteActiveProduct() {
     showToast("제품이 삭제되었습니다.");
   } catch (error) {
     setStatus("");
-    showToast(error.message || "제품 삭제에 실패했습니다.");
+    showToast(error.message || "제품 삭제에 실패했습니다.", { type: "error" });
   } finally {
     state.isDeletingProduct = false;
   }
@@ -13590,7 +13591,7 @@ async function deleteActiveInbound(managementId = state.activeInboundMenuRecord,
     try {
       result = await requestApi("deleteInbound", { managementId, productId });
     } catch (error) {
-      showToast(error.message || "입고 내역 삭제에 실패했습니다.");
+      showToast(error.message || "입고 내역 삭제에 실패했습니다.", { type: "error" });
       return;
     }
     applyConfirmedInboundDeletion(managementId, productId);
@@ -13871,7 +13872,7 @@ async function openInboundQrModal(managementId, productId = "", selectedBoxIds =
     if (loadToken !== inboundQrLoadToken) return;
     inboundQrSheet.innerHTML = `<p class="qr-loading qr-error">${escapeHtml(error.message || "QR 데이터를 불러오지 못했습니다.")}</p>`;
     setInboundQrPrintLoading(true);
-    showToast(error.message || "QR 데이터를 불러오지 못했습니다.");
+    showToast(error.message || "QR 데이터를 불러오지 못했습니다.", { type: "error" });
   } finally {
     if (loadToken === inboundQrLoadToken) {
       state.isLoadingInboundQrs = false;
@@ -14295,7 +14296,7 @@ async function openInboundProductChangePicker() {
     inboundProductChangePreview = { inbound, source, impact: preview };
     openInboundProductPicker("inboundProductChange");
   } catch (error) {
-    if (isInboundProductChangeDetail(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.");
+    if (isInboundProductChangeDetail(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.", { type: "error" });
   } finally {
     changeInboundProductButton.disabled = false;
   }
@@ -15080,7 +15081,7 @@ async function confirmInventoryPhysicalBoxes(boxNumbers) {
       const currentMessage = inboundDetailContent.querySelector('[data-inventory-audit-message]');
       if (currentMessage) currentMessage.textContent = text;
     }
-    showToast(text);
+    showToast(text, { type: saved ? "info" : "error" });
   } finally {
     state.isSavingInventoryConfirmation = false;
     updateInventoryAuditConfirmControls();
@@ -15317,7 +15318,7 @@ async function cancelDiscardedBoxesFromDetail(button) {
     await refreshInventoryDashboardAfterMutation();
     showToast(`${result?.updatedBoxRows || discardedBoxes.length}개 폐기 박스를 재고로 복구했습니다.`);
   } catch (error) {
-    showToast(error.message || "폐기 취소 처리 중 문제가 발생했습니다.");
+    showToast(error.message || "폐기 취소 처리 중 문제가 발생했습니다.", { type: "error" });
     state.isCancelingDiscardedBoxes = false;
     button.disabled = false;
     button.textContent = previousText;
@@ -15853,7 +15854,7 @@ async function saveInboundEdit() {
     const validationMessage = validateInboundEditPayload(payload, Boolean(state.activeDetailInboundRecord?.inboundSplitSourceId));
 
     if (validationMessage) {
-      showToast(validationMessage);
+      showToast(validationMessage, { type: "error" });
       return;
     }
 
@@ -15897,7 +15898,7 @@ async function saveInboundEdit() {
 
     showToast("입고 내역이 수정되었습니다.");
   } catch (error) {
-    showToast(saved ? "수정은 저장됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 내역 수정에 실패했습니다."));
+    showToast(saved ? "수정은 저장됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 내역 수정에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {
     state.isSavingInboundEdit = false;
 
@@ -17079,13 +17080,8 @@ function setStatus(message, type = "info") {
   tableStatus.hidden = !message;
 }
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("show");
-  window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => {
-    toast.classList.remove("show");
-  }, 2200);
+function showToast(message, options) {
+  window.SeungjinToast.show(toast, message, options);
 }
 
 function escapeHtml(value) {
