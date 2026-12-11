@@ -1184,6 +1184,41 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
   return { managementId, boxCount: boxes.length, boxIds: boxes.map((box) => box.boxId) };
 }
 
+const hasCorrectionValue = value => !["", "-"].includes(text(value));
+
+function isNormalCompletedShipment(box) {
+  const status = text(box.rawStatus || box.status).replace(/\s+/g, "");
+  const type = text(box.shippingType).replace(/\s+/g, "");
+  return status === "출고완료" && ["", "정상출고"].includes(type);
+}
+
+export function getInboundProductCorrectionImpact(inbound, boxes) {
+  if (!inbound || !boxes.length) throw new ValidationError("제품을 변경할 원래 입고 내역을 찾을 수 없습니다.");
+  let shippedBoxes = 0;
+  let shippedQuantity = 0;
+  let hasShippingHistory = false;
+  for (const box of boxes) {
+    const shipped = isNormalCompletedShipment(box);
+    const history = Array.isArray(box.shippingReopenHistory) ? box.shippingReopenHistory : [];
+    const protectedHistory = isInboundCancelledBox(box) || number(box.quantity) <= 0 || box.isAdditionalProduction ||
+      hasCorrectionValue(box.sourceBoxId) || box.productionUses?.length || box.commonContainerShippingHistory?.length ||
+      box.shippingAllocations?.length || number(box.beforeDiscardQuantity) > 0 ||
+      history.some(event => !isNormalCompletedShipment(event));
+    const stored = normalizeStatus(box.rawStatus || box.status) === "보관" &&
+      !hasCorrectionValue(box.shippingDate) && !hasCorrectionValue(box.inspectionDate) &&
+      !hasCorrectionValue(box.shippingType) && number(box.inspectionQuantity) === 0;
+    if (protectedHistory || (!shipped && !stored)) {
+      throw new ValidationError("출고대기·반출·이관·검수 중이거나 공용용기 배분·폐기·생산 이력이 있는 박스는 제품을 변경할 수 없습니다.");
+    }
+    if (shipped) {
+      shippedBoxes += 1;
+      shippedQuantity += number(box.quantity);
+    }
+    hasShippingHistory ||= shipped || history.length > 0;
+  }
+  return { boxCount: boxes.length, shippedBoxes, shippedQuantity, hasShippingHistory };
+}
+
 function changeInboundProduct(payload, state, changes, now) {
   const managementId = text(payload.managementId);
   const previousProductId = text(payload.previousProductId);
@@ -1194,7 +1229,6 @@ function changeInboundProduct(payload, state, changes, now) {
   }
 
   const matches = (row, id) => text(row.managementId) === managementId && text(row.productId) === id;
-  const hasValue = (value) => !["", "-"].includes(text(value));
   const inbound = state.inbounds.find(row => matches(row, previousProductId));
   const existingTarget = state.inbounds.find(row => matches(row, productId));
   if (!inbound && existingTarget?.productCorrection?.previousProductId === previousProductId &&
@@ -1207,22 +1241,27 @@ function changeInboundProduct(payload, state, changes, now) {
   if (existingTarget || state.records.some(row => matches(row, productId)) || state.boxes.some(row => matches(row, productId))) {
     throw new ValidationError("같은 관리 ID에 이미 이 제품의 입고가 등록되어 있습니다.");
   }
-  if (boxes.some(box => normalizeStatus(box.rawStatus || box.status) !== "보관" ||
-    isInboundCancelledBox(box) || number(box.quantity) <= 0 || box.isAdditionalProduction ||
-    hasValue(box.sourceBoxId) || box.productionUses?.length || hasValue(box.shippingDate) || hasValue(box.inspectionDate) ||
-    number(box.inspectionQuantity) > 0 || hasValue(box.shippingType) || box.shippingReopenHistory?.length ||
-    box.commonContainerShippingHistory?.length || box.shippingAllocations?.length ||
-    number(box.beforeDiscardQuantity) > 0)) {
-    throw new ValidationError("출고대기·출고·검수·폐기·생산 이력이 있는 박스는 제품을 변경할 수 없습니다.");
+  const impact = getInboundProductCorrectionImpact(inbound, boxes);
+  if ((impact.hasShippingHistory || payload.expectedCorrectionRevision !== undefined) &&
+      (!payload.expectedCorrectionRevision || payload.expectedCorrectionRevision !== state.inboundProductCorrectionRevision)) {
+    throw new ValidationError("입고 또는 출고 정보가 변경되었습니다. 제품 변경을 다시 열어 확인해주세요.");
+  }
+  if (impact.shippedBoxes && !Object.hasOwn(payload, "purchaseOrderId")) {
+    throw new ValidationError("정정한 출고 수량을 반영할 발주 또는 미연결을 선택해주세요.");
   }
 
   const product = state.products.find(row => text(row.productId || row.productCode) === productId);
   if (!product) throw new ValidationError("변경할 제품을 찾을 수 없습니다.");
+  const oldProduct = state.products.find(row => text(row.productId || row.productCode) === previousProductId);
+  if (impact.hasShippingHistory && [oldProduct, product].some(item => item && commonContainerInfo(item).isCommonContainer)) {
+    throw new ValidationError("출고 이력이 있는 공용용기는 품목별 출고 내역을 확인한 후 변경할 수 있습니다.");
+  }
   const order = state.orders.find(row => text(row.purchaseOrderId) === purchaseOrderId && text(row.productId) === productId);
-  if (purchaseOrderId && (!order || [order.status, order.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status)))) {
+  const unavailableOrderStatuses = impact.hasShippingHistory ? ["취소"] : ["취소", "임의 완료", "발주완료"];
+  if (purchaseOrderId && (!order || [order.status, order.storedStatus].some(status => unavailableOrderStatuses.includes(status)))) {
     throw new ValidationError("새 제품에 연결할 발주를 확인해주세요.");
   }
-  const previousPurchaseOrderId = hasValue(inbound.purchaseOrderId) ? text(inbound.purchaseOrderId) : "";
+  const previousPurchaseOrderId = hasCorrectionValue(inbound.purchaseOrderId) ? text(inbound.purchaseOrderId) : "";
   if (payload.expectedPurchaseOrderId !== undefined && text(payload.expectedPurchaseOrderId) !== previousPurchaseOrderId) {
     throw new ValidationError("입고에 연결된 발주가 변경됐습니다. 입고 상세를 다시 열어주세요.");
   }
@@ -1238,8 +1277,15 @@ function changeInboundProduct(payload, state, changes, now) {
     purchaseOrderRound: order?.orderRound || "",
     dueDate: dash(order?.endDate)
   };
+  const correction = {
+    previousProductId, previousProductName: inbound.productName, previousClientName: inbound.clientName,
+    previousPurchaseOrderId, productId, purchaseOrderId, shippedBoxes: impact.shippedBoxes,
+    shippedQuantity: impact.shippedQuantity, at: parts.timestamp, by: text(payload.userName)
+  };
+  const previousCorrections = Array.isArray(inbound.productCorrectionHistory) ? inbound.productCorrectionHistory
+    : inbound.productCorrection ? [inbound.productCorrection] : [];
   Object.assign(inbound, productFields, {
-    productCorrection: { previousProductId, at: parts.timestamp, by: text(payload.userName) }
+    productCorrection: correction, productCorrectionHistory: [...previousCorrections, correction]
   });
   changes.inbounds.deletes.push(inboundKey(managementId, previousProductId));
   changes.inbounds.upserts.push({
@@ -1267,7 +1313,7 @@ function changeInboundProduct(payload, state, changes, now) {
   recalculateOrders(state.orders.filter(row => affectedOrders.has(text(row.purchaseOrderId))), state.inbounds, changes, parts.date);
   recalculateProductInbound(state.products, state.records, state.boxes, changes, new Set([previousProductId, productId]));
   return { managementId, productId, previousProductId, previousPurchaseOrderId, purchaseOrderId,
-    updatedBoxRows: boxes.length, savedInbound: inbound };
+    updatedBoxRows: boxes.length, shippedBoxes: impact.shippedBoxes, savedInbound: inbound };
 }
 
 export function getInboundOrderSplitPreview(state, payload) {

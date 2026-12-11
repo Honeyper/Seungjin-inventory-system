@@ -10,6 +10,7 @@ import {
   applyMutation,
   getAdditionalProductionSources,
   getInboundOrderSplitPreview,
+  getInboundProductCorrectionImpact,
   isInboundCancelledBox,
   matchesInventoryBoxQrIdentity,
   ShippingStateConflict,
@@ -512,6 +513,16 @@ async function loadInboundOrderSplitState(payload: JsonRecord, previewOnly = fal
   };
 }
 
+async function readInboundProductCorrectionSnapshot(
+  state: {inbounds: unknown[]; boxes: JsonRecord[]}, managementId: string, productId: string
+) {
+  const sameInbound = (row: JsonRecord) => row.managementId === managementId && row.productId === productId;
+  const inbound = state.inbounds.find(row => sameInbound(row as JsonRecord)) as JsonRecord | undefined;
+  const boxes = state.boxes.filter(sameInbound).sort((a, b) => String(a.boxId).localeCompare(String(b.boxId)));
+  const revision = await sha256(JSON.stringify([inbound?.purchaseOrderId, boxes]));
+  return { inbound, boxes, revision };
+}
+
 async function loadProductMutationState() {
   const [version, productRows] = await Promise.all([
     loadStateVersion(),
@@ -651,7 +662,12 @@ async function loadCanonicalState(action: string, payload: JsonRecord) {
   }
   if (action === "cancelInboundBox") return loadInboundUpdateState(payload, false, true);
   if (action === "changeInboundProduct") {
-    return loadInboundUpdateState(payload, false, true, String(payload.previousProductId).trim());
+    const managementId = String(payload.managementId).trim();
+    const previousProductId = String(payload.previousProductId).trim();
+    const state = await loadInboundUpdateState(payload, false, true, previousProductId);
+    if (!payload.expectedCorrectionRevision) return state;
+    const snapshot = await readInboundProductCorrectionSnapshot(state, managementId, previousProductId);
+    return { ...state, inboundProductCorrectionRevision: snapshot.revision };
   }
   if (action === "createInbound" || action === "updateInbound" || action === "deleteInbound") {
     return loadInboundUpdateState(payload, action === "createInbound" && !String(payload.managementId || "").trim(), action === "updateInbound");
@@ -1426,18 +1442,37 @@ async function handleRequest(request: Request) {
     return jsonResponse(request, { ok: true, data });
   }
 
-  if (action === "changeInboundProduct") {
+  if (action === "getInboundProductCorrection" || action === "changeInboundProduct") {
     if (session.user_payload.role !== "admin") {
       return jsonResponse(request, { ok: false, message: "관리자만 입고 제품을 변경할 수 있습니다." }, 403);
     }
-    const { managementId, previousProductId, productId, purchaseOrderId, expectedPurchaseOrderId } = payload;
+    const { managementId, previousProductId, productId, purchaseOrderId, expectedPurchaseOrderId, expectedCorrectionRevision } = payload;
+    if (action === "getInboundProductCorrection") {
+      if (![managementId, productId].every(value => typeof value === "string" && value.trim())) {
+        throw new ValidationError("제품을 변경할 입고를 선택해주세요.");
+      }
+      const identity = { managementId: String(managementId).trim(), productId: String(productId).trim() };
+      const state = await loadInboundQrState(identity);
+      const snapshot = await readInboundProductCorrectionSnapshot(state, identity.managementId, identity.productId);
+      return jsonResponse(request, { ok: true, data: {
+        ...getInboundProductCorrectionImpact(snapshot.inbound, snapshot.boxes),
+        currentPurchaseOrderId: snapshot.inbound?.purchaseOrderId || "",
+        revision: snapshot.revision
+      } });
+    }
     if (![managementId, previousProductId, productId].every(value => typeof value === "string" && value.trim())
       || String(productId).trim() === String(previousProductId).trim()) {
       throw new ValidationError("변경할 입고와 새 제품을 선택해주세요.");
     }
+    if (expectedCorrectionRevision !== undefined && (typeof expectedCorrectionRevision !== "string" ||
+      !/^[0-9a-f]{64}$/.test(expectedCorrectionRevision))) throw new ValidationError("제품 변경을 다시 열어주세요.");
+    if (expectedCorrectionRevision && typeof purchaseOrderId !== "string") {
+      throw new ValidationError("새 제품의 발주 또는 미연결을 선택해주세요.");
+    }
     const result = await commitCanonicalMutation(action, {
       managementId: managementId.trim(), previousProductId: previousProductId.trim(), productId: productId.trim(),
-      purchaseOrderId, expectedPurchaseOrderId, returnInventoryRows: true, userName: session.user_payload.name
+      purchaseOrderId, expectedPurchaseOrderId, expectedCorrectionRevision,
+      returnInventoryRows: true, userName: session.user_payload.name
     });
     return jsonResponse(request, { ok: true, data: result });
   }

@@ -12,6 +12,7 @@
     "getPurchaseOrders",
     "getTodayInbounds",
     "getInboundOrderSplit",
+    "getInboundProductCorrection",
     "getInventoryVersion",
     "getInventoryBoxByQr",
     "getMobilePendingShipping",

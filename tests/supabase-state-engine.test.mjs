@@ -4,8 +4,11 @@ import test from "node:test";
 import {
   applyMutation,
   buildInventoryDashboard,
+  getInboundProductCorrectionImpact,
+  matchesInventoryBoxQrIdentity,
   INBOUND_BOX_CONFIGURATION_CONFLICT
 } from "../supabase/functions/seungjin-dev-gateway/state-engine.js";
+import { buildOrderShippingLinks, summarizePurchaseOrderShipping } from "../supabase/functions/seungjin-dev-gateway/purchase-order-shipping.js";
 
 const fixedNow = new Date("2026-09-01T04:00:00.000Z");
 
@@ -123,6 +126,74 @@ test("입고 제품 변경은 관리 ID, 출력 QR, 수량, 첨부파일을 유�
   assert.deepEqual(retried.changes.inventoryBoxes.upserts, []);
   mutate(holder, "updateInbound", { ...inbound, productId: "TO", purchaseOrderId: "PO-TO", inboundTime: "14:00" });
   assert.deepEqual(holder.state.boxes[0].previousInboundProductIds, ["FROM"]);
+});
+
+test("정상출고된 박스 제품 정정은 출고 수량을 새 발주로 옮기고 검수·QR·출고일을 보존한다", () => {
+  const oldProduct = product("OLD", "이전 제품");
+  const newProduct = product("NEW", "정정 제품");
+  const holder = { state: {
+    products: [oldProduct, newProduct], orders: [oldProduct, newProduct].map(item => ({
+      productId: item.productId, purchaseOrderId: `PO-${item.productId}`,
+      totalOrderQuantity: 100, orderRound: "1차", endDate: "2026-09-10"
+    })), inbounds: [], records: [], boxes: []
+  } };
+  mutate(holder, "createInbound", {
+    managementId: "IN-EXISTING", productId: "OLD", purchaseOrderId: "PO-OLD",
+    inboundType: "정상입고", inboundDate: "2026-09-01", inboundTime: "12:00", storage: "A",
+    boxQuantity: 100, inboundBoxCount: 2
+  });
+  const shipment = {
+    rawStatus: "출고완료", status: "출고완료", quantity: 96, shippingDate: "2026-09-03",
+    shippingTime: "14:30", shippingType: "정상출고", shippingUpdatedAt: "2026-09-03 14:30:00",
+    shipper: "출고 담당자", inspectionDate: "2026-09-03", inspectionQuantity: 100, inspector: "검수 담당자",
+    defectQuantity: 4, defectReason: "찍힘", defectPhotoFolderUrl: "https://example.test/shipping-photos",
+    qrData: '{"b":"IN-EXISTING-B001","m":"IN-EXISTING","p":"OLD","n":1}',
+    shippingReopenHistory: [{ rawStatus: "출고완료", shippingType: "정상출고", shippingDate: "2026-09-02" }]
+  };
+  Object.assign(holder.state.boxes[0], shipment);
+  holder.state.orders[1].status = "발주완료";
+  holder.state.inboundProductCorrectionRevision = "loaded-revision";
+  assert.deepEqual(getInboundProductCorrectionImpact(holder.state.inbounds[0], holder.state.boxes), {
+    boxCount: 2, shippedBoxes: 1, shippedQuantity: 96, hasShippingHistory: true
+  });
+  const payload = { managementId: "IN-EXISTING", previousProductId: "OLD", productId: "NEW",
+    expectedPurchaseOrderId: "PO-OLD", purchaseOrderId: "PO-NEW", userName: "관리자" };
+  assert.throws(() => mutate(holder, "changeInboundProduct", payload), /다시 열어/);
+  assert.throws(() => mutate(holder, "changeInboundProduct", { ...payload, expectedCorrectionRevision: "stale" }), /다시 열어/);
+  const reviewed = { ...payload, expectedCorrectionRevision: "loaded-revision" };
+  assert.throws(() => mutate(holder, "changeInboundProduct", { ...reviewed, purchaseOrderId: "PO-OLD" }), /새 제품에 연결할 발주/);
+  const transferred = structuredClone(holder.state);
+  transferred.boxes[0].shippingType = "반출";
+  assert.throws(() => mutate({ state: transferred }, "changeInboundProduct", reviewed), /반출/);
+  const allocated = structuredClone(holder.state);
+  allocated.boxes[0].shippingAllocations = [{ purchaseOrderId: "PO-OLD", quantity: 96 }];
+  assert.throws(() => mutate({ state: allocated }, "changeInboundProduct", reviewed), /공용용기/);
+  const common = structuredClone(holder.state);
+  common.products[1].commonContainerProduct = "유";
+  assert.throws(() => mutate({ state: common }, "changeInboundProduct", reviewed), /공용용기/);
+
+  const summarize = state => {
+    const links = buildOrderShippingLinks(state.orders, state.inbounds.map(inbound => ({
+      purchase_order_id: inbound.purchaseOrderId, management_id: inbound.managementId, product_id: inbound.productId
+    })));
+    return summarizePurchaseOrderShipping(state.orders, links, state.boxes.map(box => ({
+      ...box, box_id: box.boxId, management_id: box.managementId, product_id: box.productId,
+      raw_status: box.rawStatus, shipping_type: box.shippingType
+    }))).map(order => order.accumulatedShippingQuantity);
+  };
+  assert.deepEqual(summarize(holder.state), [96, 0]);
+  const changed = mutate(holder, "changeInboundProduct", reviewed);
+  const box = holder.state.boxes[0];
+  assert.deepEqual(Object.fromEntries(Object.keys(shipment).map(key => [key, box[key]])), shipment);
+  assert.equal(box.productId, "NEW");
+  assert.equal(box.purchaseOrderId, "PO-NEW");
+  assert.equal(matchesInventoryBoxQrIdentity(box, {
+    boxId: box.boxId, managementId: "IN-EXISTING", productId: "OLD", boxNumber: "1"
+  }), true);
+  assert.deepEqual(changed.changes.inventoryBoxes.deletes, []);
+  assert.equal(changed.result.savedInbound.productCorrection.shippedQuantity, 96);
+  assert.deepEqual(holder.state.orders.map(order => order.accumulatedInboundQuantity), [0, 200]);
+  assert.deepEqual(summarize(holder.state), [0, 96]);
 });
 
 test("재고 목록과 박스는 같은 제품 ID의 최신 이름을 표시한다", () => {

@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"출고 이력이 있는 입고의 제품 정정", items:["입고·재고 상세보기에서 정상출고된 박스도 제품을 정정할 수 있습니다. 출고일, 수량, 검수 기록과 기존 QR은 유지됩니다."] },
   { date:"2026-12-11", title:"입고 상세보기에서 발주 나누기", items:["이미 등록된 입고의 박스를 여러 발주로 나눌 수 있습니다. 기존 박스 QR은 그대로 사용할 수 있습니다."] },
   { date:"2026-12-08", title:"입출고 계획 확인자 표시", items:["확인 체크를 저장한 계정의 이름을 표시합니다. 태블릿 조회 화면의 확인 칸에는 확인자 이름이 표시됩니다."] },
   { date:"2026-12-08", title:"태블릿 입출고 계획 조회 화면", items:["조회 전용 계정은 입출고 계획만 볼 수 있습니다. 배율은 110%까지 선택할 수 있고 전체화면을 지원합니다."] },
@@ -1004,9 +1005,11 @@ const inboundOrderSplit = window.SeungjinInboundOrderSplit?.create({
 });
 const inboundProductChangeDialog = document.querySelector("#inboundProductChangeDialog");
 const inboundProductChangeOrder = document.querySelector("#inboundProductChangeOrder");
+const inboundProductChangeImpact = document.querySelector("#inboundProductChangeImpact");
 const inboundProductChangeStatus = document.querySelector("#inboundProductChangeStatus");
 const saveInboundProductChangeButton = document.querySelector("#saveInboundProductChange");
 let inboundProductChange = null;
+let inboundProductChangePreview = null;
 
 const inventoryDiscardFromDetailButton = document.querySelector("#inventoryDiscardFromDetailButton");
 const inventoryAuditFromDetailButton = document.querySelector("#inventoryAuditFromDetailButton");
@@ -14191,50 +14194,74 @@ function openDetailInboundEdit() {
 
 async function openInboundProductChangePicker() {
   const inbound = state.activeDetailInboundRecord;
-  if (!inbound) return;
-  await Promise.all([ensureProductsLoaded(), loadPurchaseOrders()]);
-  const detail = state.activeDetailInboundRecord;
-  if (inboundDetailModal?.hidden || state.activeDetailInboundSource !== "inbound"
-    || inboundDetailModal.classList.contains("is-editing")
-    || detail?.managementId !== inbound.managementId || detail.productId !== inbound.productId) return;
-  if (!state.products.length) {
-    showToast("제품 목록을 불러오지 못했습니다.");
-    return;
+  const source = state.activeDetailInboundSource;
+  if (!inbound || changeInboundProductButton.disabled) return;
+  changeInboundProductButton.disabled = true;
+  try {
+    const [preview] = await Promise.all([
+      requestApi("getInboundProductCorrection", { managementId: inbound.managementId, productId: inbound.productId }),
+      ensureProductsLoaded(), loadPurchaseOrders()
+    ]);
+    if (!isInboundProductChangeDetail(inbound, source)) return;
+    if (!state.products.length) throw new Error("제품 목록을 불러오지 못했습니다.");
+    inboundProductChangePreview = { inbound, source, impact: preview };
+    openInboundProductPicker("inboundProductChange");
+  } catch (error) {
+    if (isInboundProductChangeDetail(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.");
+  } finally {
+    changeInboundProductButton.disabled = false;
   }
-  openInboundProductPicker("inboundProductChange");
+}
+
+function isInboundProductChangeDetail(inbound, source) {
+  const detail = state.activeDetailInboundRecord;
+  return inboundDetailModal?.hidden === false && !inboundDetailModal.classList.contains("is-editing")
+    && state.activeDetailInboundSource === source && detail?.managementId === inbound.managementId
+    && detail.productId === inbound.productId;
 }
 
 function prepareInboundProductChange(product) {
-  const inbound = state.activeDetailInboundRecord;
+  const preview = inboundProductChangePreview;
+  inboundProductChangePreview = null;
   const productId = product.productId || product.productCode;
   closeInboundProductPicker();
-  if (!inbound || !productId || productId === inbound.productId) return;
-  inboundProductChange = { inbound, productId };
+  if (!preview || !isInboundProductChangeDetail(preview.inbound, preview.source)) return;
+  const { inbound, impact } = preview;
+  if (!productId || productId === inbound.productId) return;
+  inboundProductChange = { ...preview, productId };
   document.querySelector("#inboundProductChangeSummary").textContent = `${inbound.productName} → ${product.productName}`;
+  const excluded = impact.hasShippingHistory ? ["취소"] : ["취소", "임의 완료", "발주완료"];
   const eligible = state.purchaseOrders.filter(order => order.productId === productId &&
-    !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)));
-  inboundProductChangeOrder.innerHTML = '<option value="">미연결</option>' +
+    !excluded.includes(getPurchaseOrderDisplayStatus(order)));
+  inboundProductChangeOrder.innerHTML = (impact.shippedBoxes ? '<option value="">발주 또는 미연결 선택</option>' : "") +
+    '<option value="unlinked">미연결</option>' +
     eligible.map(order => `<option value="${escapeAttribute(order.purchaseOrderId)}">${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`).join("");
-  inboundProductChangeStatus.textContent = normalizeEditableValue(inbound.purchaseOrderId)
-    ? "기존 발주 연결은 해제됩니다. 필요하면 새 제품의 발주를 선택하세요."
+  inboundProductChangeImpact.hidden = !impact.shippedBoxes;
+  inboundProductChangeImpact.textContent = impact.shippedBoxes
+    ? `정상출고 ${formatNumber(impact.shippedBoxes)}박스 · ${formatNumber(impact.shippedQuantity)} EA가 제품 정정에 포함됩니다. 출고일, 수량, 검수 기록과 기존 QR은 유지됩니다.`
     : "";
+  inboundProductChangeStatus.textContent = impact.shippedBoxes
+    ? "선택한 새 발주에 입고량과 출고량이 반영됩니다."
+    : normalizeEditableValue(impact.currentPurchaseOrderId) ? "연결할 새 제품의 발주를 선택하세요." : "";
   inboundProductChangeDialog.showModal();
 }
 
 async function saveInboundProductChange(event) {
   event.preventDefault();
   if (!inboundProductChange || saveInboundProductChangeButton.disabled) return;
-  const { inbound, productId } = inboundProductChange;
+  const { inbound, source, productId, impact } = inboundProductChange;
   const previousProductId = inbound.productId;
   const managementId = inbound.managementId;
-  const purchaseOrderId = inboundProductChangeOrder.value;
+  const purchaseOrderId = inboundProductChangeOrder.value === "unlinked" ? "" : inboundProductChangeOrder.value;
   saveInboundProductChangeButton.disabled = true;
   saveInboundProductChangeButton.textContent = "저장 중";
   const cancel = document.querySelector("#cancelInboundProductChange");
   cancel.disabled = true;
   try {
     const result = await requestApi("changeInboundProduct", {
-      managementId, previousProductId, productId, purchaseOrderId, expectedPurchaseOrderId: normalizeEditableValue(inbound.purchaseOrderId)
+      managementId, previousProductId, productId, purchaseOrderId,
+      expectedPurchaseOrderId: normalizeEditableValue(impact.currentPurchaseOrderId),
+      expectedCorrectionRevision: impact.revision
     });
     const updated = normalizeInboundDetailRecord(result.savedInbound);
     state.inboundMutationRevision = (state.inboundMutationRevision || 0) + 1;
@@ -14258,9 +14285,16 @@ async function saveInboundProductChange(event) {
       }));
     }
     renderTodayInbounds();
-    state.activeDetailInboundProductId = productId;
-    state.activeDetailInboundRecord = updated;
-    renderInboundDetail(updated);
+    if (isInboundProductChangeDetail(inbound, source)) {
+      const savedInventory = source === "inventory" ? result.savedInventoryRows?.find(row =>
+        row.managementId === managementId && row.productId === productId
+      ) : null;
+      const detail = normalizeInboundDetailRecord(mergeInboundAttachmentDetails(savedInventory || updated, [updated]));
+      state.activeDetailInboundProductId = productId;
+      state.activeDetailInboundRecord = detail;
+      renderInboundDetail(detail);
+      setInboundDetailMode("view");
+    }
     inboundProductChangeDialog.close();
     inboundProductChange = null;
     document.body.classList.add("modal-open");
@@ -14407,7 +14441,8 @@ function setInboundDetailMode(mode) {
   }
 
   if (changeInboundProductButton) {
-    changeInboundProductButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound";
+    changeInboundProductButton.hidden = isEdit || !["inbound", "inventory"].includes(state.activeDetailInboundSource)
+      || !window.SeungjinDataGateway?.canRead("getInboundProductCorrection");
   }
   if (splitInboundOrdersButton) {
     splitInboundOrdersButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound"
