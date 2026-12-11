@@ -11,7 +11,9 @@
   }
 
   const view = document.querySelector("#movementViewer");
-  const date = document.querySelector("#viewerDate");
+  const { createCalendar, todayInSeoul, shiftDate, columnsFor, sortedRows, sortHeading,
+    updateSortHeadings, nextSort } = window.SeungjinMovementPlanControls;
+  const calendar = createCalendar(document.querySelector("#viewerDate"), selectDate);
   const status = document.querySelector("#viewerStatus");
   const refresh = document.querySelector("#viewerRefresh");
   const scale = document.querySelector("#viewerScale");
@@ -20,16 +22,12 @@
   const panels = [...view.querySelectorAll("[data-plan]")];
   const scaleKey = `seungjinMovementViewerScale:${window.SEUNGJIN_CONFIG.ENV}:${session.accountId}`;
   const numbers = new Intl.NumberFormat("ko-KR");
-  const seoulDay = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit"
-  });
+  const sorting = {};
+  let date = todayInSeoul();
   let requestSequence = 0;
   let visibleDataDate = "";
-
-  function today() {
-    const fields = Object.fromEntries(seoulDay.formatToParts().map(({ type, value }) => [type, value]));
-    return `${fields.year}-${fields.month}-${fields.day}`;
-  }
+  let visibleRows;
+  let visibleEmptyMessage;
 
   function setStatus(message = "", error = false) {
     status.textContent = message;
@@ -42,38 +40,48 @@
   }
 
   function renderRows(rows, emptyMessage = "") {
-    panels.forEach(panel => {
-      const direction = panel.dataset.plan;
-      const inbound = direction === "inbound";
-      const body = panel.querySelector("tbody");
-      const items = rows?.[direction] || [];
-      body.replaceChildren();
-      for (const item of items) {
-        const row = body.insertRow();
-        const confirmation = item.confirmed ? item.confirmedBy || "완료" : "—";
-        const fields = [
-          [item.time || "—", "centered"],
-          [item.productName || "—"],
-          ...(inbound ? [[item.inboundCompany || "—"]] : []),
-          [quantity(item.quantity, "EA"), "numeric"],
-          [quantity(item.boxes, "box"), "numeric"],
-          [confirmation, item.confirmed ? "centered checked" : "centered", item.confirmed ? "" : "미확인"],
-          [item.note || "—"]
-        ];
-        fields.forEach(([value, className, label]) => {
-          const cell = row.insertCell();
-          cell.textContent = value;
-          if (className) cell.className = className;
-          if (label) cell.setAttribute("aria-label", label);
-        });
-      }
-      if (!items.length && emptyMessage) {
-        const empty = body.insertRow().insertCell();
-        empty.colSpan = inbound ? 7 : 6;
-        empty.className = "viewer-empty";
-        empty.textContent = emptyMessage;
-      }
-    });
+    visibleRows = rows;
+    visibleEmptyMessage = emptyMessage;
+    panels.forEach(renderPanel);
+  }
+
+  function renderPanel(panel) {
+    const direction = panel.dataset.plan;
+    const inbound = direction === "inbound";
+    const body = panel.querySelector("tbody");
+    const items = sortedRows(visibleRows?.[direction] || [], sorting[direction]);
+    body.replaceChildren();
+    for (const item of items) {
+      const row = body.insertRow();
+      const confirmation = item.confirmed ? item.confirmedBy || "완료" : "—";
+      const fields = [
+        [item.time || "—", "centered"],
+        [item.productName || "—"],
+        ...(inbound ? [[item.inboundCompany || "—"]] : []),
+        [quantity(item.quantity, "EA"), "numeric"],
+        [quantity(item.boxes, "box"), "numeric"],
+        [confirmation, item.confirmed ? "centered checked" : "centered", item.confirmed ? "" : "미확인"],
+        [item.note || "—"]
+      ];
+      fields.forEach(([value, className, label]) => {
+        const cell = row.insertCell();
+        cell.textContent = value;
+        if (className) cell.className = className;
+        if (label) cell.setAttribute("aria-label", label);
+      });
+    }
+    if (!items.length && visibleEmptyMessage) {
+      const empty = body.insertRow().insertCell();
+      empty.colSpan = inbound ? 7 : 6;
+      empty.className = "viewer-empty";
+      empty.textContent = visibleEmptyMessage;
+    }
+  }
+
+  function selectDate(value) {
+    date = value;
+    calendar.setDate(value);
+    void load();
   }
 
   function leave() {
@@ -83,8 +91,11 @@
 
   async function load() {
     const sequence = ++requestSequence;
-    const selectedDate = date.value;
-    if (visibleDataDate !== selectedDate) renderRows(null);
+    const selectedDate = date;
+    if (visibleDataDate !== selectedDate) {
+      panels.forEach(panel => panel.querySelector(".viewer-table-wrap").scrollTo(0, 0));
+      renderRows(null);
+    }
     setStatus("계획을 불러오는 중입니다.");
     refresh.disabled = true;
     try {
@@ -129,18 +140,27 @@
     filters.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
     panels.forEach(panel => { panel.hidden = filter !== "all" && filter !== panel.dataset.plan; });
   }));
-  view.querySelectorAll("[data-date-step]").forEach(button => button.addEventListener("click", () => {
-    if (Number(button.dataset.dateStep) < 0) date.stepDown();
-    else date.stepUp();
-    void load();
-  }));
-  date.addEventListener("change", () => {
-    if (date.value) void load();
-    else date.value = visibleDataDate || today();
+  const headingClasses = { time: "centered", center: "centered", numeric: "numeric" };
+  panels.forEach(panel => {
+    const direction = panel.dataset.plan;
+    const headings = panel.querySelector("thead tr");
+    headings.innerHTML = columnsFor(direction).map(([key, label, align]) =>
+      sortHeading(key, key === "quantity" ? "수량" : label, headingClasses[align])).join("");
+    updateSortHeadings(panel);
+    headings.addEventListener("click", event => {
+      const button = event.target.closest("[data-sort-column]");
+      if (!button) return;
+      sorting[direction] = nextSort(sorting[direction], button.dataset.sortColumn);
+      panel.querySelector(".viewer-table-wrap").scrollTop = 0;
+      updateSortHeadings(panel, sorting[direction]);
+      renderPanel(panel);
+    });
   });
+  view.querySelectorAll("[data-date-step]").forEach(button => button.addEventListener("click", () => {
+    selectDate(shiftDate(date, Number(button.dataset.dateStep)));
+  }));
   document.querySelector("#viewerToday").addEventListener("click", () => {
-    date.value = today();
-    void load();
+    selectDate(todayInSeoul());
   });
   refresh.addEventListener("click", load);
   document.querySelector("#viewerLogout").addEventListener("click", leave);
@@ -158,7 +178,6 @@
     fullscreen.textContent = document.fullscreenElement ? "전체화면 종료" : "전체화면";
   });
 
-  date.value = today();
   view.hidden = false;
-  void load();
+  selectDate(date);
 })();

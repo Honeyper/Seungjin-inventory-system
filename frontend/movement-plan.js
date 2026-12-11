@@ -4,10 +4,15 @@
   const quantityFields = new Set(["quantity", "boxes"]);
   const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const printQuantity = (value, unit) => value === "" ? unit : `${formatQuantity(value)} ${unit}`;
+  const { createCalendar, todayInSeoul: today, shiftDate, columnsFor, sortedRows, sortHeading,
+    updateSortHeadings, nextSort } = window.SeungjinMovementPlanControls;
+  const headingClasses = {
+    time: "movement-plan-text-heading", text: "movement-plan-text-heading",
+    numeric: "movement-plan-number-heading", center: "movement-plan-center-heading"
+  };
 
-  function create({ view, today, request, chooseProduct, getProductByCode, escape, storageKey, confirmingUser }) {
-    const dateInput = view.querySelector("#movementPlanDate");
-    const weekday = view.querySelector("#movementPlanWeekday");
+  function create({ view, request, chooseProduct, getProductByCode, escape, storageKey, confirmingUser }) {
+    const calendar = createCalendar(view.querySelector("#movementPlanDate"), value => void showDate(value));
     const tables = view.querySelector("#movementPlanTables");
     const status = view.querySelector("#movementPlanStatus");
     const save = view.querySelector("[data-movement-save]");
@@ -16,6 +21,7 @@
     const reload = view.querySelector("[data-movement-reload]");
     const viewButtons = view.querySelectorAll("[data-movement-view]");
     const days = new Map();
+    const sorting = {};
     const dateKey = `${storageKey}:date`;
     let date = readStored(dateKey) || today();
     let active = false;
@@ -70,6 +76,10 @@
       return row.inboundCompany ?? (row.productId ? getProductByCode(row.productId)?.clientName || "" : "");
     }
 
+    function displayedRows(direction, rows) {
+      return sortedRows(rows, sorting[direction], inboundCompany);
+    }
+
     function refreshInboundCompanies() {
       tables.querySelectorAll('[data-movement-field="inboundCompany"][readonly]').forEach(input => {
         const row = findRow(current(), input.closest("[data-movement-row]").dataset.movementRow);
@@ -114,7 +124,7 @@
         .map(([direction, heading]) => {
           const isInbound = direction === "inbound";
           const headers = ["시간", "제품명", ...(isInbound ? ["입고처"] : []), "수량 (EA)", "박스", "확인", "특이사항"];
-          const rows = day.rows[direction].filter(hasRowContent).map(row => {
+          const rows = displayedRows(direction, day.rows[direction]).filter(hasRowContent).map(row => {
             const values = [row.time || "__:__", row.productName, ...(isInbound ? [inboundCompany(row)] : []),
               printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? row.confirmedBy || "완료" : "", row.note];
             return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
@@ -132,12 +142,14 @@
     function render() {
       const day = current();
       const canEdit = day?.loaded && !day.saving;
-      const scrollPositions = Array.from(tables.querySelectorAll(".movement-plan-table-wrap"), wrapper => wrapper.scrollTop);
-      dateInput.value = date;
-      weekday.textContent = new Intl.DateTimeFormat("ko-KR", { weekday: "short" }).format(new Date(`${date}T12:00:00`));
+      const scrollPositions = Array.from(tables.querySelectorAll(".movement-plan-table-wrap"),
+        wrapper => [wrapper.scrollLeft, wrapper.scrollTop]);
+      calendar.setDate(date);
       tables.innerHTML = Object.entries(directions).map(([direction, title]) => {
-        const rows = day?.rows[direction] || [];
+        const rows = displayedRows(direction, day?.rows[direction] || []);
         const isInbound = direction === "inbound";
+        const columns = columnsFor(direction);
+        const sort = sorting[direction];
         return `<section class="production-plan-panel movement-plan-section" data-movement-section="${direction}" aria-labelledby="movement-${direction}-title">
           <div class="production-plan-section-heading">
             <h2 id="movement-${direction}-title">${title}</h2>
@@ -145,18 +157,27 @@
               <i class="ti ti-plus" aria-hidden="true"></i> ${direction === "inbound" ? "입고" : "출고"} 추가
             </button>
           </div>
+          <div class="movement-plan-compact-sort">
+            <select data-compact-sort aria-label="${title} 정렬 기준">
+              <option value="">정렬 기준</option>
+              ${columns.map(([key, label]) => `<option value="${key}"${sort?.key === key ? " selected" : ""}>${label}</option>`).join("")}
+            </select>
+            <button type="button" data-compact-sort-direction aria-label="${title} ${sort?.descending ? "오름차순" : "내림차순"} 정렬" ${sort?.key ? "" : "disabled"}>${sort?.descending ? "↓" : "↑"}</button>
+          </div>
           <div class="production-plan-table-wrap movement-plan-table-wrap" tabindex="0" role="region" aria-label="${title} 표">
             <table class="production-plan-table movement-plan-table${isInbound ? " movement-plan-inbound-table" : ""}" role="table" aria-labelledby="movement-${direction}-title">
               <colgroup><col class="movement-plan-time"><col>${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-boxes"><col class="movement-plan-confirm"><col class="movement-plan-note"><col class="movement-plan-remove"></colgroup>
-              <thead><tr><th scope="col" class="movement-plan-text-heading">시간</th><th scope="col" class="movement-plan-text-heading">제품명</th>${isInbound ? '<th scope="col" class="movement-plan-text-heading">입고처</th>' : ""}<th scope="col" class="movement-plan-number-heading">수량 (EA)</th><th scope="col" class="movement-plan-number-heading">박스</th><th scope="col">확인</th><th scope="col" class="movement-plan-text-heading">특이사항</th><th scope="col" aria-label="삭제"></th></tr></thead>
+              <thead><tr>${columns.map(([key, label, align]) => sortHeading(key, label, headingClasses[align])).join("")}<th scope="col" aria-label="삭제"></th></tr></thead>
               <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
             </table>
           </div>
         </section>`;
       }).join("");
       updatePlanView();
+      tables.querySelectorAll("[data-movement-section]").forEach(panel => updateSortHeadings(panel, sorting[panel.dataset.movementSection]));
       tables.querySelectorAll(".movement-plan-table-wrap").forEach((wrapper, index) => {
-        wrapper.scrollTop = scrollPositions[index] || 0;
+        const [left, top] = scrollPositions[index] || [0, 0];
+        wrapper.scrollTo(left, top);
       });
       updateStatus();
     }
@@ -188,6 +209,7 @@
     }
 
     async function showDate(value, force = false) {
+      if (value !== date) tables.querySelectorAll(".movement-plan-table-wrap").forEach(wrapper => wrapper.scrollTo(0, 0));
       date = value;
       writeStored(dateKey, date);
       const existing = days.get(value);
@@ -300,14 +322,8 @@
       }
     }
 
-    dateInput.addEventListener("change", () => {
-      if (dateInput.value && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) void showDate(dateInput.value);
-      else dateInput.value = date;
-    });
     view.querySelectorAll("[data-movement-date-step]").forEach(button => button.addEventListener("click", () => {
-      const next = new Date(`${date}T12:00:00Z`);
-      next.setUTCDate(next.getUTCDate() + Number(button.dataset.movementDateStep));
-      void showDate(next.toISOString().slice(0, 10));
+      void showDate(shiftDate(date, Number(button.dataset.movementDateStep)));
     }));
     view.querySelector("[data-movement-today]").addEventListener("click", () => void showDate(today()));
     viewButtons.forEach(button => button.addEventListener("click", () => {
@@ -324,6 +340,20 @@
       const day = current();
       if (day?.error === "load") void showDate(date);
       else if (!day?.dirty || window.confirm("이 날짜의 저장하지 않은 변경사항을 지우고 다시 불러올까요?")) void showDate(date, true);
+    });
+
+    function sortPanel(panel, sort, focusSelector) {
+      const direction = panel.dataset.movementSection;
+      sorting[direction] = sort;
+      panel.querySelector(".movement-plan-table-wrap").scrollTop = 0;
+      render();
+      tables.querySelector(`[data-movement-section="${direction}"] ${focusSelector}`)?.focus({ preventScroll: true });
+    }
+
+    tables.addEventListener("change", event => {
+      const control = event.target;
+      if (!control.matches("[data-compact-sort]")) return;
+      sortPanel(control.closest("[data-movement-section]"), { key: control.value, descending: false }, "[data-compact-sort]");
     });
 
     tables.addEventListener("input", event => {
@@ -363,14 +393,24 @@
 
     tables.addEventListener("click", event => {
       const button = event.target.closest("button");
+      if (!button) return;
+      if (button.matches("[data-sort-column], [data-compact-sort-direction]")) {
+        const panel = button.closest("[data-movement-section]");
+        const previous = sorting[panel.dataset.movementSection];
+        const field = button.dataset.sortColumn || previous?.key;
+        if (!field) return;
+        const selector = button.dataset.sortColumn ? `[data-sort-column="${field}"]` : "[data-compact-sort-direction]";
+        sortPanel(panel, nextSort(previous, field), selector);
+        return;
+      }
       const day = current();
-      if (!button || !day?.loaded || day.saving) return;
+      if (!day?.loaded || day.saving) return;
       const direction = button.dataset.movementAdd;
       if (direction) {
         const rows = day.rows[direction];
         if (rows.length >= maxRows) return;
         const id = crypto.randomUUID();
-        rows.push({ id, time: rows.at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
+        rows.push({ id, time: displayedRows(direction, rows).at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
         if (!persistDraft(day) && !day.error) day.message = "이 탭에 임시 보관할 수 없습니다.";
         render();
         void saveDay({ automatic: true }).finally(() => {

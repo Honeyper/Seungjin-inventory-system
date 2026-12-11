@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"입출고 계획 달력과 표 정렬", items:["태블릿에서 한국어 날짜와 달력을 표시합니다. 계획별 표 안에서 스크롤하고 열 제목으로 정렬할 수 있습니다."] },
   { date:"2026-12-11", title:"출고 이력이 있는 입고의 제품 정정", items:["입고·재고 상세보기에서 정상출고된 박스도 제품을 정정할 수 있습니다. 출고일, 수량, 검수 기록과 기존 QR은 유지됩니다."] },
   { date:"2026-12-11", title:"입고 상세보기에서 발주 나누기", items:["이미 등록된 입고의 박스를 여러 발주로 나눌 수 있습니다. 기존 박스 QR은 그대로 사용할 수 있습니다."] },
   { date:"2026-12-08", title:"입출고 계획 확인자 표시", items:["확인 체크를 저장한 계정의 이름을 표시합니다. 태블릿 조회 화면의 확인 칸에는 확인자 이름이 표시됩니다."] },
@@ -3052,7 +3053,6 @@ initializeProductionPlan();
 let selectMovementPlanProduct;
 const movementPlan = window.SeungjinMovementPlan?.create({
   view: document.querySelector("#movementPlanView"),
-  today: getLocalDateInputValue,
   request: requestApi,
   getProductByCode,
   escape: escapeAttribute,

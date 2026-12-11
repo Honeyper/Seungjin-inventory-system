@@ -6,6 +6,15 @@
   flex-wrap: wrap;
 }
 
+.movement-plan-toolbar .production-plan-date-control .movement-date-trigger {
+  width: auto;
+  padding-inline: 0.7rem;
+}
+
+.movement-date-trigger i { color: var(--accent); }
+
+.movement-plan-compact-sort { display: none; }
+
 .movement-plan-toolbar-actions {
   display: flex;
   gap: 0.5rem;
@@ -151,6 +160,8 @@
 
 .movement-plan-table .movement-plan-text-heading { padding-inline-start: 0.95rem; text-align: start; }
 .movement-plan-table .movement-plan-number-heading { padding-inline-end: 0.95rem; text-align: end; }
+.movement-plan-number-heading .movement-column-sort { flex-direction: row-reverse; }
+.movement-plan-center-heading .movement-column-sort { justify-content: center; }
 
 .movement-plan-table td {
   font-size: calc(0.78rem + var(--movement-plan-text-increase));
@@ -257,9 +268,14 @@
 
 }
 
-@media (orientation: landscape) and (min-width: 720px) and (max-width: 1360px) {
-  .movement-plan-view {
-    --movement-plan-text-increase: 0.5pt;
+@media (min-width: 540px) and (max-width: 1360px) and (min-height: 420px) {
+  .admin-root .admin-shell:has(> .admin-main > .movement-plan-view:not([hidden])) {
+    height: calc(100dvh / var(--tablet-admin-scale, 1));
+    min-height: 0;
+  }
+
+  .admin-main:has(> .movement-plan-view:not([hidden])) {
+    overflow: hidden;
   }
 
   .movement-plan-view:not([hidden]),
@@ -268,11 +284,18 @@
     flex-direction: column;
   }
 
-  .movement-plan-view { height: 100%; }
+  .movement-plan-view { height: 100%; min-height: 0; }
 
   .movement-plan-view .production-plan-shell {
-    flex: 1 0 0;
-    min-height: 15rem;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .movement-plan-view > .management-page-heading,
+  .movement-plan-toolbar,
+  .movement-plan-feedback,
+  .movement-plan-section .production-plan-section-heading {
+    flex-shrink: 0;
   }
 
   .movement-plan-view .movement-plan-feedback {
@@ -281,14 +304,10 @@
 
   #movementPlanTables {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 1fr);
     flex: 1;
     min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  #movementPlanTables:not([data-plan-view="all"]) {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .movement-plan-section:not([hidden]) {
@@ -298,20 +317,51 @@
     flex-direction: column;
   }
 
-  .movement-plan-section + .movement-plan-section {
-    border-top: 0;
-  }
-
-  #movementPlanTables[data-plan-view="all"] .movement-plan-section + .movement-plan-section {
-    border-left: 1px solid var(--line);
-  }
-
   .movement-plan-table-wrap {
     flex: 1;
     min-height: 0;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (orientation: landscape) and (any-pointer: coarse) and (min-width: 720px) and (max-width: 1360px) {
+  .movement-plan-view { --movement-plan-text-increase: 0.5pt; }
+
+  #movementPlanTables[data-plan-view="all"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #movementPlanTables[data-plan-view="all"] .movement-plan-section + .movement-plan-section {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  #movementPlanTables[data-plan-view="all"] .movement-plan-compact-sort {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .movement-plan-compact-sort select,
+  .movement-plan-compact-sort button {
+    min-height: 2.15rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid #d7e0eb;
+    border-radius: 0.35rem;
+    color: var(--navy-dark);
+    background: #fff;
+    font-size: 0.85rem;
+  }
+
+  .movement-plan-compact-sort button { min-width: 2.15rem; cursor: pointer; }
+  .movement-plan-compact-sort button:disabled { opacity: 0.55; cursor: default; }
+
+  #movementPlanTables[data-plan-view="all"] .movement-plan-table-wrap {
     border: 0;
     border-radius: 0;
-    scrollbar-width: thin;
   }
 
   #movementPlanTables[data-plan-view="all"] .movement-plan-table,

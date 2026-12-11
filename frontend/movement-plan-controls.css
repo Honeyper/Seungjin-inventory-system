@@ -1,0 +1,84 @@
+.movement-date-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.movement-calendar {
+  box-sizing: border-box;
+  width: min(24rem, calc((100vw - 2rem) / var(--tablet-admin-scale, var(--viewer-scale, 1))));
+  max-height: calc((100dvh - 1.5rem) / var(--tablet-admin-scale, var(--viewer-scale, 1)));
+  padding: 1rem;
+  border: 1px solid #d6e2f1;
+  border-radius: 0.7rem;
+  color: #102a55;
+  background: #fff;
+  box-shadow: 0 1rem 2.5rem rgba(8, 31, 69, 0.18);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.movement-calendar::backdrop { background: rgba(16, 33, 56, 0.36); }
+
+.movement-calendar-heading,
+.movement-calendar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.movement-calendar button {
+  min-height: 2.65rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.movement-calendar-heading button,
+.movement-calendar-actions button {
+  min-width: 2.65rem;
+  padding: 0.2rem 0.65rem;
+  border-color: #d6e2f1;
+}
+
+.movement-calendar-week,
+.movement-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.18rem;
+}
+
+.movement-calendar-week { margin-top: 0.75rem; color: #516680; text-align: center; font-size: 0.85rem; }
+.movement-calendar-days { margin-top: 0.25rem; }
+.movement-calendar-days button { min-width: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.movement-calendar-days button:hover,
+.movement-calendar-days button[aria-current="date"] { background: #edf4ff; border-color: #c6dcff; }
+.movement-calendar-days button[aria-pressed="true"] { color: #fff; background: #153e7a; border-color: #153e7a; }
+.movement-calendar-actions { justify-content: flex-end; margin-top: 0.75rem; }
+
+.movement-column-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.movement-column-sort span { color: #536c89; font-size: 0.86em; }
+[aria-sort] > .movement-column-sort { color: #153e7a; font-weight: 700; }
+[aria-sort] > .movement-column-sort span { color: #153e7a; }
+.movement-column-sort:focus-visible, .movement-calendar button:focus-visible { outline: 2px solid #2961af; outline-offset: 2px; }

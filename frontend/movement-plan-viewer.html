@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#f5f7fa">
     <title>입출고 계획 | 승진</title>
     <link rel="manifest" href="./admin.webmanifest">
-    <link rel="stylesheet" href="./movement-plan-viewer.css?v=20261208-r224-r225-r227">
+    <link rel="stylesheet" href="./movement-plan-controls.css?v=20261211-r230">
+    <link rel="stylesheet" href="./movement-plan-viewer.css?v=20261211-r230">
     <link rel="icon" href="./assets/seungjin-symbol.svg" type="image/svg+xml">
   </head>
   <body>
@@ -15,7 +16,7 @@
         <h1>입출고 계획</h1>
         <div class="viewer-date">
           <button type="button" data-date-step="-1" aria-label="이전 날짜">‹</button>
-          <input type="date" id="viewerDate" aria-label="계획 날짜">
+          <button class="movement-date-trigger" id="viewerDate" type="button" aria-haspopup="dialog" aria-expanded="false"><span data-date-label>날짜 선택</span></button>
           <button type="button" data-date-step="1" aria-label="다음 날짜">›</button>
           <button type="button" id="viewerToday">오늘</button>
         </div>
@@ -51,11 +52,7 @@
                 <col class="viewer-time"><col><col class="viewer-company"><col class="viewer-quantity">
                 <col class="viewer-boxes"><col class="viewer-confirmation"><col class="viewer-note">
               </colgroup>
-              <thead><tr>
-                <th scope="col" class="centered">시간</th><th scope="col">제품명</th><th scope="col">입고처</th>
-                <th scope="col" class="numeric">수량</th><th scope="col" class="numeric">박스</th>
-                <th scope="col" class="centered">확인</th><th scope="col">특이사항</th>
-              </tr></thead>
+              <thead><tr></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -68,10 +65,7 @@
                 <col class="viewer-time"><col><col class="viewer-quantity">
                 <col class="viewer-boxes"><col class="viewer-confirmation"><col class="viewer-note">
               </colgroup>
-              <thead><tr>
-                <th scope="col" class="centered">시간</th><th scope="col">제품명</th><th scope="col" class="numeric">수량</th>
-                <th scope="col" class="numeric">박스</th><th scope="col" class="centered">확인</th><th scope="col">특이사항</th>
-              </tr></thead>
+              <thead><tr></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -81,6 +75,7 @@
     <script src="./config.js"></script>
     <script src="./http-client.js?v=20260918-reliability-r20-performance-r177"></script>
     <script src="./supabase-gateway.js?v=20261208-r224"></script>
-    <script src="./movement-plan-viewer.js?v=20261208-r224-r225-r227"></script>
+    <script src="./movement-plan-controls.js?v=20261211-r230"></script>
+    <script src="./movement-plan-viewer.js?v=20261211-r230"></script>
   </body>
 </html>
