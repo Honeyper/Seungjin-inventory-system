@@ -1397,7 +1397,7 @@ async function loadShippingDashboard(options = {}) {
       if (loadRevision !== (state.shippingMutationRevision || 0)) return false;
       if (options.silent) {
         if (!options.suppressToast) {
-          showToast(error.message || "출고 목록을 불러오지 못했습니다.");
+          showToast(error.message || "출고 목록을 불러오지 못했습니다.", { type: "error" });
         }
         return false;
       }
@@ -1578,11 +1578,24 @@ function handleShippingSortMenuClick(event) {
   }
 
   event.stopPropagation();
-  state.shippingSortMode = button.dataset.shippingSort || "scannedBoxes";
+  const previousSort = state.shippingSortMode;
+  const nextSort = button.dataset.shippingSort || "scannedBoxes";
+  const sortRevision = (state.shippingSortRevision || 0) + 1;
+  state.shippingSortRevision = sortRevision;
+  state.shippingSortMode = nextSort;
   applyShippingFilters();
   closeShippingSortMenu();
-  const option = SHIPPING_SORT_OPTIONS.find((entry) => entry.key === state.shippingSortMode);
-  showToast(`${option?.label || "필터"}으로 정렬했습니다.`);
+  const option = SHIPPING_SORT_OPTIONS.find((entry) => entry.key === nextSort);
+  showToast(`${option?.label || "필터"}으로 정렬했습니다.`, {
+    type: "success",
+    undo: previousSort !== nextSort ? () => {
+      if (state.shippingSortRevision !== sortRevision) return false;
+      state.shippingSortRevision++;
+      state.shippingSortMode = previousSort;
+      applyShippingFilters();
+      return true;
+    } : undefined
+  });
 }
 
 function sortShippingRows(rows) {
@@ -3088,7 +3101,7 @@ async function handleInventoryMoveCardAction(item, mode = "single") {
         showToast(`${actionLabel}이 완료되었습니다.`);
         void loadShippingDashboard({ silent: true });
       } catch (error) {
-        showToast(error.message || `${actionLabel} 중 문제가 발생했습니다.`);
+        showToast(error.message || `${actionLabel} 중 문제가 발생했습니다.`, { type: "error" });
       }
     }
   });
@@ -3962,7 +3975,7 @@ async function handleConfirmShipping() {
     }
     void loadShippingDashboard({ silent: true });
   } catch (error) {
-    showToast(error.message || (action === "cancelCompleted" ? "출고 취소 중 문제가 발생했습니다." : action === "cancelPending" ? "출고대기 취소 중 문제가 발생했습니다." : action === "pending" ? "출고대기 등록 중 문제가 발생했습니다." : "출고 처리 중 문제가 발생했습니다."));
+    showToast(error.message || (action === "cancelCompleted" ? "출고 취소 중 문제가 발생했습니다." : action === "cancelPending" ? "출고대기 취소 중 문제가 발생했습니다." : action === "pending" ? "출고대기 등록 중 문제가 발생했습니다." : "출고 처리 중 문제가 발생했습니다."), { type: "error" });
   } finally {
     state.isCompletingShipping = false;
     renderSearchShippingAction();
@@ -4018,7 +4031,7 @@ async function handleCompleteScannedShipping(action = "complete") {
       showToast(errors[0] || (isPendingAction ? "출고대기로 등록된 박스가 없습니다." : "출고 처리된 박스가 없습니다."));
     }
   } catch (error) {
-    showToast(error.message || (isPendingAction ? "출고대기 등록 중 문제가 발생했습니다." : "출고 처리 중 문제가 발생했습니다."));
+    showToast(error.message || (isPendingAction ? "출고대기 등록 중 문제가 발생했습니다." : "출고 처리 중 문제가 발생했습니다."), { type: "error" });
   } finally {
     state.isCompletingShipping = false;
     updateScannerActionLabels();
@@ -4804,7 +4817,7 @@ async function completeMissingInventoryAdjustment(plan) {
     }
     await loadShippingDashboard({ silent: true });
   } catch (error) {
-    showToast(error.message || "재고 실물 확인 중 문제가 발생했습니다.");
+    showToast(error.message || "재고 실물 확인 중 문제가 발생했습니다.", { type: "error" });
   } finally {
     state.isCompletingShipping = false;
     updateScannerActionLabels();
@@ -5112,7 +5125,7 @@ async function handleCompleteScannedInventoryShipping(mode) {
       showToast(errors[0] || `${actionLabel} 처리된 박스가 없습니다.`);
     }
   } catch (error) {
-    showToast(error.message || `${actionLabel} 처리 중 문제가 발생했습니다.`);
+    showToast(error.message || `${actionLabel} 처리 중 문제가 발생했습니다.`, { type: "error" });
   } finally {
     state.isCompletingShipping = false;
     updateScannerActionLabels();
@@ -5227,7 +5240,7 @@ async function handleCompleteScannedInventoryDiscard(discardMemo) {
       showToast(errors[0] || "폐기 처리된 박스가 없습니다.");
     }
   } catch (error) {
-    showToast(error.message || "박스 폐기 중 문제가 발생했습니다.");
+    showToast(error.message || "박스 폐기 중 문제가 발생했습니다.", { type: "error" });
   } finally {
     state.isCompletingShipping = false;
     updateScannerActionLabels();
@@ -6670,7 +6683,7 @@ async function drainHardwareScannerQueue(session) {
       if (session !== state.hardwareScannerSession) return;
     } catch (error) {
       if (session !== state.hardwareScannerSession) return;
-      showToast(error?.message || "QR 처리에 실패했습니다. 해당 박스를 다시 스캔해주세요.");
+      showToast(error?.message || "QR 처리에 실패했습니다. 해당 박스를 다시 스캔해주세요.", { type: "error" });
     }
     processed += 1;
     // Yield in batches so keyboard events keep arriving even with a cached dashboard.
@@ -6798,7 +6811,7 @@ async function handleQrValue(rawValue, options = {}) {
   } catch (error) {
     if (!isCurrentScan()) return;
     setScannerHelp(error.message || "스캔한 제품 정보를 확인하지 못했습니다.");
-    showToast(error.message || "제품 정보를 확인하지 못했습니다.");
+    showToast(error.message || "제품 정보를 확인하지 못했습니다.", { type: "error" });
   } finally {
     const releaseProcessing = () => {
       state.scannerLastValue = "";
@@ -8205,13 +8218,8 @@ function syncLoginFieldStates() {
   }
 }
 
-function showToast(message) {
-  elements.toast.textContent = message;
-  elements.toast.classList.add("show");
-  window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => {
-    elements.toast.classList.remove("show");
-  }, 2400);
+function showToast(message, options) {
+  window.SeungjinToast.show(elements.toast, message, options);
 }
 
 function getShippingKey(item) {

@@ -1,0 +1,205 @@
+/* Lucian UX/UI Prompt #435 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435 */
+.u435 {
+  --ux-surface: var(--mobile-panel, var(--surface, #fff));
+  --ux-surface-2: var(--mobile-panel-subtle, var(--surface-soft, #f5f8fc));
+  --ux-surface-3: #e9eef6;
+  --ux-ink: var(--ink, #172234);
+  --ux-ink-2: #65748a;
+  --ux-line-2: var(--mobile-border-strong, var(--line, #dbe2ec));
+  --ux-accent: var(--accent, #2563eb);
+  --ux-mint: #087e5b;
+  --ux-danger: #c4314b;
+  --ux-icon-ink: #fff;
+  --ux-shadow: rgba(40, 30, 80, .14);
+  --ux-shadow-strong: rgba(40, 30, 80, .3);
+  --ux-ease: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .u435 {
+    color-scheme: dark;
+    --u435-surface: #1a1b25;
+    --u435-surface-2: #252632;
+    --u435-surface-3: #343545;
+    --u435-ink: #f4f0e8;
+    --u435-muted: #bebac8;
+    --u435-line: rgba(255, 255, 255, .16);
+    --u435-accent: #a3c7ff;
+    --u435-mint: #7ee8c0;
+    --u435-danger: #ff7d8c;
+    --u435-icon-ink: #13141c;
+    --u435-shadow: rgba(0, 0, 0, .45);
+    --u435-shadow-strong: rgba(0, 0, 0, .72);
+  }
+}
+:root[data-theme="dark"] .u435 {
+  color-scheme: dark;
+  --u435-surface: #1a1b25;
+  --u435-surface-2: #252632;
+  --u435-surface-3: #343545;
+  --u435-ink: #f4f0e8;
+  --u435-muted: #bebac8;
+  --u435-line: rgba(255, 255, 255, .16);
+  --u435-accent: #a3c7ff;
+  --u435-mint: #7ee8c0;
+  --u435-danger: #ff7d8c;
+  --u435-icon-ink: #13141c;
+  --u435-shadow: rgba(0, 0, 0, .45);
+  --u435-shadow-strong: rgba(0, 0, 0, .72);
+}
+.u435, .u435 * { box-sizing: border-box; }
+.u435 .u435-rg {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) auto;
+  z-index: 1300;
+  width: min(360px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  color: var(--u435-ink, var(--ux-ink));
+  background: transparent;
+  pointer-events: none;
+}
+.u435.u435-mobile .u435-rg {
+  inset: auto 0 calc(86px + env(safe-area-inset-bottom)) 0;
+  margin-inline: auto;
+}
+.u435 .u435-rg.is-open { pointer-events: auto; }
+.u435 .u435-rg[hidden] { display: none; }
+.u435 .u435-t {
+  --u435-tone: var(--u435-accent, var(--ux-accent));
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 56px;
+  padding: 10px 9px 10px 14px;
+  border-radius: 16px;
+  color: var(--u435-ink, var(--ux-ink));
+  background: var(--u435-surface, var(--ux-surface));
+  box-shadow: 0 0 0 1px var(--u435-line, var(--ux-line-2)), 0 14px 30px -14px var(--u435-shadow-strong, var(--ux-shadow-strong)), 0 2px 6px -2px var(--u435-shadow, var(--ux-shadow));
+  transform-origin: 50% 100%;
+  transform: translate3d(var(--x, 0px), var(--y, 0px), 0) scale(var(--s, 1));
+  opacity: var(--o, 1);
+  transition: transform .62s cubic-bezier(.3, 1.42, .52, 1), opacity .3s var(--ux-ease);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  pointer-events: auto;
+}
+.u435 .u435-t[data-type="success"] { --u435-tone: var(--u435-mint, var(--ux-mint)); }
+.u435 .u435-t[data-type="error"] { --u435-tone: var(--u435-danger, var(--ux-danger)); }
+.u435 .u435-t[data-type="undone"] { --u435-tone: var(--u435-muted, var(--ux-ink-2)); }
+.u435 .u435-t.is-dragging { transition: none; cursor: grabbing; }
+.u435 .u435-t.is-back,
+.u435 .u435-t.is-leaving { pointer-events: none; }
+.u435 .u435-t > * { transition: opacity .25s var(--ux-ease); }
+.u435 .u435-t.is-back > * { opacity: 0; }
+.u435 .u435-icon {
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--u435-tone);
+  color: var(--u435-icon-ink, var(--ux-icon-ink));
+}
+.u435 .u435-icon svg,
+.u435 .u435-close svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.u435 .is-entering .u435-icon { animation: u435-pop .5s cubic-bezier(.34, 1.7, .5, 1) .08s both; }
+.u435 .is-entering[data-type="success"] .u435-icon path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  animation: u435-draw .4s var(--ux-ease) .22s forwards;
+}
+@keyframes u435-pop { from { transform: scale(.3); } }
+@keyframes u435-draw { to { stroke-dashoffset: 0; } }
+.u435 .u435-message {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.u435 .u435-message.is-updated { animation: u435-message-in .35s var(--ux-ease); }
+@keyframes u435-message-in { from { opacity: 0; transform: translateY(7px); filter: blur(3px); } }
+.u435 .u435-undo,
+.u435 .u435-close {
+  display: grid;
+  flex: none;
+  min-height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.u435 .u435-undo {
+  padding: 0 9px;
+  color: inherit;
+  background: var(--u435-surface-2, var(--ux-surface-2));
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.u435 .u435-undo:hover { background: var(--u435-surface-3, var(--ux-surface-3)); }
+.u435 .u435-close {
+  width: 32px;
+  padding: 0;
+  color: var(--u435-muted, var(--ux-ink-2));
+  background: transparent;
+}
+.u435 .u435-close:hover { background: var(--u435-surface-2, var(--ux-surface-2)); }
+.u435 :is(.u435-undo, .u435-close):focus-visible {
+  outline: 2px solid var(--u435-accent, var(--ux-accent));
+  outline-offset: 1px;
+}
+.u435 .u435-progress {
+  position: absolute;
+  inset: auto 16px 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.u435 .u435-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--u435-tone);
+  opacity: .75;
+  transform-origin: left;
+  animation: u435-countdown var(--duration, 4500ms) linear forwards;
+}
+.u435 .is-open .u435-progress i { animation-play-state: paused; }
+@keyframes u435-countdown { to { transform: scaleX(0); } }
+.u435 .u435-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .u435 .u435-t, .u435 .u435-t * {
+    animation: none !important;
+    transition: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .u435 .u435-progress { display: none; }
+}

@@ -1971,31 +1971,6 @@ img {
   border-right: 0;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(86px + env(safe-area-inset-bottom));
-  z-index: 150;
-  width: min(calc(100vw - 32px), 360px);
-  padding: 14px 15px;
-  border-radius: 12px;
-  color: #fff;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 400;
-  background: rgba(6, 31, 76, 0.96);
-  box-shadow: 0 14px 28px rgba(6, 31, 76, 0.22);
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 10px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-.toast.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
 @media (max-width: 374px) {
   .screen {
     padding-left: 14px;
@@ -8378,13 +8353,6 @@ body {
 .box-picker-footer .secondary-action {
   min-height: 44px;
   border-radius: 9px;
-}
-
-.toast {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: var(--mobile-navy);
-  box-shadow: 0 16px 34px rgba(4, 29, 70, 0.24);
 }
 
 /* Scanner overlay uses the same visual vocabulary while keeping its workflow. */
