@@ -5,6 +5,8 @@ import test from "node:test";
 const adminHtml = await readFile(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const adminSource = await readFile(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const stylesSource = await readFile(new URL("../frontend/styles.css", import.meta.url), "utf8");
+const usageStyles = await readFile(new URL("../frontend/notification-panel.css", import.meta.url), "utf8");
+const usagePanel = await readFile(new URL("../frontend/usage-panel.js", import.meta.url), "utf8");
 const gatewaySource = await readFile(new URL("../frontend/supabase-gateway.js", import.meta.url), "utf8");
 const edgeSource = await readFile(new URL("../supabase/functions/seungjin-dev-gateway/index.ts", import.meta.url), "utf8");
 const migrationSource = await readFile(
@@ -14,6 +16,9 @@ const migrationSource = await readFile(
 
 test("알림창에서 서버 종류에 맞는 실제 사용량과 백업 결과를 표시한다", () => {
   assert.match(adminHtml, /id="backupNotificationTitle">알림<\/h2>/);
+  assert.match(usageStyles, /\.u299 .*usage-tone="warning"/);
+  assert.match(usagePanel, /ratio >= \.8 \? "warning"/);
+  assert.match(adminHtml, /aria-checked="false" data-usage-forecast-toggle/);
   assert.match(adminHtml, /id="backupNotificationList"/);
   assert.match(adminHtml, /id="updateHistoryTabPanel"/);
   assert.doesNotMatch(adminHtml, /id="serverUsageCard"/);

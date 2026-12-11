@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },
   { date:"2026-12-11", title:"저장 및 실패 알림 개선", items:["PC와 모바일 알림을 최대 세 장까지 표시합니다. 마우스를 올리거나 키보드로 선택하면 펼쳐지고, 옆으로 밀거나 닫기 버튼으로 없앨 수 있습니다."] },
   { date:"2026-12-11", title:"상세보기 제품 변경 위치 개선", items:["입고·재고 상세보기에서 제품명 옆 연필 아이콘으로 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
@@ -1492,6 +1493,7 @@ document.addEventListener("click", (event) => {
 });
 
 const backupNotificationReadSignatures = new Set();
+const dismissedBackupNotificationSignatures = new Set();
 
 function getBackupNotificationSignature(notification) {
   return notification.signature || JSON.stringify([
@@ -1560,7 +1562,7 @@ function formatBackupNotificationTime(value) {
   }).format(date);
 }
 
-function renderBackupNotificationIssues(notification) {
+function renderBackupNotificationIssues(notification, expanded = false) {
   if (!notification.issueCount) return "";
   const items = (notification.issues || []).map((issue) => `
     <li>
@@ -1570,13 +1572,15 @@ function renderBackupNotificationIssues(notification) {
     </li>
   `).join("");
   const hiddenMessage = Number(notification.hiddenIssueCount || 0) > 0
-    ? `<p class="backup-notification-more">외 ${formatNumber(notification.hiddenIssueCount)}건의 미반영 항목이 있습니다.</p>`
+    ? `<p class="u072-more">외 ${formatNumber(notification.hiddenIssueCount)}건의 미반영 항목이 있습니다.</p>`
     : "";
   return `
-    <details class="backup-notification-issues">
-      <summary>실패·미반영 항목 ${formatNumber(notification.issueCount)}건 보기</summary>
-      <ul class="backup-notification-issue-list">${items}</ul>
-      ${hiddenMessage}
+    <details class="u072-details"${expanded ? " open" : ""}>
+      <summary aria-label="실패·미반영 항목 ${formatNumber(notification.issueCount)}건 자세히"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>자세히 · 미반영 ${formatNumber(notification.issueCount)}건</summary>
+      <div class="u072-log">
+        <ul class="u072-issue-list">${items}</ul>
+        ${hiddenMessage}
+      </div>
     </details>
   `;
 }
@@ -1632,7 +1636,12 @@ function renderBackupNotifications() {
     return;
   }
 
-  backupNotificationList.innerHTML = state.backupNotifications.map((notification) => {
+  const expanded = new Set([...backupNotificationList.querySelectorAll("details[open]")]
+    .map(details => details.closest("[data-backup-notification]")?.dataset.backupNotification));
+  const notifications = state.backupNotifications.filter(notification =>
+    !dismissedBackupNotificationSignatures.has(getBackupNotificationSignature(notification)));
+  const items = notifications.map((notification) => {
+    const signature = getBackupNotificationSignature(notification);
     const dateLabel = formatBackupNotificationDate(notification.businessDate);
     const completedTime = formatBackupNotificationTime(notification.completedAt);
     const statusConfig = notification.status === "success"
@@ -1645,27 +1654,67 @@ function renderBackupNotifications() {
     const timeText = completedTime ? ` · 마지막 처리 ${completedTime}` : "";
 
     return `
-      <article class="backup-notification-card is-${escapeHtml(notification.status)}">
-        <div class="backup-notification-card-main">
-          <span class="backup-notification-status-icon" aria-hidden="true">
-            <i class="ti ${statusConfig.icon}"></i>
-          </span>
-          <div class="backup-notification-card-copy">
-            <h3>${escapeHtml(dateLabel)} ${statusConfig.label}</h3>
-            <p>${escapeHtml(statusConfig.summary)}${escapeHtml(timeText)}</p>
-            <div class="backup-notification-counts" aria-label="백업 처리 건수">
-              <span>전체 ${formatNumber(notification.totalCount)}건</span>
-              <span class="is-synced">성공 ${formatNumber(notification.syncedCount)}건</span>
-              ${notification.status === "pending" ? `<span>대기 ${formatNumber(notification.pendingCount)}건</span>`
-                : Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
+      <li class="u072-item" data-backup-notification="${escapeHtml(signature)}">
+        <div>
+          <article class="u072-card is-${escapeHtml(notification.status)}">
+            <span class="u072-icon" aria-hidden="true"><i class="ti ${statusConfig.icon}"></i></span>
+            <div class="u072-copy">
+              <h3>${escapeHtml(dateLabel)} ${statusConfig.label}</h3>
+              <p>${escapeHtml(statusConfig.summary)}${escapeHtml(timeText)}</p>
+              <div class="u072-counts" aria-label="백업 처리 건수">
+                <span>전체 ${formatNumber(notification.totalCount)}건</span>
+                <span class="is-synced">성공 ${formatNumber(notification.syncedCount)}건</span>
+                ${notification.status === "pending" ? `<span>대기 ${formatNumber(notification.pendingCount)}건</span>`
+                  : Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
+              </div>
+              ${renderBackupNotificationIssues(notification, expanded.has(signature))}
             </div>
-          </div>
+            <button class="u072-close" type="button" data-dismiss-backup-notification aria-label="${escapeHtml(dateLabel)} ${statusConfig.label} 알림 닫기">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </article>
         </div>
-        ${renderBackupNotificationIssues(notification)}
-      </article>
+      </li>
     `;
   }).join("");
+
+  backupNotificationList.innerHTML = `
+    <div class="u072-list-heading"><strong>백업 알림</strong><output data-backup-notification-count aria-live="polite">${formatNumber(notifications.length)}건</output></div>
+    <ul class="u072-items" aria-label="백업 알림 목록">${items}</ul>
+    <div class="u072-calm" data-backup-notification-empty ${notifications.length ? "hidden" : ""}>
+      <strong>백업 알림을 모두 닫았습니다.</strong>
+      <button class="u072-again" type="button" data-restore-backup-notifications>알림 다시 보기</button>
+    </div>
+  `;
   updateBackupNotificationBadge();
+}
+
+function handleBackupNotificationListClick(event) {
+  if (event.target.closest("[data-restore-backup-notifications]")) {
+    dismissedBackupNotificationSignatures.clear();
+    renderBackupNotifications();
+    backupNotificationList.querySelector("[data-dismiss-backup-notification]")?.focus({ preventScroll: true });
+    return;
+  }
+  const close = event.target.closest("[data-dismiss-backup-notification]");
+  if (!close) return;
+  const row = close.closest("[data-backup-notification]");
+  if (!row || row.inert) return;
+
+  dismissedBackupNotificationSignatures.add(row.dataset.backupNotification);
+  const rows = [...backupNotificationList.querySelectorAll("[data-backup-notification]:not(.is-dismissed)")];
+  const index = rows.indexOf(row);
+  const remaining = rows.length - 1;
+  const empty = backupNotificationList.querySelector("[data-backup-notification-empty]");
+  const count = backupNotificationList.querySelector("[data-backup-notification-count]");
+  count.textContent = `${formatNumber(remaining)}건`;
+  empty.hidden = remaining > 0;
+  const focusTarget = (rows[index + 1] || rows[index - 1])?.querySelector("[data-dismiss-backup-notification]")
+    || empty.querySelector("[data-restore-backup-notifications]");
+  focusTarget?.focus({ preventScroll: true });
+  row.inert = true;
+  row.setAttribute("aria-hidden", "true");
+  row.classList.add("is-dismissed");
 }
 
 const SERVER_QUOTA_RESET_TEXT = "매일 오전 9시 초기화";
@@ -1695,18 +1744,20 @@ function syncServerQuotaRefresh() {
 }
 
 function loadServerDatabaseUsage(card) {
-  const value = card.querySelector("#serverDatabaseUsageValue");
   const status = card.querySelector("#serverDatabaseUsageStatus");
   card.hidden = false;
   if (serverQuotaRequest) return;
+  const hasUsage = card.querySelector("[data-usage-meter]").hasAttribute("aria-valuenow");
+  if (!hasUsage) window.SeungjinUsagePanel.update(card, { database: { pending: true } });
   serverQuotaRequest = requestApi("getServerUsage").then(usage => {
-    const used = Number(usage.databaseBytes);
-    const limit = Number(usage.databaseLimitBytes);
-    if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) throw new Error("Invalid database usage");
-    const mb = bytes => (bytes / (1024 * 1024)).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
-    value.textContent = `${mb(used)} / ${mb(limit)} MB · 잔여 ${mb(Math.max(0, limit - used))} MB`;
-    status.textContent = "Supabase 프로젝트 DB 용량";
+    const used = usage.databaseBytes;
+    const limit = usage.databaseLimitBytes;
+    if (!Number.isFinite(used) || used < 0 || !Number.isFinite(limit) || limit <= 0) throw new Error("Invalid database usage");
+    window.SeungjinUsagePanel.update(card, { database: { used, limit, measuredAt: usage.measuredAt } });
+    const checked = formatBackupNotificationTime(usage.measuredAt);
+    status.textContent = checked ? `Supabase 프로젝트 DB 용량 · ${checked} 확인` : "Supabase 프로젝트 DB 용량";
   }).catch(() => {
+    if (!hasUsage) window.SeungjinUsagePanel.update(card, { database: {} });
     status.textContent = "DB 사용량을 가져오지 못했습니다. Supabase 통계에서 확인할 수 있습니다.";
   }).finally(() => {
     serverQuotaRequest = null;
@@ -1714,17 +1765,12 @@ function loadServerDatabaseUsage(card) {
 }
 
 function renderServerQuotaCounts(card, quota) {
-  for (const [id, used, limit] of [
-    ["serverQuotaRead", quota?.rowsRead, quota?.readLimit ?? 5_000_000],
-    ["serverQuotaWrite", quota?.rowsWritten, quota?.writeLimit ?? 100_000]
-  ]) {
-    const field = card.querySelector("#" + id);
-    const hasCount = Number.isSafeInteger(used) && used >= 0;
-    field.textContent = hasCount
-      ? `${formatNumber(used)} / ${formatNumber(limit)}행 · 잔여 ${formatNumber(Math.max(0, limit - used))}행`
-      : `— / ${formatNumber(limit)}행`;
-    field.classList.toggle("is-at-limit", hasCount && used >= limit);
-  }
+  const measuredAt = quota?.checkedAt;
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  window.SeungjinUsagePanel.update(card, {
+    read: { used: count(quota?.rowsRead), limit: quota?.readLimit ?? 5_000_000, measuredAt },
+    write: { used: count(quota?.rowsWritten), limit: quota?.writeLimit ?? 100_000, measuredAt }
+  });
 }
 
 function loadServerQuota(card) {
@@ -1854,6 +1900,8 @@ function setBackupNotificationPanelOpen(shouldOpen) {
     syncServerQuotaRefresh();
   }
 }
+
+backupNotificationList?.addEventListener("click", handleBackupNotificationListClick);
 
 backupNotificationButton?.addEventListener("click", () => {
   setBackupNotificationPanelOpen(backupNotificationButton.getAttribute("aria-expanded") !== "true");
