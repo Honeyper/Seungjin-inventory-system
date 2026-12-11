@@ -14624,6 +14624,41 @@ small, em {
   white-space: nowrap;
 }
 
+.inbound-detail-product-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.inbound-detail-product-heading h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inbound-detail-product-change {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid #cbdaf1;
+  border-radius: 0.45rem;
+  color: #164baf;
+  background: #fff;
+  font-size: 1rem;
+}
+
+.inbound-detail-product-change[hidden] {
+  display: none;
+}
+
+.inbound-detail-product-change:hover:not(:disabled) {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
 .detail-overview-copy p {
   display: flex;
   align-items: center;

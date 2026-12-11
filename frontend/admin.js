@@ -102,6 +102,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"상세보기 제품 변경 위치 개선", items:["입고·재고 상세보기에서 제품명 옆 연필 아이콘으로 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
   { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
   { date:"2026-12-11", title:"입출고 계획 달력과 표 정렬", items:["태블릿에서 한국어 날짜와 달력을 표시합니다. 계획별 표 안에서 스크롤하고 열 제목으로 정렬할 수 있습니다."] },
@@ -1001,7 +1002,7 @@ const inboundDetailDescription = document.querySelector("#inboundDetailTitle")?.
 const closeInboundDetailModalButton = document.querySelector("#closeInboundDetailModal");
 const closeInboundDetailButton = document.querySelector("#closeInboundDetailButton");
 const editInboundFromDetailButton = document.querySelector("#editInboundFromDetailButton");
-const changeInboundProductButton = document.querySelector("#changeInboundProductButton");
+const changeInboundProductButton = document.querySelector("#changeInboundProductTemplate")?.content.firstElementChild;
 const splitInboundOrdersButton = document.querySelector("#splitInboundOrdersButton");
 const inboundOrderSplit = window.SeungjinInboundOrderSplit?.create({
   dialog: document.querySelector("#inboundOrderSplitDialog"),
@@ -14845,7 +14846,9 @@ function renderInventoryDetailLayout(inbound, productImageUrls, remainderDetail)
       <div class="product-profile-heading">
         <div class="product-profile-identity">
           <p class="product-profile-client">${escapeHtml(normalizeDisplayValue(inbound.clientName))}</p>
-          <h3 id="inventoryDetailName">${escapeHtml(normalizeDisplayValue(inbound.productName))}</h3>
+          <div class="inbound-detail-product-heading" data-inbound-product-heading>
+            <h3 id="inventoryDetailName">${escapeHtml(normalizeDisplayValue(inbound.productName))}</h3>
+          </div>
         </div>
         <span class="inventory-detail-status">${escapeHtml(normalizeDisplayValue(inbound.stockStatus))}</span>
       </div>
@@ -14904,6 +14907,7 @@ function renderInboundDetail(inbound) {
     ${renderDetailOverview({
       label: isInventoryDetail ? "재고 제품" : "입고 제품",
       title: inbound.productName,
+      changeProduct: true,
       meta: [inbound.clientName, inbound.managementId],
       stats: isInventoryDetail
         ? [
@@ -14984,6 +14988,9 @@ function renderInboundDetail(inbound) {
     ${renderInboundAttachmentDetail(inbound)}
   `;
 
+  if (changeInboundProductButton) {
+    inboundDetailContent.querySelector("[data-inbound-product-heading]")?.append(changeInboundProductButton);
+  }
   inboundDetailContent.querySelectorAll("[data-inventory-detail-product-image]").forEach((button) => {
     button.addEventListener("click", () => {
       openProductImageGallery(
@@ -16070,7 +16077,8 @@ function detailItem(label, value, isHtml = false, className = "") {
   `;
 }
 
-function renderDetailOverview({ label, title, meta = [], stats = [] }) {
+function renderDetailOverview({ label, title, changeProduct = false, meta = [], stats = [] }) {
+  const heading = `<h3>${escapeHtml(normalizeDisplayValue(title))}</h3>`;
   const metaItems = meta
     .map((item) => normalizeDisplayValue(item))
     .filter((item) => item !== "-");
@@ -16079,7 +16087,7 @@ function renderDetailOverview({ label, title, meta = [], stats = [] }) {
     <section class="detail-overview" aria-label="${escapeAttribute(label)} 요약">
       <div class="detail-overview-copy">
         <span class="detail-overview-label">${escapeHtml(label)}</span>
-        <h3>${escapeHtml(normalizeDisplayValue(title))}</h3>
+        ${changeProduct ? `<div class="inbound-detail-product-heading" data-inbound-product-heading>${heading}</div>` : heading}
         <p>${metaItems.map((item) => escapeHtml(item)).join(" · ") || "-"}</p>
       </div>
       <div class="detail-overview-stats">
