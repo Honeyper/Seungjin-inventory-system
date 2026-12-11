@@ -5,6 +5,8 @@ import test from "node:test";
 const adminHtml = await readFile(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const adminSource = await readFile(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const stylesSource = await readFile(new URL("../frontend/styles.css", import.meta.url), "utf8");
+const usageStyles = await readFile(new URL("../frontend/notification-panel.css", import.meta.url), "utf8");
+const usagePanel = await readFile(new URL("../frontend/usage-panel.js", import.meta.url), "utf8");
 const gatewaySource = await readFile(new URL("../frontend/supabase-gateway.js", import.meta.url), "utf8");
 const edgeSource = await readFile(new URL("../supabase/functions/seungjin-dev-gateway/index.ts", import.meta.url), "utf8");
 const migrationSource = await readFile(
@@ -14,10 +16,13 @@ const migrationSource = await readFile(
 
 test("알림 팝업은 일반 알림 제목과 실시간 서버 사용량을 표시한다", () => {
   assert.match(adminHtml, /id="backupNotificationTitle">알림<\/h2>/);
+  assert.match(usageStyles, /\.u299 .*usage-tone="warning"/);
+  assert.match(usagePanel, /ratio >= \.8 \? "warning"/);
+  assert.match(adminHtml, /aria-checked="false" data-usage-forecast-toggle/);
   assert.doesNotMatch(adminHtml, /id="backupNotificationTitle">백업 알림<\/h2>/);
   assert.match(adminHtml, /id="serverUsageCard"/);
   assert.match(adminHtml, /id="serverUsageProgressBar"/);
-  assert.match(stylesSource, /\.server-usage-card/);
+  assert.doesNotMatch(stylesSource, /\.server-usage-card/);
 });
 
 test("알림을 열거나 새로고침하면 서버 사용량을 읽고 열린 동안 30초마다 갱신한다", () => {

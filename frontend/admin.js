@@ -99,6 +99,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },
   { date:"2026-12-11", title:"저장 및 실패 알림 개선", items:["PC와 모바일 알림을 최대 세 장까지 표시합니다. 마우스를 올리거나 키보드로 선택하면 펼쳐지고, 옆으로 밀거나 닫기 버튼으로 없앨 수 있습니다."] },
   { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
   { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
@@ -883,10 +884,6 @@ const backupNotificationsTabPanel = document.querySelector("#backupNotifications
 const updateHistoryTabPanel = document.querySelector("#updateHistoryTabPanel");
 const updateHistoryList = document.querySelector("#updateHistoryList");
 const serverUsageCard = document.querySelector("#serverUsageCard");
-const serverUsageValue = document.querySelector("#serverUsageValue");
-const serverUsagePercent = document.querySelector("#serverUsagePercent");
-const serverUsageProgress = document.querySelector(".server-usage-progress");
-const serverUsageProgressBar = document.querySelector("#serverUsageProgressBar");
 const serverUsageDescription = document.querySelector("#serverUsageDescription");
 const productTotal = document.querySelector("#productTotal");
 const clientTotal = document.querySelector("#clientTotal");
@@ -1404,6 +1401,7 @@ document.addEventListener("click", (event) => {
 });
 
 const backupNotificationReadSignatures = new Set();
+const dismissedBackupNotificationSignatures = new Set();
 
 function getBackupNotificationSignature(notification) {
   return notification.signature || JSON.stringify([
@@ -1472,7 +1470,7 @@ function formatBackupNotificationTime(value) {
   }).format(date);
 }
 
-function renderBackupNotificationIssues(notification) {
+function renderBackupNotificationIssues(notification, expanded = false) {
   if (!notification.issueCount) return "";
   const items = (notification.issues || []).map((issue) => `
     <li>
@@ -1482,13 +1480,15 @@ function renderBackupNotificationIssues(notification) {
     </li>
   `).join("");
   const hiddenMessage = Number(notification.hiddenIssueCount || 0) > 0
-    ? `<p class="backup-notification-more">외 ${formatNumber(notification.hiddenIssueCount)}건의 미반영 항목이 있습니다.</p>`
+    ? `<p class="u072-more">외 ${formatNumber(notification.hiddenIssueCount)}건의 미반영 항목이 있습니다.</p>`
     : "";
   return `
-    <details class="backup-notification-issues">
-      <summary>실패·미반영 항목 ${formatNumber(notification.issueCount)}건 보기</summary>
-      <ul class="backup-notification-issue-list">${items}</ul>
-      ${hiddenMessage}
+    <details class="u072-details"${expanded ? " open" : ""}>
+      <summary aria-label="실패·미반영 항목 ${formatNumber(notification.issueCount)}건 자세히"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>자세히 · 미반영 ${formatNumber(notification.issueCount)}건</summary>
+      <div class="u072-log">
+        <ul class="u072-issue-list">${items}</ul>
+        ${hiddenMessage}
+      </div>
     </details>
   `;
 }
@@ -1543,45 +1543,88 @@ function renderBackupNotifications() {
     return;
   }
 
-  backupNotificationList.innerHTML = state.backupNotifications.map((notification) => {
+  const expanded = new Set([...backupNotificationList.querySelectorAll("details[open]")]
+    .map(details => details.closest("[data-backup-notification]")?.dataset.backupNotification));
+  const notifications = state.backupNotifications.filter(notification =>
+    !dismissedBackupNotificationSignatures.has(getBackupNotificationSignature(notification)));
+  const items = notifications.map((notification) => {
+    const signature = getBackupNotificationSignature(notification);
     const dateLabel = formatBackupNotificationDate(notification.businessDate);
     const completedTime = formatBackupNotificationTime(notification.completedAt);
     const statusConfig = notification.status === "success"
       ? { label: "백업 완료", icon: "ti-check", summary: `${formatNumber(notification.totalCount)}건 모두 스프레드시트에 정상 반영됐습니다.` }
       : notification.status === "processing"
         ? { label: "백업 처리 중", icon: "ti-loader-2", summary: `${formatNumber(notification.processingCount)}건을 현재 반영하고 있습니다.` }
-        : { label: "백업 실패", icon: "ti-alert-triangle", summary: `${formatNumber(notification.issueCount)}건이 정상 반영되지 않았습니다.` };
+        : notification.status === "pending"
+          ? { label: "백업 대기", icon: "ti-clock", summary: `${formatNumber(notification.pendingCount)}건이 다음 백업을 기다리고 있습니다.` }
+          : { label: "백업 실패", icon: "ti-alert-triangle", summary: `${formatNumber(notification.issueCount)}건이 정상 반영되지 않았습니다.` };
     const timeText = completedTime ? ` · 마지막 처리 ${completedTime}` : "";
 
     return `
-      <article class="backup-notification-card is-${escapeHtml(notification.status)}">
-        <div class="backup-notification-card-main">
-          <span class="backup-notification-status-icon" aria-hidden="true">
-            <i class="ti ${statusConfig.icon}"></i>
-          </span>
-          <div class="backup-notification-card-copy">
-            <h3>${escapeHtml(dateLabel)} ${statusConfig.label}</h3>
-            <p>${escapeHtml(statusConfig.summary)}${escapeHtml(timeText)}</p>
-            <div class="backup-notification-counts" aria-label="백업 처리 건수">
-              <span>전체 ${formatNumber(notification.totalCount)}건</span>
-              <span class="is-synced">성공 ${formatNumber(notification.syncedCount)}건</span>
-              ${Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
+      <li class="u072-item" data-backup-notification="${escapeHtml(signature)}">
+        <div>
+          <article class="u072-card is-${escapeHtml(notification.status)}">
+            <span class="u072-icon" aria-hidden="true"><i class="ti ${statusConfig.icon}"></i></span>
+            <div class="u072-copy">
+              <h3>${escapeHtml(dateLabel)} ${statusConfig.label}</h3>
+              <p>${escapeHtml(statusConfig.summary)}${escapeHtml(timeText)}</p>
+              <div class="u072-counts" aria-label="백업 처리 건수">
+                <span>전체 ${formatNumber(notification.totalCount)}건</span>
+                <span class="is-synced">성공 ${formatNumber(notification.syncedCount)}건</span>
+                ${notification.status === "pending" ? `<span>대기 ${formatNumber(notification.pendingCount)}건</span>`
+                  : Number(notification.issueCount || 0) > 0 ? `<span class="is-error">미반영 ${formatNumber(notification.issueCount)}건</span>` : ""}
+              </div>
+              ${renderBackupNotificationIssues(notification, expanded.has(signature))}
             </div>
-          </div>
+            <button class="u072-close" type="button" data-dismiss-backup-notification aria-label="${escapeHtml(dateLabel)} ${statusConfig.label} 알림 닫기">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </article>
         </div>
-        ${renderBackupNotificationIssues(notification)}
-      </article>
+      </li>
     `;
   }).join("");
+
+  backupNotificationList.innerHTML = `
+    <div class="u072-list-heading"><strong>백업 알림</strong><output data-backup-notification-count aria-live="polite">${formatNumber(notifications.length)}건</output></div>
+    <ul class="u072-items" aria-label="백업 알림 목록">${items}</ul>
+    <div class="u072-calm" data-backup-notification-empty ${notifications.length ? "hidden" : ""}>
+      <strong>백업 알림을 모두 닫았습니다.</strong>
+      <button class="u072-again" type="button" data-restore-backup-notifications>알림 다시 보기</button>
+    </div>
+  `;
   updateBackupNotificationBadge();
 }
 
-function formatServerUsageBytes(value) {
-  const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes < 0) return "-";
-  const megabytes = bytes / (1024 * 1024);
-  return `${megabytes.toLocaleString("ko-KR", { maximumFractionDigits: 1 })} MB`;
+function handleBackupNotificationListClick(event) {
+  if (event.target.closest("[data-restore-backup-notifications]")) {
+    dismissedBackupNotificationSignatures.clear();
+    renderBackupNotifications();
+    backupNotificationList.querySelector("[data-dismiss-backup-notification]")?.focus({ preventScroll: true });
+    return;
+  }
+  const close = event.target.closest("[data-dismiss-backup-notification]");
+  if (!close) return;
+  const row = close.closest("[data-backup-notification]");
+  if (!row || row.inert) return;
+
+  dismissedBackupNotificationSignatures.add(row.dataset.backupNotification);
+  const rows = [...backupNotificationList.querySelectorAll("[data-backup-notification]:not(.is-dismissed)")];
+  const index = rows.indexOf(row);
+  const remaining = rows.length - 1;
+  const empty = backupNotificationList.querySelector("[data-backup-notification-empty]");
+  const count = backupNotificationList.querySelector("[data-backup-notification-count]");
+  count.textContent = `${formatNumber(remaining)}건`;
+  empty.hidden = remaining > 0;
+  const focusTarget = (rows[index + 1] || rows[index - 1])?.querySelector("[data-dismiss-backup-notification]")
+    || empty.querySelector("[data-restore-backup-notifications]");
+  focusTarget?.focus({ preventScroll: true });
+  row.inert = true;
+  row.setAttribute("aria-hidden", "true");
+  row.classList.add("is-dismissed");
 }
+
+
 
 function formatServerUsageMeasuredAt(value) {
   const date = new Date(value);
@@ -1596,37 +1639,15 @@ function formatServerUsageMeasuredAt(value) {
 }
 
 function renderServerUsage() {
-  if (!serverUsageCard || !serverUsageValue || !serverUsagePercent || !serverUsageProgress || !serverUsageProgressBar || !serverUsageDescription) {
-    return;
-  }
-
+  if (!serverUsageCard || !serverUsageDescription) return;
   const usage = state.serverUsage;
-  if (!usage) {
-    serverUsageCard.classList.remove("is-warning", "is-critical", "has-error");
-    serverUsageValue.textContent = state.isLoadingServerUsage ? "확인 중" : "확인 불가";
-    serverUsagePercent.textContent = "-";
-    serverUsageProgressBar.style.width = "0%";
-    serverUsageProgress.setAttribute("aria-valuenow", "0");
-    serverUsageDescription.textContent = state.isLoadingServerUsage
-      ? "Supabase 데이터베이스 사용량을 확인하고 있습니다."
+  window.SeungjinUsagePanel.update(serverUsageCard, {
+    database: { used: usage?.databaseBytes, limit: usage?.databaseLimitBytes, measuredAt: usage?.measuredAt, pending: state.isLoadingServerUsage }
+  });
+  serverUsageDescription.textContent = usage
+    ? `Supabase 프로젝트 DB 용량 · ${formatServerUsageMeasuredAt(usage.measuredAt)}`
+    : state.isLoadingServerUsage ? "Supabase 데이터베이스 사용량을 확인하고 있습니다."
       : "서버 사용량을 불러오지 못했습니다. 새로고침해주세요.";
-    serverUsageCard.classList.toggle("has-error", !state.isLoadingServerUsage);
-    return;
-  }
-
-  const databaseBytes = Math.max(0, Number(usage.databaseBytes) || 0);
-  const limitBytes = Math.max(1, Number(usage.databaseLimitBytes) || 1);
-  const percent = Math.max(0, (databaseBytes / limitBytes) * 100);
-  const boundedPercent = Math.min(100, percent);
-
-  serverUsageValue.textContent = `${formatServerUsageBytes(databaseBytes)} / ${formatServerUsageBytes(limitBytes)}`;
-  serverUsagePercent.textContent = `${percent.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}%`;
-  serverUsageProgressBar.style.width = `${boundedPercent}%`;
-  serverUsageProgress.setAttribute("aria-valuenow", String(Math.round(boundedPercent)));
-  serverUsageDescription.textContent = `데이터베이스 용량 · ${formatServerUsageMeasuredAt(usage.measuredAt)}`;
-  serverUsageCard.classList.remove("has-error");
-  serverUsageCard.classList.toggle("is-warning", percent >= 70 && percent < 90);
-  serverUsageCard.classList.toggle("is-critical", percent >= 90);
 }
 
 function updateNotificationRefreshButton() {
@@ -1646,7 +1667,12 @@ async function loadServerUsage({ showLoading = false } = {}) {
   if (showLoading && !state.serverUsage) renderServerUsage();
 
   try {
-    state.serverUsage = await requestApi("getServerUsage");
+    const usage = await requestApi("getServerUsage");
+    if (!Number.isFinite(usage.databaseBytes) || usage.databaseBytes < 0
+      || !Number.isFinite(usage.databaseLimitBytes) || usage.databaseLimitBytes <= 0) {
+      throw new Error("서버 사용량 응답을 확인할 수 없습니다.");
+    }
+    state.serverUsage = usage;
   } catch (error) {
     if (!state.serverUsage) renderServerUsage();
     if (showLoading) showToast(error.message || "서버 사용량을 불러오지 못했습니다.", { type: "error" });
@@ -1699,6 +1725,8 @@ function setBackupNotificationPanelOpen(shouldOpen) {
     loadServerUsage({ showLoading: true });
   }
 }
+
+backupNotificationList?.addEventListener("click", handleBackupNotificationListClick);
 
 backupNotificationButton?.addEventListener("click", () => {
   setBackupNotificationPanelOpen(backupNotificationButton.getAttribute("aria-expanded") !== "true");
