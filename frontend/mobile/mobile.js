@@ -3111,7 +3111,7 @@ async function handleInventoryMoveCardAction(item, mode = "single") {
     title: `${actionLabel} 확인`,
     message: isInjectionAction
       ? "선택한 박스를 사출재고로 구분합니다. 현재 수량과 보관 위치는 유지됩니다."
-      : mode === "single" ? "등록한 박스는 실물 확인하고 이동합니다. 같은 입고 건의 미등록 박스는 미확인·위치 미지정으로 변경합니다." : "선택한 박스의 보관 위치를 변경합니다.",
+      : mode === "single" ? "등록한 박스는 실물 확인하고 이동합니다. 같은 입고 건의 미등록 박스는 재고조사 대상으로 표시하고 보관 위치를 미지정으로 변경합니다." : "선택한 박스의 보관 위치를 변경합니다.",
     subject: normalizeDisplay(item.productName),
     subjectLabel: "선택 제품",
     meta: isInjectionAction
@@ -4941,7 +4941,7 @@ function openScannedInventoryMoveConfirmModal(mode = "single") {
       ? "QR로 스캔한 박스만 사출재고로 등록합니다. 수량과 보관 위치는 유지됩니다."
       : mode === "all"
         ? (state.inventoryMoveDestinationMode === "bulk" ? "같은 입고 건의 이동 가능한 박스를 모두 이동합니다. 이미 목적지에 있는 박스와 출고대기·보류·출고완료·폐기 박스는 제외합니다." : "현재 위치에 있는 같은 제품의 전체 박스를 이동합니다.")
-        : "등록한 박스는 실물 확인하고 이동합니다. 같은 입고 건의 미등록 박스는 미확인·위치 미지정으로 변경합니다.";
+        : "등록한 박스는 실물 확인하고 이동합니다. 같은 입고 건의 미등록 박스는 재고조사 대상으로 표시하고 보관 위치를 미지정으로 변경합니다.";
   }
   const inboundCount = new Set(items.map((item) => item.managementId)).size;
   elements.confirmProductName.textContent = `${formatNumber(moveBoxCount)}개 박스 · ${formatNumber(inboundCount)}개 입고 건`;

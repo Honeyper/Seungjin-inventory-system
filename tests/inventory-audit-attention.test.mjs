@@ -6,23 +6,24 @@ const adminSource = fs.readFileSync(new URL("../frontend/admin.js", import.meta.
 const adminHtml = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const stylesSource = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
 
-test("실물 미확인 카드는 미확인 박스 합계를 box 단위로 표시한다", () => {
+test("재고조사 대상 카드는 대상 박스 합계를 box 단위로 표시한다", () => {
   assert.match(adminSource, /physicalMissingCount: rows\.reduce\(\(sum, row\) => sum \+ Number\(row\.inventoryUnconfirmedBoxCount \|\| 0\), 0\)/);
-  assert.match(adminHtml, /id="inventoryPhysicalMissing">-<\/span> <em>box<\/em>/);
+  assert.match(adminHtml, /재고조사 대상<\/b><strong><span id="inventoryPhysicalMissing">-<\/span> <em>box<\/em>/);
 });
 
-test("실물 확인 상세는 미확인 박스와 확인 완료 박스를 구분한다", () => {
+test("재고조사 현황은 조사 대상과 완료 박스를 구분한다", () => {
   assert.doesNotMatch(adminSource, /미확인 박스가 남아 있는 재고만 표시합니다/);
-  assert.match(adminSource, /미확인 .*inventoryUnconfirmedBoxCount/);
-  assert.match(adminSource, /확인 완료 .*inventoryConfirmedBoxCount/);
+  assert.match(adminSource, /title: "재고조사 현황"/);
+  assert.match(adminSource, /재고조사 대상 .*inventoryUnconfirmedBoxCount/);
+  assert.match(adminSource, /재고조사 완료 .*inventoryConfirmedBoxCount/);
   assert.match(adminSource, /Number\(item\?\.inventoryUnconfirmedBoxCount \|\| 0\) > 0/);
   assert.doesNotMatch(adminSource, /metric: \(item\) => `\$\{formatNumber\(item\.inventoryAdjustmentBoxCount\)\} box`/);
 });
 
 test("재고 상세는 박스별 확인 상태를 나누고 확인 여부와 관계없이 정리한다", () => {
-  assert.match(adminSource, /실물 확인 박스 현황/);
-  assert.match(adminSource, /실물 미확인/);
-  assert.match(adminSource, /실물 확인 완료/);
+  assert.match(adminSource, /박스별 재고조사 현황/);
+  assert.match(adminSource, /<strong>재고조사 대상<\/strong>/);
+  assert.match(adminSource, /<strong>재고조사 완료<\/strong>/);
   assert.match(adminSource, /data-inventory-audit-box=/);
   assert.match(adminSource, /function getInventoryAuditTargetBoxes\(item\) \{\s*return getInventoryAuditEligibleBoxes\(item\);/);
   assert.match(adminSource, /inventoryAuditBoxConfirmModal\.hidden = false/);
