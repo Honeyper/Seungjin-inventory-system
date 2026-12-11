@@ -99,6 +99,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
   { date:"2026-12-08", title:"모바일 헤더 위 여백 조정", items:["출고관리와 재고수정 화면의 상단 여백을 넓혔습니다. 상태바 영역 아래에도 여백을 확보했습니다."] },
   { date:"2026-12-08", title:"모바일 QR 스캔 멈춤 수정", items:["QR 스캔 알림이 뜰 때 화면이 멈추는 문제를 수정했습니다. 카메라 초점 조정 중에도 QR을 읽습니다."] },
   { date:"2026-11-20", title:"라벨 순번 명칭 변경", items:["두 라벨 레이아웃의 순서 항목을 순번으로 변경했습니다."] },
@@ -11143,7 +11144,7 @@ function renderInventoryLocationRow(item, config) {
 function getInventoryAttentionConfig(type) {
   const configs = {
     audit: {
-      title: "실물 확인 현황",
+      title: "재고조사 현황",
       description: "",
       tone: "purple",
       isAudit: true,
@@ -11202,7 +11203,7 @@ function getInventoryAttentionDescription(type, rows, config) {
   if (type === "audit") {
     const unconfirmedBoxes = rows.reduce((sum, item) => sum + Number(item.inventoryUnconfirmedBoxCount || 0), 0);
     const confirmedBoxes = rows.reduce((sum, item) => sum + Number(item.inventoryConfirmedBoxCount || 0), 0);
-    return `미확인 ${formatNumber(unconfirmedBoxes)} box, 확인 완료 ${formatNumber(confirmedBoxes)} box`;
+    return `재고조사 대상 ${formatNumber(unconfirmedBoxes)} box · 재고조사 완료 ${formatNumber(confirmedBoxes)} box`;
   }
 
   return config.description;
@@ -11318,7 +11319,7 @@ async function saveInventoryAuditBulk() {
   const selected = Array.from(state.inventoryAuditSelection.entries());
   const boxes = selected.flatMap(([, item]) => item.boxes);
   if (!boxes.length || !window.confirm(
-    `선택한 ${selected.length}건의 ${boxes.length}박스 · ${formatNumber(boxes.reduce((sum, box) => sum + box.quantity, 0))} ea를 재고 정리할까요?\n실물 확인 여부와 관계없이 선택한 박스를 출고완료(재고조정)로 처리합니다.`
+    `선택한 ${selected.length}건의 ${boxes.length}박스 · ${formatNumber(boxes.reduce((sum, box) => sum + box.quantity, 0))} ea를 재고 정리할까요?\n재고조사 상태와 관계없이 선택한 박스를 출고완료(재고조정)로 처리합니다.`
   )) return;
   state.isInventoryAuditBulkSaving = true;
   const resultLabel = document.querySelector("#inventoryAuditBulkResult");
@@ -11379,8 +11380,8 @@ function renderInventoryAttentionRow(item, config) {
     : "";
   const metricHtml = config.isAudit
     ? `
-        <span class="inventory-audit-status unconfirmed">미확인 <b>${formatNumber(item.inventoryUnconfirmedBoxCount)} box</b></span>
-        <span class="inventory-audit-status confirmed">확인 완료 <b>${formatNumber(item.inventoryConfirmedBoxCount)} box</b></span>
+        <span class="inventory-audit-status unconfirmed">재고조사 대상 <b>${formatNumber(item.inventoryUnconfirmedBoxCount)} box</b></span>
+        <span class="inventory-audit-status confirmed">재고조사 완료 <b>${formatNumber(item.inventoryConfirmedBoxCount)} box</b></span>
       `
     : `<span>${escapeHtml(config.metricLabel)} <b>${escapeHtml(config.metric(item))}</b></span>`;
 
@@ -13838,7 +13839,7 @@ async function confirmInventoryPhysicalBoxes(boxNumbers) {
   const boxes = getInventoryPhysicalConfirmationBoxes(item)
     .filter((box) => !isInventoryBoxConfirmed(box) && selected.has(box.number));
   if (!item || !boxes.length) {
-    showToast('실물 확인할 미확인 박스가 없습니다.');
+    showToast('재고조사 대상 박스가 없습니다.');
     return;
   }
   const isCurrentDetail = () => inboundDetailModal?.hidden === false
@@ -13854,7 +13855,7 @@ async function confirmInventoryPhysicalBoxes(boxNumbers) {
   state.isSavingInventoryConfirmation = true;
   updateInventoryAuditConfirmControls();
   const message = inboundDetailContent.querySelector('[data-inventory-audit-message]');
-  if (message) message.textContent = '실물 확인을 저장하고 있습니다.';
+  if (message) message.textContent = '재고조사 결과를 저장하고 있습니다.';
   let saved = false;
   try {
     const result = await requestApi('adjustMissingInventory', {
@@ -13870,7 +13871,7 @@ async function confirmInventoryPhysicalBoxes(boxNumbers) {
       userName: signedInAdminName
     });
     const count = Number(result?.confirmedBoxRows) || 0;
-    if (!count) throw new Error('서버에서 실물 확인된 박스를 확인하지 못했습니다.');
+    if (!count) throw new Error('서버에서 재고조사가 완료된 박스를 확인하지 못했습니다.');
     saved = true;
     // Reflect only a confirmed server result; never move cards before saving.
     if (count === boxes.length && result.inventoryCheckedAt) {
@@ -13891,9 +13892,9 @@ async function confirmInventoryPhysicalBoxes(boxNumbers) {
     const refreshed = await loadInventoryDashboard(false);
     const latest = getInventoryRecordByManagementId(item.managementId, item.productId);
     if (refreshed && latest) renderCurrent(latest);
-    showToast(`${formatNumber(count)}개 박스 실물 확인을 저장했습니다.${refreshed === false ? ' 목록 갱신은 다시 시도해주세요.' : ''}`);
+    showToast(`${formatNumber(count)}개 박스의 재고조사 결과를 저장했습니다.${refreshed === false ? ' 목록 갱신은 다시 시도해주세요.' : ''}`);
   } catch (error) {
-    const text = saved ? '실물 확인은 저장됐습니다. 최신 목록을 다시 불러와주세요.' : (error.message || '실물 확인 저장에 실패했습니다.');
+    const text = saved ? '재고조사 결과는 저장됐습니다. 최신 목록을 다시 불러와주세요.' : (error.message || '재고조사 결과를 저장하지 못했습니다.');
     if (isCurrentDetail()) {
       const currentMessage = inboundDetailContent.querySelector('[data-inventory-audit-message]');
       if (currentMessage) currentMessage.textContent = text;
@@ -13926,39 +13927,39 @@ function renderInventoryAuditBoxStatus(inbound) {
   const unconfirmedBoxes = boxes.filter((box) => !isInventoryBoxConfirmed(box, now));
   const confirmedBoxes = boxes.filter((box) => isInventoryBoxConfirmed(box, now));
   const renderBox = (box, isConfirmed) => `
-    <article class="inventory-audit-box-card ${isConfirmed ? "confirmed" : "unconfirmed"}" data-inventory-audit-card="${box.number}" draggable="${!isConfirmed && !state.isSavingInventoryConfirmation}"${isConfirmed ? "" : ' title="오른쪽 실물 확인 완료 영역으로 끌어 놓으세요"'}>
+    <article class="inventory-audit-box-card ${isConfirmed ? "confirmed" : "unconfirmed"}" data-inventory-audit-card="${box.number}" draggable="${!isConfirmed && !state.isSavingInventoryConfirmation}"${isConfirmed ? "" : ' title="오른쪽 재고조사 완료 영역으로 끌어 놓으세요"'}>
       <div>
         <strong>${formatNumber(box.number)}번 박스</strong>
         <span>${formatNumber(box.quantity)} ea · ${escapeHtml(normalizeDisplayValue(box.storage || inbound.storage))}</span>
         ${box.lastInventoryCheckedAt ? `<small>최종 확인 ${escapeHtml(normalizeDisplayValue(box.lastInventoryCheckedAt))}</small>` : ""}
       </div>
-      <b>${isConfirmed ? "확인 완료" : "미확인"}</b>
+      <b>${isConfirmed ? "재고조사 완료" : "재고조사 대상"}</b>
         <div class="inventory-audit-box-actions">
           ${isProtectedInventoryAuditBox(inbound, box) ? "" : `<button type="button" data-inventory-audit-box="${box.number}">재고 정리</button>`}
-          ${isConfirmed ? "" : `<button type="button" data-inventory-audit-confirm="${box.number}" aria-label="${box.number}번 박스 실물 확인">실물 확인 <span aria-hidden="true">→</span></button>`}
+          ${isConfirmed ? "" : `<button type="button" data-inventory-audit-confirm="${box.number}" aria-label="${box.number}번 박스 조사 완료 처리">조사 완료 <span aria-hidden="true">→</span></button>`}
         </div>
     </article>
   `;
 
   return `
     <section class="detail-section inventory-audit-box-section" aria-labelledby="inventoryAuditBoxStatusTitle">
-      <h3 id="inventoryAuditBoxStatusTitle">실물 확인 박스 현황</h3>
+      <h3 id="inventoryAuditBoxStatusTitle">박스별 재고조사 현황</h3>
       <div class="inventory-audit-box-summary">
-        <span class="unconfirmed">미확인 <b>${formatNumber(unconfirmedBoxes.length)} box</b></span>
-        <span class="confirmed">확인 완료 <b>${formatNumber(confirmedBoxes.length)} box</b></span>
+        <span class="unconfirmed">재고조사 대상 <b>${formatNumber(unconfirmedBoxes.length)} box</b></span>
+        <span class="confirmed">재고조사 완료 <b>${formatNumber(confirmedBoxes.length)} box</b></span>
       </div>
       <div class="inventory-audit-confirm-toolbar">
-        <button type="button" data-inventory-audit-confirm-all ${unconfirmedBoxes.length && !state.isSavingInventoryConfirmation ? "" : "disabled"}>전체 실물 확인</button>
+        <button type="button" data-inventory-audit-confirm-all ${unconfirmedBoxes.length && !state.isSavingInventoryConfirmation ? "" : "disabled"}>전체 조사 완료</button>
         <span data-inventory-audit-message role="status" aria-live="polite"></span>
       </div>
       <div class="inventory-audit-box-groups">
         <section class="inventory-audit-box-group unconfirmed">
-          <header><strong>실물 미확인</strong><span>${formatNumber(unconfirmedBoxes.length)} box</span></header>
-          <div>${unconfirmedBoxes.length ? unconfirmedBoxes.map((box) => renderBox(box, false)).join("") : '<p class="inventory-audit-box-empty">미확인 박스가 없습니다.</p>'}</div>
+          <header><strong>재고조사 대상</strong><span>${formatNumber(unconfirmedBoxes.length)} box</span></header>
+          <div>${unconfirmedBoxes.length ? unconfirmedBoxes.map((box) => renderBox(box, false)).join("") : '<p class="inventory-audit-box-empty">재고조사 대상 박스가 없습니다.</p>'}</div>
         </section>
         <section class="inventory-audit-box-group confirmed" data-inventory-audit-drop>
-          <header><strong>실물 확인 완료</strong><span>${formatNumber(confirmedBoxes.length)} box</span></header>
-          <div>${confirmedBoxes.length ? confirmedBoxes.map((box) => renderBox(box, true)).join("") : '<p class="inventory-audit-box-empty">미확인 카드를 이곳으로 끌어 놓으세요.</p>'}</div>
+          <header><strong>재고조사 완료</strong><span>${formatNumber(confirmedBoxes.length)} box</span></header>
+          <div>${confirmedBoxes.length ? confirmedBoxes.map((box) => renderBox(box, true)).join("") : '<p class="inventory-audit-box-empty">재고조사 대상 카드를 이곳으로 끌어 놓으세요.</p>'}</div>
         </section>
       </div>
     </section>

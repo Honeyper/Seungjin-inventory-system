@@ -63,17 +63,17 @@ test("검색 결과만 박스 합계에 반영하고 빈 검색 결과는 0건·
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionList.innerHTML, "IN-260911-NP-001");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "검색 결과 1건");
-  assert.match(app.inventoryAttentionDescription.textContent, /미확인 1 box, 확인 완료 5 box/);
+  assert.match(app.inventoryAttentionDescription.textContent, /재고조사 대상 1 box · 재고조사 완료 5 box/);
   app.inventoryAttentionSearchInput.value = "없는제품";
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "검색 결과 0건");
   assert.equal(app.inventoryAttentionEmpty.hidden, false);
-  assert.match(app.inventoryAttentionDescription.textContent, /미확인 0 box, 확인 완료 0 box/);
+  assert.match(app.inventoryAttentionDescription.textContent, /재고조사 대상 0 box · 재고조사 완료 0 box/);
   app.inventoryAttentionSearchInput.value = "  ";
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "전체 2건");
   assert.equal(app.inventoryAttentionEmpty.hidden, true);
-  assert.match(app.inventoryAttentionDescription.textContent, /미확인 8 box, 확인 완료 8 box/);
+  assert.match(app.inventoryAttentionDescription.textContent, /재고조사 대상 8 box · 재고조사 완료 8 box/);
 });
 
 test("상세에서 돌아오면 검색을 유지하고 새로 열거나 다른 현황으로 이동하면 초기화한다", () => {
@@ -107,7 +107,7 @@ test("마지막 미확인 박스 확인 후 목록과 합계가 함께 줄어든
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "전체 1건");
   assert.equal(app.inventoryAttentionList.innerHTML, "IN-260911-NP-001");
-  assert.match(app.inventoryAttentionDescription.textContent, /미확인 1 box, 확인 완료 5 box/);
+  assert.match(app.inventoryAttentionDescription.textContent, /재고조사 대상 1 box · 재고조사 완료 5 box/);
   app.state.inventoryRows[2].inventoryUnconfirmedBoxCount = 0;
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "전체 0건");
