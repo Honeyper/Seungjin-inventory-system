@@ -99,6 +99,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
   { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
   { date:"2026-12-08", title:"모바일 헤더 위 여백 조정", items:["출고관리와 재고수정 화면의 상단 여백을 넓혔습니다. 상태바 영역 아래에도 여백을 확보했습니다."] },
   { date:"2026-12-08", title:"모바일 QR 스캔 멈춤 수정", items:["QR 스캔 알림이 뜰 때 화면이 멈추는 문제를 수정했습니다. 카메라 초점 조정 중에도 QR을 읽습니다."] },
@@ -789,8 +790,7 @@ const state = {
   productFormMode: "create",
   productFormReturnTarget: "",
   editingProductCode: "",
-  productImageUrls: [],
-  productImagePendingFiles: [],
+  productImageEntries: [],
   activeProductImageUrls: [],
   activeProductImageIndex: 0,
   activeProductImageName: "",
@@ -913,6 +913,9 @@ const productColorPreview = document.querySelector("#productColorPreview");
 const productImageFile = document.querySelector("#productImageFile");
 const productImagePreview = document.querySelector("#productImagePreview");
 const productImagePreviewList = document.querySelector("#productImagePreviewList");
+const productImageOrderHint = document.querySelector("#productImageOrderHint");
+let productImageDrag = null;
+let suppressProductImageClick = false;
 const productImagePlaceholder = document.querySelector("#productImagePlaceholder");
 const productImageFileName = document.querySelector("#productImageFileName");
 const removeProductImageButton = document.querySelector("#removeProductImageButton");
@@ -2711,6 +2714,12 @@ productColor?.addEventListener("input", updateProductColorPreview);
 productImageFile?.addEventListener("change", handleProductImageSelection);
 removeProductImageButton?.addEventListener("click", removeProductImageSelection);
 productImagePreviewList?.addEventListener("click", handleProductImagePreviewClick);
+productImagePreviewList?.addEventListener("pointerdown", startProductImageReorder);
+productImagePreviewList?.addEventListener("pointermove", moveProductImageReorder);
+productImagePreviewList?.addEventListener("pointerup", finishProductImageReorder);
+productImagePreviewList?.addEventListener("pointercancel", finishProductImageReorder);
+productImagePreviewList?.addEventListener("lostpointercapture", finishProductImageReorder);
+productImagePreviewList?.addEventListener("keydown", handleProductImageReorderKey);
 closeProductImageGalleryModalButton?.addEventListener("click", closeProductImageGallery);
 previousProductImageButton?.addEventListener("click", () => moveProductImageGallery(-1));
 nextProductImageButton?.addEventListener("click", () => moveProductImageGallery(1));
@@ -8742,37 +8751,33 @@ function bindFileDropZone(zone, input) {
 }
 
 function revokeProductImagePreviewUrls() {
-  state.productImagePendingFiles.forEach((item) => {
-    if (item.previewUrl) {
-      URL.revokeObjectURL(item.previewUrl);
-    }
+  state.productImageEntries.forEach(({ file, url }) => {
+    if (file) URL.revokeObjectURL(url);
   });
-  state.productImagePendingFiles = [];
-}
-
-function getPendingProductImageUrls() {
-  return state.productImagePendingFiles.map((item) => item.previewUrl).filter(Boolean);
 }
 
 function renderProductImageSelection() {
-  const existingUrls = state.productImageUrls;
-  const pendingUrls = getPendingProductImageUrls();
-  const previewUrls = [...existingUrls, ...pendingUrls];
+  const entries = state.productImageEntries;
+  const previewUrls = entries.map(({ url }) => url);
+  const pendingCount = entries.filter(({ file }) => file).length;
+  const canReorder = entries.length > 1;
+  const disabled = state.isSavingProduct ? " disabled" : "";
 
   if (productImagePreviewList) {
+    productImagePreviewList.classList.toggle("can-reorder", canReorder);
     productImagePreviewList.innerHTML = previewUrls.map((url, index) => {
-      const isPending = index >= existingUrls.length;
+      const isPrimary = canReorder && index === 0;
       return `
-        <div class="product-image-preview-item">
-          <button class="product-image-preview-open" type="button" data-product-preview-index="${index}" aria-label="${index + 1}번째 제품 이미지 크게 보기">
-            <img src="${escapeAttribute(normalizeInboundSummaryProductImageUrl(url))}" alt="제품 이미지 ${index + 1}" />
+        <div class="product-image-preview-item" data-product-image-index="${index}">
+          <button class="product-image-preview-open" type="button" data-product-preview-index="${index}" aria-label="${index + 1}번째 제품 이미지 크게 보기${isPrimary ? " (대표 이미지)" : ""}"${canReorder ? ' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"' : ""}${disabled}>
+            <img src="${escapeAttribute(normalizeInboundSummaryProductImageUrl(url))}" alt="제품 이미지 ${index + 1}" draggable="false" />
+            ${isPrimary ? '<span class="product-image-primary-label" aria-hidden="true">대표</span>' : ""}
           </button>
           <button
             class="product-image-preview-remove"
             type="button"
             data-remove-product-image="${index}"
-            data-pending-image="${isPending ? "true" : "false"}"
-            aria-label="${index + 1}번째 제품 이미지 제거"
+            aria-label="${index + 1}번째 제품 이미지 제거"${disabled}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
               <path d="M5 5l10 10M15 5 5 15"></path>
@@ -8788,9 +8793,12 @@ function renderProductImageSelection() {
   if (productImagePreview) {
     productImagePreview.classList.toggle("has-image", previewUrls.length > 0);
   }
+  if (productImageOrderHint) {
+    productImageOrderHint.hidden = !canReorder;
+  }
   if (productImageFileName) {
     productImageFileName.textContent = previewUrls.length
-      ? `${previewUrls.length}장 선택됨${pendingUrls.length ? ` · 새 이미지 ${pendingUrls.length}장` : ""}`
+      ? `${previewUrls.length}장 선택됨${pendingCount ? ` · 새 이미지 ${pendingCount}장` : ""}`
       : "이미지를 여러 장 끌어다 놓거나 선택해주세요.";
   }
   if (removeProductImageButton) {
@@ -8803,7 +8811,7 @@ function handleProductImageSelection() {
   if (productImageFile) {
     productImageFile.value = "";
   }
-  if (!files.length) {
+  if (state.isSavingProduct || !files.length) {
     return;
   }
   if (files.some((file) => !file.type.startsWith("image/"))) {
@@ -8815,58 +8823,122 @@ function handleProductImageSelection() {
     return;
   }
 
-  const remainingCount = MAX_PRODUCT_IMAGE_COUNT - state.productImageUrls.length - state.productImagePendingFiles.length;
+  const entries = state.productImageEntries;
+  const remainingCount = MAX_PRODUCT_IMAGE_COUNT - entries.length;
   if (remainingCount <= 0) {
     setFormMessage(`제품 이미지는 최대 ${MAX_PRODUCT_IMAGE_COUNT}장까지 등록할 수 있습니다.`);
     return;
   }
 
-  const existingSignatures = new Set(state.productImagePendingFiles.map(({ file }) => `${file.name}:${file.size}:${file.lastModified}`));
+  const existingSignatures = new Set(entries.filter(({ file }) => file).map(({ file }) => `${file.name}:${file.size}:${file.lastModified}`));
   files.slice(0, remainingCount).forEach((file) => {
     const signature = `${file.name}:${file.size}:${file.lastModified}`;
     if (!existingSignatures.has(signature)) {
-      state.productImagePendingFiles.push({ file, previewUrl: URL.createObjectURL(file) });
+      entries.push({ file, url: URL.createObjectURL(file) });
       existingSignatures.add(signature);
     }
   });
-  if (files.length > remainingCount) {
-    setFormMessage(`제품 이미지는 최대 ${MAX_PRODUCT_IMAGE_COUNT}장까지 등록할 수 있습니다.`);
-  } else {
-    setFormMessage("");
-  }
+  setFormMessage(files.length > remainingCount ? `제품 이미지는 최대 ${MAX_PRODUCT_IMAGE_COUNT}장까지 등록할 수 있습니다.` : "");
   renderProductImageSelection();
 }
 
 function handleProductImagePreviewClick(event) {
+  if (state.isSavingProduct) return;
   const removeButton = event.target.closest("[data-remove-product-image]");
   if (removeButton) {
-    const index = Number(removeButton.dataset.removeProductImage);
-    if (index < state.productImageUrls.length) {
-      state.productImageUrls.splice(index, 1);
-    } else {
-      const pendingIndex = index - state.productImageUrls.length;
-      const [removed] = state.productImagePendingFiles.splice(pendingIndex, 1);
-      if (removed?.previewUrl) {
-        URL.revokeObjectURL(removed.previewUrl);
-      }
-    }
+    const [removed] = state.productImageEntries.splice(Number(removeButton.dataset.removeProductImage), 1);
+    if (removed?.file) URL.revokeObjectURL(removed.url);
     renderProductImageSelection();
     return;
   }
 
   const openButton = event.target.closest("[data-product-preview-index]");
-  if (openButton) {
+  if (openButton && !(suppressProductImageClick && event.detail > 0)) {
     openProductImageGallery(
-      [...state.productImageUrls, ...getPendingProductImageUrls()],
+      state.productImageEntries.map(({ url }) => url),
       productNameInput?.value || "제품",
-      Number(openButton.dataset.productPreviewIndex) || 0
+      Number(openButton.dataset.productPreviewIndex)
     );
   }
 }
 
+function reorderProductImages(fromIndex, toIndex) {
+  const entries = state.productImageEntries;
+  if (state.isSavingProduct || fromIndex === toIndex || !entries[fromIndex] || !entries[toIndex]) return false;
+  const [entry] = entries.splice(fromIndex, 1);
+  entries.splice(toIndex, 0, entry);
+  renderProductImageSelection();
+  return true;
+}
+
+function startProductImageReorder(event) {
+  if (state.isSavingProduct || productImageDrag || event.button !== 0) return;
+  suppressProductImageClick = false;
+  const button = event.target.closest("[data-product-preview-index]");
+  if (!button || state.productImageEntries.length < 2) return;
+
+  productImageDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    source: button.closest("[data-product-image-index]"),
+    target: null,
+    moved: false
+  };
+  button.setPointerCapture(event.pointerId);
+}
+
+function moveProductImageReorder(event) {
+  const drag = productImageDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  if (!drag.moved) {
+    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+    drag.moved = true;
+    drag.source.classList.add("is-image-dragging");
+  }
+
+  drag.source.style.translate = `${event.clientX - drag.startX}px ${event.clientY - drag.startY}px`;
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  const candidate = hit?.closest("[data-product-image-index]");
+  const target = candidate && candidate !== drag.source && productImagePreviewList.contains(candidate) ? candidate : null;
+  if (drag.target === target) return;
+  drag.target?.classList.remove("is-image-drop-target");
+  drag.target = target;
+  target?.classList.add("is-image-drop-target");
+}
+
+function finishProductImageReorder(event) {
+  const drag = productImageDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  if (event.type === "pointerup" && drag.moved) moveProductImageReorder(event);
+  productImageDrag = null;
+  drag.source.classList.remove("is-image-dragging");
+  drag.source.style.translate = "";
+  drag.target?.classList.remove("is-image-drop-target");
+  suppressProductImageClick = drag.moved;
+
+  if (event.type === "pointerup" && drag.target) {
+    reorderProductImages(Number(drag.source.dataset.productImageIndex), Number(drag.target.dataset.productImageIndex));
+  }
+}
+
+function handleProductImageReorderKey(event) {
+  if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  const button = event.target.closest("[data-product-preview-index]");
+  if (!button || state.productImageEntries.length < 2) return;
+
+  const current = Number(button.dataset.productPreviewIndex);
+  const next = current + (event.key === "ArrowLeft" ? -1 : 1);
+  event.preventDefault();
+  if (reorderProductImages(current, next)) {
+    productImagePreviewList.querySelector(`[data-product-preview-index="${next}"]`)?.focus();
+  }
+}
+
 function removeProductImageSelection() {
+  if (state.isSavingProduct) return;
   revokeProductImagePreviewUrls();
-  state.productImageUrls = [];
+  state.productImageEntries = [];
   if (productImageFile) {
     productImageFile.value = "";
   }
@@ -8874,26 +8946,40 @@ function removeProductImageSelection() {
 }
 
 async function resolveProductImageUrls(payload) {
-  const files = await window.SeungjinAttachments.mapLimit(state.productImagePendingFiles, ({file}) => getFilePayload(file, {
-    label: "제품 이미지", maxSize: MAX_PRODUCT_IMAGE_FILE_SIZE
-  }));
-  const groups = window.SeungjinAttachments.groupUploadFiles(files);
-  const results = await window.SeungjinAttachments.uploadBatch(groups, async group => {
-    const result = await requestApi("uploadProductImage", {
-      productId: state.editingProductCode, clientName: payload["업체명"], productName: payload["제품명"],
-      ...(group.length === 1 ? {imageFile:group[0]} : {imageFiles:group})
-    });
-    const urls = group.length === 1 ? [result?.imageUrl] : result?.imageUrls;
-    if (!Array.isArray(urls) || urls.length !== group.length || urls.some(url => !String(url || "").trim())) throw new Error("제품 이미지 링크를 생성하지 못했습니다.");
-    return urls;
-  });
-  const uploadedUrls = results.flat();
+  const entries = state.productImageEntries;
+  const pendingEntries = entries.filter(({ file }) => file);
+  if (pendingEntries.length) {
+    const attachments = window.SeungjinAttachments;
+    const files = await attachments.mapLimit(pendingEntries, ({ file }) => getFilePayload(file, {
+      label: "제품 이미지", maxSize: MAX_PRODUCT_IMAGE_FILE_SIZE
+    }));
+    const entriesByFile = new Map(files.map((file, index) => [file, pendingEntries[index]]));
 
-  const productImageUrls = normalizeProductImageUrls([...state.productImageUrls, ...uploadedUrls]);
-  state.productImageUrls = productImageUrls;
-  revokeProductImagePreviewUrls();
-  renderProductImageSelection();
-  return productImageUrls;
+    try {
+      await attachments.uploadBatch(attachments.groupUploadFiles(files), async group => {
+        const result = await requestApi("uploadProductImage", {
+          productId: state.editingProductCode, clientName: payload["업체명"], productName: payload["제품명"],
+          ...(group.length === 1 ? { imageFile: group[0] } : { imageFiles: group })
+        });
+        const urls = group.length === 1 ? [result?.imageUrl] : result?.imageUrls;
+        if (!Array.isArray(urls) || urls.length !== group.length || urls.some(url => !String(url || "").trim())) {
+          throw new Error("제품 이미지 링크를 생성하지 못했습니다.");
+        }
+
+        // Keep successful uploads in their selected positions when a later batch fails.
+        group.forEach((file, index) => {
+          const entry = entriesByFile.get(file);
+          URL.revokeObjectURL(entry.url);
+          entry.url = String(urls[index]).trim();
+          delete entry.file;
+        });
+      });
+    } finally {
+      renderProductImageSelection();
+    }
+  }
+
+  return normalizeProductImageUrls(entries.map(({ url }) => url));
 }
 
 function validateInboundPayload(payload) {
@@ -15138,7 +15224,11 @@ function openProductModal(mode = "create", product = null) {
   state.productFormMode = mode;
   state.editingProductCode = mode === "edit" ? product?.productCode || "" : "";
   revokeProductImagePreviewUrls();
-  state.productImageUrls = mode === "edit" || mode === "copy" ? getProductImageUrls(product) : [];
+  state.productImageEntries = mode === "edit" || mode === "copy"
+    ? getProductImageUrls(product).map((url) => ({ url }))
+    : [];
+  productImageDrag = null;
+  suppressProductImageClick = false;
 
   productForm.reset();
   renderCommonContainerProductNameFields(1, []);
@@ -15199,7 +15289,7 @@ function closeProductModal() {
   state.productFormReturnTarget = "";
   productModal.hidden = true;
   revokeProductImagePreviewUrls();
-  state.productImageUrls = [];
+  state.productImageEntries = [];
   state.productFormMode = "create";
   state.editingProductCode = "";
   productModalTitle.textContent = "신규 제품 등록";
@@ -15501,10 +15591,6 @@ function getProductFormPayload() {
     ...(productFinalProcess.dataset.legacyFinalProcess ? {} : {processHourlyProductionRates: readProductProcessHourlyRates()}),
     "시간당 평균 생산량": productHourlyProductionRate.value.trim() === "" ? null : Number(productHourlyProductionRate.value),
     automaticHourlyProductionRate: document.querySelector("#productAutomaticHourlyProductionRate")?.value?.trim() ? Number(document.querySelector("#productAutomaticHourlyProductionRate").value) : null,
-    "제품 이미지": state.productImageUrls[0] || "",
-    "제품 이미지 목록": JSON.stringify(state.productImageUrls),
-    productImageUrl: state.productImageUrls[0] || "",
-    productImageUrls: [...state.productImageUrls],
     "비고": productNote.value.trim()
   };
 }

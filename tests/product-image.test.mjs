@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import vm from "node:vm";
+import { loadFunctions } from "./helpers/frontend-runtime.mjs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
@@ -6,6 +8,7 @@ import {
   buildInventoryDashboard
 } from "../supabase/functions/seungjin-dev-gateway/state-engine.js";
 
+const attachmentSource = await readFile(new URL("../frontend/attachments.js", import.meta.url), "utf8");
 const adminHtml = await readFile(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const adminSource = await readFile(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const stylesSource = await readFile(new URL("../frontend/styles.css", import.meta.url), "utf8");
@@ -148,4 +151,77 @@ test("PC 제품 이미지와 하단 썸네일 영역 사이에 여백을 유지�
   assert.match(stylesSource, /\.product-image-gallery-stage\s*\{[\s\S]*?padding:\s*1\.5rem 4\.5rem 2\.5rem;[\s\S]*?overflow:\s*hidden;/);
   assert.match(stylesSource, /\.product-image-gallery-stage > img\s*\{[\s\S]*?min-height:\s*0;[\s\S]*?max-height:\s*100%;/);
   assert.match(adminHtml, /styles\.css\?v=(?:20260918-audit-bulk-v1|20260918-inventory-detail-layout-v1|20260918-audit-unconfirmed-list-v1|20260918-audit-list-refresh-v1|20260917-login-server-recovery-v1|20260917-audit-zero-quantity-v1|20260917-audit-partial-stock-v1|20260917-audit-eligible-status-v1|20260917-inventory-list-sort-v1|20260917-product-list-sort-v1|20260917-product-detail-layout-v1|20260917-product-hourly-rate-v1|20260917-audit-card-drag-v1|20260916-audit-confirm-all-v1|20260916-order-column-sort-v1|20260916-order-column-filters-v1|20260916-order-complete-label-v1|20260916-product-column-widths-v1|20260916-label-treatment-visibility-v1|20260916-myeongsin-client-v1|20260916-label-process-v1|20260916-pc-inventory-confirm-v1|20260915-inbound-defect-upload-v1|20260915-production-print-fix-v1|20260915-order-actions-menu-v1|20260914-shipping-status-sync-v1|20260914-order-manual-completion-v1|20260911-(?:production-plan-(?:width|rows)|print-page-isolation|inventory-audit-search|production-plan-delete|production-capacity|production-inputs|remainder-save)-v1|20260910-(?:invoice-preview-clear|update-history|notification-scroll-v3|production-plan-tabs-v1|production-plan-product-v[23]|production-plan-detail-v[1234]))-(?:dev|prd)/);
+});
+
+test("reordered new and existing images stay in place through an upload retry and save", async () => {
+  const storedA = "https://example.com/front.png";
+  const storedB = "https://example.com/back.png";
+  const uploaded = [];
+  const revoked = [];
+  const updates = [];
+  let fail = true;
+  const window = {};
+  vm.runInNewContext(attachmentSource, { window });
+  window.SeungjinAttachments.groupUploadFiles = files => files.map(file => [file]);
+
+  const app = loadFunctions(adminSource, [
+    "normalizeProductImageUrls", "getProductImageUrls", "reorderProductImages",
+    "resolveProductImageUrls", "saveProduct"
+  ], {
+    state: {
+      productImageEntries: [
+        { url: storedA },
+        { url: "blob:new-front", file: { name: "new-front" } },
+        { url: storedB },
+        { url: "blob:new-back", file: { name: "new-back" } }
+      ],
+      productFormMode: "edit",
+      editingProductCode: "P-TEST"
+    },
+    MAX_PRODUCT_IMAGE_COUNT: 10,
+    MAX_PRODUCT_IMAGE_FILE_SIZE: 10 * 1024 * 1024,
+    window,
+    URL: { revokeObjectURL: url => revoked.push(url) },
+    getFilePayload: async file => ({ name: file.name }),
+    renderProductImageSelection() {},
+    getProductFormPayload: () => ({ "업체명": "테스트 업체", "제품명": "테스트 제품" }),
+    validateProductPayload: () => "",
+    setProductSaving() {},
+    setFormMessage() {},
+    loadProducts: async () => {},
+    closeProductModal() {},
+    showToast() {},
+    async requestApi(action, payload) {
+      if (action === "updateProduct") {
+        updates.push(payload);
+        return { productId: "P-TEST" };
+      }
+      assert.equal(action, "uploadProductImage");
+      const name = payload.imageFile.name;
+      uploaded.push(name);
+      if (name === "new-back" && fail) throw new Error("temporary upload error");
+      return { imageUrl: "https://example.com/" + name + ".png" };
+    }
+  });
+
+  assert.equal(app.reorderProductImages(1, 0), true);
+  assert.equal(app.reorderProductImages(3, 2), true);
+  await assert.rejects(app.resolveProductImageUrls({}), /temporary upload error/);
+  assert.deepEqual(revoked, ["blob:new-front"]);
+
+  fail = false;
+  await app.saveProduct();
+  assert.deepEqual(uploaded, ["new-front", "new-back", "new-back"]);
+  assert.deepEqual(revoked, ["blob:new-front", "blob:new-back"]);
+
+  const expected = [
+    "https://example.com/new-front.png", storedA,
+    "https://example.com/new-back.png", storedB
+  ];
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].productImageUrl, expected[0]);
+  assert.equal(updates[0]["제품 이미지"], expected[0]);
+  assert.deepEqual(Array.from(updates[0].productImageUrls), expected);
+  assert.deepEqual(JSON.parse(updates[0]["제품 이미지 목록"]), expected);
+  assert.deepEqual(Array.from(app.getProductImageUrls(updates[0])), expected);
 });

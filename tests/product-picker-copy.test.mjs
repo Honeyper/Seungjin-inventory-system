@@ -69,7 +69,8 @@ test('copy keeps source settings and images but clears identity while edit retai
   assert.equal(app.productHourlyProductionRate.value, 1200);
   assert.equal(process, product);
   assert.deepEqual(shippingNames, ['A', 'B']);
-  app.state.productImageUrls.pop();
+  assert.equal(app.state.productImageEntries.map(({ url }) => url).join(","), "image-one,image-two");
+  app.state.productImageEntries.pop();
   assert.deepEqual(product, before);
   app.openProductModal('edit', product);
   assert.equal(app.state.editingProductCode, 'P-OLD');
