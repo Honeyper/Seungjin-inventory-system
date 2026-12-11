@@ -6285,6 +6285,36 @@ small, em {
   object-fit: contain;
 }
 
+.product-image-preview-list.can-reorder .product-image-preview-open {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.product-image-preview-item.is-image-dragging {
+  z-index: 1;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.product-image-preview-item.is-image-drop-target {
+  border-radius: 0.5rem;
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.product-image-primary-label {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  padding: 0.14rem 0.4rem;
+  border-radius: 0.3rem;
+  color: #fff;
+  background: var(--navy-dark);
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
 .product-image-preview-remove {
   position: absolute;
   top: 0.45rem;
