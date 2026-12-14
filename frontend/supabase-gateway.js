@@ -191,13 +191,19 @@
             const result=await callGateway(action,readPayload,session.supabaseSessionToken);
             if(result.data?.format!=="inventory-chunks-v1")return compactInventory?expandInventoryResponse(result.data):result.data;
             const manifest=result.data;
-            const chunks=new Array(manifest.pages.length);let cursor=0;
-            await Promise.all(Array.from({length:Math.min(12,manifest.pages.length)},async()=>{
-              while(cursor<manifest.pages.length){const index=cursor++;const page=manifest.pages[index];
+            const totalPages = manifest.pages.length;
+            let completedPages = 0;
+            window.SeungjinActivityU075?.reportProgress?.(action, 0.25);
+            const chunks=new Array(totalPages);let cursor=0;
+            await Promise.all(Array.from({length:Math.min(12,totalPages)},async()=>{
+              while(cursor<totalPages){const index=cursor++;const page=manifest.pages[index];
                 const response=await callGateway("getInventoryChunk",{...page,expectedVersion:manifest.stateVersion,productIds:manifest.productIds},session.supabaseSessionToken);
                 chunks[index]=response.data.fragment;
+                completedPages += 1;
+                window.SeungjinActivityU075?.reportProgress?.(action, 0.25 + (completedPages / Math.max(1, totalPages)) * 0.67);
               }
             }));
+            window.SeungjinActivityU075?.reportProgress?.(action, 0.94);
             const version=await callGateway("getInventoryVersion",{},session.supabaseSessionToken);
             if(Number(version.data.stateVersion)!==Number(manifest.stateVersion))throw new GatewayError("재고가 변경되어 다시 불러옵니다.",409);
             const serialized=chunks.join("");

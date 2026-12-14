@@ -273,10 +273,14 @@
           : (ok === 1 ? `${visibleTasks[0].label} 완료` : `작업 ${ok}건을 완료했어요`);
         hs.textContent = "100% · 완료됨";
       } else if (active > 0) {
+        const activeTask = visibleTasks.find((t) => t.state === "up");
+        const nowMs = global.performance?.now?.() || Date.now();
+        const elapsedMs = activeTask ? nowMs - (activeTask.startedAt || nowMs) : 0;
         hb.textContent = hasUpload
           ? `파일 ${active}개 올리는 중`
-          : (active === 1 ? `${visibleTasks.find((t) => t.state === "up").label}` : `작업 ${active}건 처리 중`);
-        hs.textContent = `${Math.round(overall * 100)}% · 진행 중`;
+          : (active === 1 ? `${activeTask.label}` : `작업 ${active}건 처리 중`);
+        const phaseText = !hasUpload && elapsedMs > 4000 ? "서버 응답 대기 중" : "진행 중";
+        hs.textContent = `${Math.round(overall * 100)}% · ${phaseText}`;
       } else if (bad > 0) {
         hb.textContent = `${bad}건을 완료하지 못했어요`;
         hs.textContent = "다시 시도하거나 닫을 수 있어요";
@@ -304,11 +308,13 @@
       tasks.forEach((task) => {
         if (!task.shown || task.state !== "up") return;
         anyActive = true;
-        // Asymptotic real-time progress toward 0.90 until actual network resolution
-        const remaining = 0.9 - task.p;
-        if (remaining > 0.002) {
-          const speed = task.kind === "upload" ? 0.65 : 1.15;
-          task.p = Math.min(0.9, task.p + remaining * dt * speed);
+        if (task.manualProgress) return;
+        // Smooth two-stage asymptotic progress (avoids racing to 90% and freezing)
+        if (task.p < 0.82) {
+          const speed = task.kind === "upload" ? 0.45 : 0.42;
+          task.p = Math.min(0.82, task.p + (0.82 - task.p) * dt * speed);
+        } else if (task.p < 0.95) {
+          task.p = Math.min(0.95, task.p + (0.95 - task.p) * dt * 0.08);
         }
       });
       paint();
@@ -389,6 +395,7 @@
 
       const task = {
         id: nextId++,
+        action: options.action || "",
         label: options.label || "처리 중",
         badge: options.badge || "SYNC",
         kind: options.kind || "load",
@@ -396,6 +403,8 @@
         doneLabel: options.doneLabel || "완료",
         retry: typeof options.retry === "function" ? options.retry : null,
         p: 0.08,
+        manualProgress: false,
+        startedAt: global.performance?.now?.() || Date.now(),
         state: "up",
         shown: false,
         settledBeforeReveal: false,
@@ -419,13 +428,23 @@
         fail: () => failTask(task),
         setProgress: (ratio) => {
           if (task.state !== "up") return;
+          task.manualProgress = true;
           task.p = Math.max(task.p, Math.min(0.98, Number(ratio) || 0));
           if (task.shown) paint();
         }
       };
     }
 
-    return { track, dismiss, isVisible: () => isVisible };
+    function reportProgress(action, ratio) {
+      if (!action) return;
+      const target = [...tasks].reverse().find((t) => t.action === action && t.state === "up");
+      if (!target) return;
+      target.manualProgress = true;
+      target.p = Math.max(target.p, Math.min(0.98, Number(ratio) || 0));
+      if (target.shown) paint();
+    }
+
+    return { track, reportProgress, dismiss, isVisible: () => isVisible };
   }
 
   let sharedTray = null;
@@ -448,7 +467,7 @@
         return original.apply(this, args);
       }
       const retry = meta.kind === "load" ? () => original.apply(this, args) : null;
-      const handle = tray.track({ ...meta, retry });
+      const handle = tray.track({ ...meta, action, retry });
       try {
         const res = original.apply(this, args);
         if (res && typeof res.then === "function") {
@@ -490,6 +509,7 @@
     createTray,
     getTray,
     installInterceptors,
+    reportProgress: (action, ratio) => sharedTray?.reportProgress?.(action, ratio),
     track: (opts) => getTray()?.track(opts) || { done() {}, fail() {}, setProgress() {} }
   };
 })(typeof window !== "undefined" ? window : globalThis);

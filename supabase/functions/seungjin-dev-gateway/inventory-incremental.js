@@ -21,7 +21,7 @@ export async function readInventoryDelta(payload, version, databaseRows, build) 
       ids.add(String(event.previous_product_id));
     }
   }
-  if (versions.size !== to - from || ids.size > 8) return null;
+  if (versions.size !== to - from || ids.size > 24) return null;
   for (let n = from + 1; n <= to; n++) if (!versions.has(n)) return null;
   const productIds = [...ids];
   const filter = `product_id=in.${encodeURIComponent('(' + productIds.map(id => JSON.stringify(id)).join(',') + ')')}`;
