@@ -66,7 +66,7 @@ export function normalizeFloorPlanLayout(value) {
     const x = clampNumber(raw.x, 0, Math.max(0, floorW - w), "X 위치");
     const y = clampNumber(raw.y, 0, Math.max(0, floorH - h), "Y 위치");
 
-    return { id, type, name, x, y, w, h, z, color, shape, note };
+    return { id, type, name, x, y, w, h, z, color, shape, note, locked: raw.locked === true };
   });
 
   return { cols, rows, items };

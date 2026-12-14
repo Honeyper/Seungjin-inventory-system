@@ -326,7 +326,8 @@
           z: clamp(Math.round(Number(item?.z) || 1500), 100, 6000),
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
-          note: String(item?.note || "")
+          note: String(item?.note || ""),
+          locked: item?.locked === true
         };
       })
     };
@@ -406,6 +407,19 @@
     };
   }
 
+  function lockIcon(locked) {
+    return `<svg class="fp-lock-icon" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <rect x="4" y="10" width="16" height="12" rx="3"/>
+      <path d="M7 10V7a5 5 0 0 1 10 0${locked ? "v3" : ""}M12 15v2"/>
+    </svg>`;
+  }
+
+  function lockButton(item, position = "") {
+    const action = item.locked ? "잠금 해제" : "잠금";
+    return `<button type="button" class="fp-lock" data-fp-lock="${escapeHtml(item.id)}" style="${position}"
+      aria-pressed="${!!item.locked}" aria-label="${escapeHtml(item.name)} 잠금" title="${action}">${lockIcon(item.locked)}</button>`;
+  }
+
   function mount(rootEl) {
     if (!rootEl || rootEl.__fpMounted) return rootEl?.__fpApi || null;
     rootEl.__fpMounted = true;
@@ -425,8 +439,10 @@
     let isSavingServer = false;
     let hasUnsavedChanges = false;
     let layout = createStarterLayout();
+    let editCount = 0;
 
     function markDirty() {
+      editCount++;
       hasUnsavedChanges = true;
     }
 
@@ -439,12 +455,17 @@
       if (isLoadingServer) return false;
       if (!force && hasLoadedFromServer && hasUnsavedChanges) return false;
 
+      const initialEdit = editCount;
       isLoadingServer = true;
       updateToolbarState();
       setStatus("서버에서 현장 도면을 불러오는 중입니다...");
       try {
         const data = await gw.requestRead("getFloorPlan", { planKey: PLAN_KEY });
         hasLoadedFromServer = true;
+        if (initialEdit !== editCount) {
+          setStatus("불러오는 동안 도면이 변경되어 편집 내용을 유지했습니다.");
+          return false;
+        }
         if (data?.layout && Array.isArray(data.layout.items)) {
           layout = sanitizeLayout(data.layout);
           serverRevision = data.revision || null;
@@ -492,6 +513,7 @@
       updateToolbarState();
       setStatus("현장 도면을 서버에 저장하는 중입니다...");
       try {
+        const submittedEdit = editCount;
         const nextRevision = createUuid();
         const data = await gw.requestMutation("saveFloorPlan", {
           planKey: PLAN_KEY,
@@ -503,10 +525,11 @@
         lastSavedBy = data?.updatedBy || lastSavedBy;
         lastSavedAt = data?.updatedAt || new Date().toISOString();
         hasLoadedFromServer = true;
-        hasUnsavedChanges = false;
+        hasUnsavedChanges = editCount !== submittedEdit;
         renderAll();
-        setStatus("현장 도면을 서버에 저장했습니다.");
-        global.showToast?.("현장 도면을 서버에 저장했습니다.", { type: "success" });
+        const message = hasUnsavedChanges ? "저장 중 변경한 내용은 한 번 더 저장하세요." : "현장 도면을 서버에 저장했습니다.";
+        setStatus(message);
+        global.showToast?.(message, { type: hasUnsavedChanges ? "warning" : "success" });
         return true;
       } catch (error) {
         const msg = error?.message || "현장 도면 서버 저장에 실패했습니다.";
@@ -677,7 +700,7 @@
             <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;">
               <div class="fp-3d-sel-ring"></div>
               ${partsHtml}
-              ${showLabel ? `<span class="fp-3d-label">${escapeHtml(item.name)}</span>` : ""}
+              ${showLabel ? `<span class="fp-3d-label">${item.locked ? lockIcon(true) : ""}${escapeHtml(item.name)}</span>` : ""}
             </div>
           `;
         }).join("");
@@ -700,19 +723,20 @@
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
         return `
           <div
-            class="fp-item${isSel ? " is-sel" : ""}"
+            class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}"
             role="button"
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
             data-shape="${escapeHtml(item.shape || "machine")}"
             aria-pressed="${isSel}"
-            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm"
+            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm${item.locked ? ", 잠김" : ""}"
             style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};"
           >
             <span class="fp-item-name">${escapeHtml(item.name)}</span>
             <span class="fp-item-dim">${dimLabel}</span>
-            <span class="fp-resize-handle" data-fp-resize="${escapeHtml(item.id)}" title="크기 조절"></span>
+            ${item.locked ? "" : `<span class="fp-resize-handle" data-fp-resize="${escapeHtml(item.id)}" title="크기 조절"></span>`}
           </div>
+          ${lockButton(item, `left:${left + w}px;top:${top}px`)}
         `;
       }).join("");
 
@@ -764,7 +788,7 @@
             ${layout.items.map((it) => `
               <li>
                 <button type="button" data-fp-select-list="${escapeHtml(it.id)}">
-                  <span>${escapeHtml(it.name)}</span>
+                  <span>${it.locked ? lockIcon(true) : ""}${escapeHtml(it.name)}</span>
                   <small>${it.w}×${it.h}</small>
                 </button>
               </li>
@@ -778,7 +802,7 @@
       const cellsH = (item.h / GRID_MM).toFixed(1).replace(/\.0$/, "");
       const areaSqm = ((item.w / 1000) * (item.h / 1000)).toFixed(2);
       panel.innerHTML = `
-        <h2 class="fp-panel-title">선택 항목 속성 <small>${cellsW}×${cellsH}칸 · ${areaSqm}m²</small></h2>
+        <h2 class="fp-panel-title">선택 항목 속성 <small>${cellsW}×${cellsH}칸 · ${areaSqm}m²</small>${lockButton(item)}</h2>
         <div class="fp-form-group">
           <label for="fpItemName">이름 / 호기</label>
           <input id="fpItemName" class="fp-input" type="text" value="${escapeHtml(item.name)}" data-fp-prop="name" />
@@ -834,6 +858,9 @@
           <button type="button" class="fp-btn danger" data-fp-item-action="delete">삭제</button>
         </div>
       `;
+      if (item.locked) {
+        panel.querySelectorAll("input, button:not([data-fp-lock])").forEach((control) => { control.disabled = true; });
+      }
     }
 
     function renderAll() {
@@ -873,7 +900,7 @@
 
     function rotateSelected() {
       const item = selectedItem();
-      if (!item) return;
+      if (!item || item.locked) return;
       pushHistory();
       const floorW = layout.cols * GRID_MM;
       const floorH = layout.rows * GRID_MM;
@@ -890,7 +917,7 @@
 
     function duplicateSelected() {
       const item = selectedItem();
-      if (!item) return;
+      if (!item || item.locked) return;
       pushHistory();
       const floorW = layout.cols * GRID_MM;
       const floorH = layout.rows * GRID_MM;
@@ -910,7 +937,7 @@
 
     function deleteSelected() {
       const idx = layout.items.findIndex((i) => i.id === selectedId);
-      if (idx < 0) return;
+      if (idx < 0 || layout.items[idx].locked) return;
       pushHistory();
       const removed = layout.items.splice(idx, 1)[0];
       selectedId = null;
@@ -921,7 +948,7 @@
 
     function centerSelected() {
       const item = selectedItem();
-      if (!item) return;
+      if (!item || item.locked) return;
       pushHistory();
       const floorW = layout.cols * GRID_MM;
       const floorH = layout.rows * GRID_MM;
@@ -948,6 +975,23 @@
 
     function bindEvents() {
       rootEl.addEventListener("click", (event) => {
+        const lock = event.target.closest("[data-fp-lock]");
+        if (lock) {
+          const item = layout.items.find((it) => it.id === lock.dataset.fpLock);
+          if (!item || dragState) return;
+          const scope = lock.closest("[data-fp-inspector]") ? ".fp-inspector" : ".fp-canvas";
+          pushHistory();
+          selectedId = item.id;
+          item.locked = !item.locked;
+          markDirty();
+          renderAll();
+          if (event.detail === 0) {
+            rootEl.querySelector(`${scope} [data-fp-lock="${CSS.escape(item.id)}"]`)?.focus({ preventScroll: true });
+          }
+          setStatus(`${item.name} · ${item.locked ? "잠금" : "잠금 해제"} · 저장을 누르면 반영됩니다.`);
+          return;
+        }
+
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
@@ -996,12 +1040,17 @@
             rootEl.querySelector("[data-fp-import-file]")?.click();
           } else if (act === "clear") {
             if (!layout.items.length) return;
+            const locked = layout.items.filter((item) => item.locked);
+            if (locked.length === layout.items.length) {
+              setStatus("모든 애셋이 잠겨 있습니다. 잠금을 해제한 뒤 비워주세요.");
+              return;
+            }
             pushHistory();
-            layout.items = [];
+            layout.items = locked;
             selectedId = null;
             markDirty();
             renderAll();
-            setStatus("도면을 비웠습니다. 저장 버튼을 눌러야 서버에 반영되며 실행 취소로 되돌릴 수 있습니다.");
+            setStatus(locked.length ? `잠긴 애셋 ${locked.length}개를 남기고 비웠습니다. 저장을 누르면 반영됩니다.` : "도면을 비웠습니다. 저장 버튼을 눌러야 서버에 반영되며 실행 취소로 되돌릴 수 있습니다.");
           } else if (act === "save") {
             void saveToServer();
           }
@@ -1018,7 +1067,7 @@
         const stepBtn = event.target.closest("[data-fp-step]");
         if (stepBtn) {
           const item = selectedItem();
-          if (!item) return;
+          if (!item || item.locked) return;
           const [prop, deltaStr] = stepBtn.dataset.fpStep.split(":");
           const delta = Number(deltaStr);
           pushHistory();
@@ -1034,7 +1083,7 @@
         const colorBtn = event.target.closest("[data-fp-color]");
         if (colorBtn) {
           const item = selectedItem();
-          if (!item) return;
+          if (!item || item.locked) return;
           pushHistory();
           item.color = colorBtn.dataset.fpColor;
           markDirty();
@@ -1092,12 +1141,19 @@
 
         const floorInput = event.target.closest("[data-fp-floor]");
         if (floorInput) {
-          pushHistory();
           const key = floorInput.dataset.fpFloor;
-          layout[key] = clamp(Math.round(Number(floorInput.value) || 20), 8, 80);
+          const size = clamp(Math.round(Number(floorInput.value) || 20), 8, 80);
+          if (layout.items.some((it) => it.locked && (key === "cols" ? it.x + it.w : it.y + it.h) > size * GRID_MM)) {
+            floorInput.value = layout[key];
+            setStatus("잠긴 애셋이 도면 밖으로 나가도록 줄일 수 없습니다.");
+            return;
+          }
+          pushHistory();
+          layout[key] = size;
           const floorW = layout.cols * GRID_MM;
           const floorH = layout.rows * GRID_MM;
           layout.items.forEach((it) => {
+            if (it.locked) return;
             it.w = Math.min(it.w, floorW);
             it.h = Math.min(it.h, floorH);
             it.x = clamp(it.x, 0, Math.max(0, floorW - it.w));
@@ -1111,7 +1167,7 @@
         const propInput = event.target.closest("[data-fp-prop]");
         if (propInput) {
           const item = selectedItem();
-          if (!item) return;
+          if (!item || item.locked) return;
           pushHistory();
           const key = propInput.dataset.fpProp;
           if (key === "name" || key === "note") {
@@ -1153,6 +1209,7 @@
           renderInspector();
         }
 
+        if (item.locked) return;
         itemEl.setPointerCapture?.(event.pointerId);
         itemEl.classList.add("is-drag");
         dragState = {
@@ -1174,7 +1231,7 @@
       rootEl.addEventListener("pointermove", (event) => {
         if (!dragState) return;
         const item = layout.items.find((i) => i.id === dragState.id);
-        if (!item || !dragState.canvasEl) return;
+        if (!item || item.locked || !dragState.canvasEl) return;
 
         const dxPx = (event.clientX - dragState.startClientX) / zoom;
         const dyPx = (event.clientY - dragState.startClientY) / zoom;
@@ -1233,6 +1290,9 @@
         st.itemEl?.classList.remove("is-drag");
         st.canvasEl?.classList.remove("snapx", "snapy");
         if (st.moved) {
+          const lock = st.itemEl.nextElementSibling;
+          lock.style.left = `${st.itemEl.offsetLeft + st.itemEl.offsetWidth}px`;
+          lock.style.top = st.itemEl.style.top;
           history.push(st.snapshot);
           if (history.length > 40) history.shift();
           markDirty();
@@ -1256,8 +1316,14 @@
           }
           return;
         }
+        if (event.target.closest("button") && event.key === "Enter") return;
         const item = selectedItem();
         if (!item) return;
+        if (item.locked && event.key !== "Escape") {
+          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Delete"].includes(event.key)
+            || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d")) event.preventDefault();
+          return;
+        }
 
         const step = event.shiftKey ? FINE_STEP_MM : GRID_MM;
         const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };

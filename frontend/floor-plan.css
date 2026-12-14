@@ -585,6 +585,70 @@
   pointer-events: none;
 }
 
+.fp-item.is-locked {
+  cursor: default;
+}
+
+.fp-lock {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #526075;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 1px 4px #0f224015;
+}
+
+.fp-lock:hover, .fp-lock:focus-visible {
+  color: var(--ux-accent);
+  border-color: currentColor;
+}
+
+.fp-lock[aria-pressed="true"] {
+  color: #fff;
+  background: #1d4ed8;
+  border-color: #fff;
+}
+
+.fp-lock-icon {
+  vertical-align: -2px;
+}
+
+.fp-item + .fp-lock {
+  position: absolute;
+  z-index: 7;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fp-item:is(:hover, :focus-visible, .is-sel, .is-locked):not(.is-drag) + .fp-lock,
+.fp-item + .fp-lock:is(:hover, :focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+  .fp-item + .fp-lock {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+.fp-inspector :disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 /* Corner Resize Handle on selected item */
 .fp-resize-handle {
   position: absolute;

@@ -179,8 +179,11 @@ test("현장 도면은 2공장·간단 문구와 localStorage 저장을 제거�
   const conflict = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: "99999999-9999-4999-8999-999999999999", revision: rev2, layout: layout1 }, "관리자");
   assert.equal(conflict, null);
 
+  assert.equal(loaded.layout.items[0].locked, false);
+  layout1.items[0].locked = true;
   // Valid update with matching baseRevision succeeds
   const saved2 = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: rev1, revision: rev2, layout: layout1 }, "강경모");
   assert.equal(saved2.revision, rev2);
+  assert.equal((await readFloorPlan(fakeDb, "main")).layout.items[0].locked, true);
   assert.equal(saved2.updatedBy, "강경모");
 });
