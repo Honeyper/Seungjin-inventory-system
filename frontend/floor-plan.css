@@ -524,7 +524,7 @@
   overflow: clip;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   user-select: none;
   padding: 36px 36px 40px 44px;
@@ -534,6 +534,24 @@
   background-size: 20px 20px;
   display: grid;
   place-items: center;
+}
+
+.fp-viewport.is-3d {
+  cursor: grab;
+}
+
+.fp-viewport.is-selecting {
+  cursor: crosshair;
+}
+
+.fp-marquee {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  border: 1.5px solid var(--ux-accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ux-accent) 13%, transparent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
 }
 
 .fp-board-wrap {

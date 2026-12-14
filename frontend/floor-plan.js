@@ -53,6 +53,23 @@
     return clamp(Math.floor(raw * 100) / 100, 0.25, 1.15);
   }
 
+  function findItemsInSelectionBox(items, boxMm) {
+    if (!Array.isArray(items) || !boxMm) return [];
+    const minX = Math.min(boxMm.x1, boxMm.x2);
+    const maxX = Math.max(boxMm.x1, boxMm.x2);
+    const minY = Math.min(boxMm.y1, boxMm.y2);
+    const maxY = Math.max(boxMm.y1, boxMm.y2);
+    if (maxX - minX < 1 && maxY - minY < 1) return [];
+    const hits = [];
+    for (const item of items) {
+      const box = footprint(item);
+      if (box.x <= maxX && box.x + box.w >= minX && box.y <= maxY && box.y + box.h >= minY) {
+        hits.push(item.id);
+      }
+    }
+    return hits;
+  }
+
   function hexToRgba(hex, alpha) {
     const clean = String(hex || "#2563EB").replace("#", "");
     const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.slice(0, 6);
@@ -807,6 +824,7 @@
     const views = { "2d": { x: 0, y: 0 }, "3d": { x: 0, y: 0, yaw: -40, tilt: 54 } };
     const view3d = views["3d"];
     let selectedId = null;
+    let selectedIds = new Set();
     let history = [];
     let currentPlanKey = DEFAULT_PLAN_KEY;
     let currentPlanName = defaultPlanName(DEFAULT_PLAN_KEY);
@@ -913,7 +931,7 @@
             lastSavedBy = "";
             lastSavedAt = null;
             hasUnsavedChanges = true;
-            selectedId = null;
+            clearSelection();
             history = [];
             renderAll();
             scheduleFitZoom();
@@ -925,7 +943,7 @@
             lastSavedBy = data.updatedBy || "";
             lastSavedAt = data.updatedAt || null;
             hasUnsavedChanges = false;
-            selectedId = null;
+            clearSelection();
             history = [];
             renderAll();
             scheduleFitZoom();
@@ -945,7 +963,7 @@
           if (force || requestedKey) {
             layout = sanitizeLayout(createStarterLayout());
             hasUnsavedChanges = false;
-            selectedId = null;
+            clearSelection();
             history = [];
           }
           renderAll();
@@ -1264,6 +1282,44 @@
       return layout.items.find((item) => item.id === selectedId) || null;
     }
 
+    function selectedItems() {
+      return layout.items.filter((item) => selectedIds.has(item.id));
+    }
+
+    function setSelection(ids) {
+      const valid = new Set(layout.items.map((item) => item.id));
+      const next = [];
+      for (const id of ids || []) {
+        if (valid.has(id) && !next.includes(id)) next.push(id);
+      }
+      selectedIds = new Set(next);
+      selectedId = next.length ? next[next.length - 1] : null;
+    }
+
+    function clearSelection() {
+      selectedIds.clear();
+      selectedId = null;
+    }
+
+    function toggleSelection(id) {
+      if (!layout.items.some((item) => item.id === id)) return;
+      if (selectedIds.has(id)) {
+        selectedIds.delete(id);
+        selectedId = selectedIds.size ? [...selectedIds][selectedIds.size - 1] : null;
+      } else {
+        selectedIds.add(id);
+        selectedId = id;
+      }
+    }
+
+    function syncSelectionHighlight() {
+      rootEl.querySelectorAll(".fp-item, .fp-3d-box").forEach((el) => {
+        const on = selectedIds.has(el.dataset.fpId);
+        el.classList.toggle("is-sel", on);
+        if (el.classList.contains("fp-item")) el.setAttribute("aria-pressed", String(on));
+      });
+    }
+
     function buildShell() {
       const catGroups = [
         { key: "machine", label: "인쇄 · 생산 기계" },
@@ -1338,13 +1394,14 @@
                 <span><kbd>클릭</kbd> 애셋 선택</span>
               </div>
               <div class="fp-help-strip fp-help-2d">
-                <span><kbd>빈 곳 드래그</kbd> 도면 이동</span>
-                <span><kbd>애셋 드래그</kbd> 위치 이동</span>
+                <span><kbd>빈 곳 드래그</kbd> 다중 선택</span>
+                <span><kbd>Shift+클릭</kbd> 선택 추가</span>
+                <span><kbd>Alt+드래그</kbd> 도면 이동</span>
+                <span><kbd>애셋 드래그</kbd> 이동</span>
                 <span><kbd>왼쪽 위 ↻</kbd> 회전 (<kbd>Shift</kbd> 15°씩)</span>
                 <span><kbd>오른쪽 아래</kbd> 크기 조절</span>
                 <span><kbd>방향키</kbd> 450mm 이동 (<kbd>Shift</kbd> 150mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
-                <span><kbd>Enter</kbd> 중앙 정렬</span>
                 <span><kbd>Delete</kbd> 삭제</span>
               </div>
             </section>
@@ -1465,7 +1522,7 @@
           const bw = Math.max(4, (item.w / GRID_MM) * cell3d);
           const bh = Math.max(4, (item.h / GRID_MM) * cell3d);
           const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
-          const isSel = item.id === selectedId;
+          const isSel = selectedIds.has(item.id);
           const partsHtml = build3dModelParts(item, bw, bh, bz, doors).join("");
           const showLabel = (item.shape !== "wall" && item.type !== "swing_door") || isSel;
           const labelZ = bz + 8;
@@ -1497,7 +1554,7 @@
         const margin = item.type === "swing_door" ? 12 : 0;
         const lockX = left + w / 2 + (w / 2 + margin) * Math.cos(rad) + (h / 2 + margin) * Math.sin(rad);
         const lockY = top + h / 2 + (w / 2 + margin) * Math.sin(rad) - (h / 2 + margin) * Math.cos(rad);
-        const isSel = item.id === selectedId;
+        const isSel = selectedIds.has(item.id);
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
         return `
           <div
@@ -1548,7 +1605,46 @@
     function renderInspector() {
       const panel = rootEl.querySelector("[data-fp-inspector]");
       if (!panel) return;
-      const item = selectedItem();
+      const picked = selectedItems();
+      if (picked.length > 1) {
+        const unlockedCount = picked.filter((it) => !it.locked).length;
+        const lockedCount = picked.length - unlockedCount;
+        const totalArea = picked.reduce((sum, it) => sum + (it.w / 1000) * (it.h / 1000), 0).toFixed(2);
+        panel.innerHTML = `
+          <h2 class="fp-panel-title">다중 선택 <small>${picked.length}개 · ${totalArea}m²</small></h2>
+          <div class="fp-summary-box">
+            <div>선택된 항목: <strong>${picked.length}개</strong>${lockedCount ? ` (잠금 ${lockedCount}개)` : ""}</div>
+            <div>이동 가능: <strong>${unlockedCount}개</strong> · 드래그/방향키로 함께 이동</div>
+          </div>
+          <div class="fp-form-group">
+            <label>일괄 색상 변경</label>
+            <div class="fp-swatches">
+              ${COLOR_PALETTE.map((hex) => `
+                <button type="button" style="--sw:${hex}" data-fp-color="${hex}" aria-label="일괄 색상 ${hex}"></button>
+              `).join("")}
+            </div>
+          </div>
+          <div class="fp-inspector-actions">
+            <button type="button" class="fp-btn" data-fp-item-action="lock-all">모두 잠금</button>
+            <button type="button" class="fp-btn" data-fp-item-action="unlock-all">잠금 해제</button>
+            <button type="button" class="fp-btn" data-fp-item-action="duplicate">일괄 복제</button>
+            <button type="button" class="fp-btn danger" data-fp-item-action="delete">일괄 삭제</button>
+          </div>
+          <p class="fp-cat-label">선택 목록</p>
+          <ul class="fp-item-list">
+            ${picked.map((it) => `
+              <li>
+                <button type="button" data-fp-select-list="${escapeHtml(it.id)}">
+                  <span>${it.locked ? lockIcon(true) : ""}${escapeHtml(it.name)}</span>
+                  <small>${it.w}×${it.h}</small>
+                </button>
+              </li>
+            `).join("")}
+          </ul>
+        `;
+        return;
+      }
+      const item = picked[0] || null;
       if (!item) {
         const metrics = computeFloorMetrics(layout.cols, layout.rows);
         const savedStamp = formatSavedAt(lastSavedAt);
@@ -1706,7 +1802,7 @@
         }
       }
       layout.items.push(item);
-      selectedId = item.id;
+      setSelection([item.id]);
       markDirty();
       renderAll();
       setStatus(type === "swing_door" ? "문을 벽 가까이 끌면 벽선에 맞춰집니다. Alt를 누르면 자유롭게 이동합니다." :
@@ -1739,35 +1835,44 @@
     }
 
     function duplicateSelected() {
-      const item = selectedItem();
-      if (!item || item.locked) return;
+      const targets = selectedItems().filter((it) => !it.locked);
+      if (!targets.length) return;
       pushHistory();
       const floorW = layout.cols * GRID_MM;
       const floorH = layout.rows * GRID_MM;
-      const copy = {
-        ...item,
-        id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: `${item.name} 복사`,
-        x: item.x + GRID_MM,
-        y: item.y + GRID_MM
-      };
-      place(copy, floorW, floorH);
-      layout.items.push(copy);
-      selectedId = copy.id;
+      const newIds = [];
+      targets.forEach((item, idx) => {
+        const copy = {
+          ...item,
+          id: `fp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          name: `${item.name} 복사`,
+          x: item.x + GRID_MM,
+          y: item.y + GRID_MM
+        };
+        place(copy, floorW, floorH);
+        layout.items.push(copy);
+        newIds.push(copy.id);
+      });
+      setSelection(newIds);
       markDirty();
       renderAll();
-      setStatus(`${copy.name} 복제됨`);
+      setStatus(newIds.length === 1 ? `${targets[0].name} 복사 복제됨` : `선택 항목 ${newIds.length}개 복제됨`);
     }
 
     function deleteSelected() {
-      const idx = layout.items.findIndex((i) => i.id === selectedId);
-      if (idx < 0 || layout.items[idx].locked) return;
+      const targets = selectedItems().filter((it) => !it.locked);
+      if (!targets.length) {
+        if (selectedIds.size) setStatus("선택한 항목이 잠겨 있습니다. 잠금을 해제한 뒤 삭제하세요.");
+        return;
+      }
       pushHistory();
-      const removed = layout.items.splice(idx, 1)[0];
-      selectedId = null;
+      const removeIds = new Set(targets.map((it) => it.id));
+      layout.items = layout.items.filter((it) => !removeIds.has(it.id));
+      const remaining = [...selectedIds].filter((id) => !removeIds.has(id));
+      setSelection(remaining);
       markDirty();
       renderAll();
-      setStatus(`${removed.name} 삭제됨`);
+      setStatus(targets.length === 1 ? `${targets[0].name} 삭제됨` : `선택 항목 ${targets.length}개 삭제됨`);
     }
 
     function centerSelected() {
@@ -1802,7 +1907,102 @@
     function bindEvents() {
       const viewport = rootEl.querySelector("[data-fp-viewport]");
       let cameraDrag = null;
+      let marqueeState = null;
       let skipViewClick = false;
+
+      function clientToFloorMm(clientX, clientY, canvasEl) {
+        const rect = canvasEl.getBoundingClientRect();
+        const scaleX = rect.width / (layout.cols * GRID_MM);
+        const scaleY = rect.height / (layout.rows * GRID_MM);
+        return {
+          x: (clientX - rect.left) / (scaleX || 1),
+          y: (clientY - rect.top) / (scaleY || 1)
+        };
+      }
+
+      function beginMarquee(event) {
+        const canvasEl = rootEl.querySelector("[data-fp-canvas]");
+        if (!canvasEl) return;
+        const vpRect = viewport.getBoundingClientRect();
+        const boxEl = global.document.createElement("div");
+        boxEl.className = "fp-marquee";
+        boxEl.hidden = true;
+        viewport.appendChild(boxEl);
+        const startMm = clientToFloorMm(event.clientX, event.clientY, canvasEl);
+        marqueeState = {
+          pointerId: event.pointerId,
+          target: event.target,
+          canvasEl,
+          boxEl,
+          vpRect,
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startMm,
+          additive: event.shiftKey,
+          baseSelection: new Set(selectedIds),
+          moved: false
+        };
+        event.target.setPointerCapture?.(event.pointerId);
+      }
+
+      function moveMarquee(event) {
+        const st = marqueeState;
+        if (!st || event.pointerId !== st.pointerId) return;
+        const dx = event.clientX - st.startClientX;
+        const dy = event.clientY - st.startClientY;
+        if (!st.moved) {
+          if (Math.hypot(dx, dy) < 4) return;
+          st.moved = true;
+          st.boxEl.hidden = false;
+          viewport.classList.add("is-selecting");
+          viewport.focus({ preventScroll: true });
+        }
+        const vpRect = viewport.getBoundingClientRect();
+        const left = Math.min(st.startClientX, event.clientX) - vpRect.left;
+        const top = Math.min(st.startClientY, event.clientY) - vpRect.top;
+        const width = Math.abs(event.clientX - st.startClientX);
+        const height = Math.abs(event.clientY - st.startClientY);
+        st.boxEl.style.left = `${left}px`;
+        st.boxEl.style.top = `${top}px`;
+        st.boxEl.style.width = `${width}px`;
+        st.boxEl.style.height = `${height}px`;
+
+        const curMm = clientToFloorMm(event.clientX, event.clientY, st.canvasEl);
+        const hits = findItemsInSelectionBox(layout.items, {
+          x1: st.startMm.x,
+          y1: st.startMm.y,
+          x2: curMm.x,
+          y2: curMm.y
+        });
+        const nextIds = st.additive ? [...st.baseSelection, ...hits] : hits;
+        setSelection(nextIds);
+        syncSelectionHighlight();
+        setStatus(selectedIds.size ? `${selectedIds.size}개 항목 선택 중...` : "드래그 영역을 조절해 애셋을 선택하세요.");
+      }
+
+      function endMarquee(event) {
+        const st = marqueeState;
+        if (!st || (event.pointerId != null && event.pointerId !== st.pointerId)) return;
+        marqueeState = null;
+        st.boxEl.remove();
+        viewport.classList.remove("is-selecting");
+        if (st.target.hasPointerCapture?.(st.pointerId)) {
+          st.target.releasePointerCapture(st.pointerId);
+        }
+        if (event.type === "pointercancel" || event.key === "Escape") {
+          setSelection([...st.baseSelection]);
+          renderAll();
+          return;
+        }
+        if (st.moved) {
+          skipViewClick = true;
+          renderAll();
+          setStatus(selectedIds.size ? `${selectedIds.size}개 항목이 선택되었습니다.` : "선택된 항목이 없습니다.");
+        } else if (!st.additive && selectedIds.size) {
+          clearSelection();
+          renderAll();
+        }
+      }
 
       function beginViewDrag(event) {
         const rect = viewport.getBoundingClientRect();
@@ -1939,7 +2139,7 @@
           return;
         }
 
-        if (dragState || cameraDrag) return;
+        if (dragState || cameraDrag || marqueeState) return;
         if (skipViewClick && viewport.contains(event.target) && event.detail > 0) {
           skipViewClick = false;
           return;
@@ -1950,7 +2150,7 @@
           if (!item) return;
           const scope = lock.closest("[data-fp-inspector]") ? ".fp-inspector" : ".fp-canvas";
           pushHistory();
-          selectedId = item.id;
+          setSelection([item.id]);
           item.locked = !item.locked;
           markDirty();
           renderAll();
@@ -1986,7 +2186,7 @@
           const act = actBtn.dataset.fpAction;
           if (act === "undo" && history.length) {
             layout = JSON.parse(history.pop());
-            if (!layout.items.some((i) => i.id === selectedId)) selectedId = null;
+            setSelection([...selectedIds]);
             markDirty();
             renderAll();
             setStatus("이전 상태로 되돌렸습니다.");
@@ -2034,7 +2234,7 @@
             }
             pushHistory();
             layout.items = locked;
-            selectedId = null;
+            clearSelection();
             markDirty();
             renderAll();
             setStatus(locked.length ? `잠긴 애셋 ${locked.length}개를 남기고 비웠습니다. 저장을 누르면 반영됩니다.` : "도면을 비웠습니다. 저장 버튼을 눌러야 서버에 반영되며 실행 취소로 되돌릴 수 있습니다.");
@@ -2046,7 +2246,8 @@
 
         const listSel = event.target.closest("[data-fp-select-list]");
         if (listSel) {
-          selectedId = listSel.dataset.fpSelectList;
+          if (event.shiftKey) toggleSelection(listSel.dataset.fpSelectList);
+          else setSelection([listSel.dataset.fpSelectList]);
           renderAll();
           return;
         }
@@ -2063,10 +2264,10 @@
 
         const colorBtn = event.target.closest("[data-fp-color]");
         if (colorBtn) {
-          const item = selectedItem();
-          if (!item || item.locked) return;
+          const targets = selectedItems().filter((it) => !it.locked);
+          if (!targets.length) return;
           pushHistory();
-          item.color = colorBtn.dataset.fpColor;
+          targets.forEach((it) => { it.color = colorBtn.dataset.fpColor; });
           markDirty();
           renderAll();
           return;
@@ -2079,19 +2280,30 @@
           else if (act === "duplicate") duplicateSelected();
           else if (act === "center") centerSelected();
           else if (act === "delete") deleteSelected();
+          else if (act === "lock-all" || act === "unlock-all") {
+            const picked = selectedItems();
+            if (!picked.length) return;
+            const nextLock = act === "lock-all";
+            pushHistory();
+            picked.forEach((it) => { it.locked = nextLock; });
+            markDirty();
+            renderAll();
+            setStatus(`선택 항목 ${picked.length}개를 ${nextLock ? "모두 잠갔습니다" : "잠금 해제했습니다"}.`);
+          }
           return;
         }
 
         const box3d = event.target.closest(".fp-3d-box");
         if (box3d) {
-          selectedId = box3d.dataset.fpId;
+          if (event.shiftKey) toggleSelection(box3d.dataset.fpId);
+          else setSelection([box3d.dataset.fpId]);
           renderAll();
           return;
         }
 
         if (event.target.closest("[data-fp-viewport]") && !event.target.closest(".fp-item, .fp-3d-box")) {
-          if (selectedId) {
-            selectedId = null;
+          if (selectedIds.size) {
+            clearSelection();
             renderAll();
           }
         }
@@ -2119,7 +2331,7 @@
               if (!Array.isArray(parsed.items)) throw new Error("형식 오류");
               pushHistory();
               layout = sanitizeLayout(parsed);
-              selectedId = null;
+              clearSelection();
               markDirty();
               renderAll();
               scheduleFitZoom();
@@ -2178,11 +2390,15 @@
       });
 
       rootEl.addEventListener("pointerdown", (event) => {
-        if (dragState || cameraDrag || (event.button !== 0 && event.button !== 1)) return;
+        if (dragState || cameraDrag || marqueeState || (event.button !== 0 && event.button !== 1)) return;
         skipViewClick = false;
         if (!viewport.contains(event.target)) return;
-        if (mode === "3d" || event.button === 1 || !event.target.closest(".fp-item, [data-fp-lock]")) {
+        if (mode === "3d" || event.button === 1 || (mode === "2d" && event.altKey && !event.target.closest(".fp-item, [data-fp-lock]"))) {
           beginViewDrag(event);
+          return;
+        }
+        if (mode === "2d" && !event.target.closest(".fp-item, [data-fp-lock]")) {
+          beginMarquee(event);
           return;
         }
         const rotateHandle = event.target.closest("[data-fp-rotate]");
@@ -2194,17 +2410,26 @@
         const item = layout.items.find((i) => i.id === id);
         if (!item) return;
 
-        if (selectedId !== id) {
-          selectedId = id;
-          rootEl.querySelectorAll(".fp-item").forEach((el) => {
-            const on = el.dataset.fpId === id;
-            el.classList.toggle("is-sel", on);
-            el.setAttribute("aria-pressed", String(on));
-          });
+        if (event.shiftKey && !rotateHandle && !resizeHandle) {
+          toggleSelection(id);
+          syncSelectionHighlight();
           renderInspector();
+          skipViewClick = true;
+          return;
         }
 
-        if (item.locked) return;
+        if (!selectedIds.has(id) || rotateHandle || resizeHandle) {
+          setSelection([id]);
+          syncSelectionHighlight();
+          renderInspector();
+        } else {
+          selectedId = id;
+        }
+
+        const movingGroup = !rotateHandle && !resizeHandle && selectedIds.size > 1
+          ? selectedItems().filter((it) => !it.locked)
+          : [];
+        if (movingGroup.length === 0 && item.locked) return;
         itemEl.focus({ preventScroll: true });
         const rect = itemEl.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
@@ -2212,16 +2437,30 @@
         itemEl.setPointerCapture?.(event.pointerId);
         if (rotateHandle) itemEl.classList.add("is-rotating");
         itemEl.classList.add("is-drag");
+        const canvasEl = rootEl.querySelector("[data-fp-canvas]");
+        const groupEntries = movingGroup.length > 1
+          ? movingGroup.map((it) => ({
+            item: it,
+            el: rootEl.querySelector(`.fp-item[data-fp-id="${CSS.escape(it.id)}"]`),
+            origX: it.x,
+            origY: it.y,
+            box: footprint(it)
+          }))
+          : null;
+        if (groupEntries) {
+          groupEntries.forEach((g) => g.el?.classList.add("is-drag"));
+        }
         dragState = {
           mode: rotateHandle ? "rotate" : resizeHandle ? "resize" : "move",
           pointerId: event.pointerId,
           original: { ...item },
           cx, cy,
           startAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
-          scale: rootEl.querySelector("[data-fp-canvas]").getBoundingClientRect().width / (layout.cols * BASE_CELL_PX),
+          scale: canvasEl.getBoundingClientRect().width / (layout.cols * BASE_CELL_PX),
           id,
           itemEl,
-          canvasEl: rootEl.querySelector("[data-fp-canvas]"),
+          canvasEl,
+          groupEntries,
           startClientX: event.clientX,
           startClientY: event.clientY,
           origX: item.x,
@@ -2232,10 +2471,11 @@
       });
 
       rootEl.addEventListener("pointermove", (event) => {
+        if (marqueeState) return moveMarquee(event);
         if (cameraDrag) return moveView(event);
         if (!dragState || event.pointerId !== dragState.pointerId) return;
         const item = layout.items.find((i) => i.id === dragState.id);
-        if (!item || item.locked || !dragState.canvasEl) return;
+        if (!item || (!dragState.groupEntries && item.locked) || !dragState.canvasEl) return;
 
         const dxPx = (event.clientX - dragState.startClientX) / dragState.scale;
         const dyPx = (event.clientY - dragState.startClientY) / dragState.scale;
@@ -2247,6 +2487,29 @@
         const floorW = layout.cols * GRID_MM;
         const floorH = layout.rows * GRID_MM;
         const step = gridSnap ? GRID_MM : FINE_STEP_MM;
+
+        if (dragState.groupEntries) {
+          let rawDx = pxToMm(dxPx);
+          let rawDy = pxToMm(dyPx);
+          const minDx = Math.max(...dragState.groupEntries.map((g) => -g.origX));
+          const maxDx = Math.min(...dragState.groupEntries.map((g) => floorW - g.box.w - g.origX));
+          const minDy = Math.max(...dragState.groupEntries.map((g) => -g.origY));
+          const maxDy = Math.min(...dragState.groupEntries.map((g) => floorH - g.box.h - g.origY));
+          let dxMm = clamp(snapValue(rawDx, step), minDx, maxDx);
+          let dyMm = clamp(snapValue(rawDy, step), minDy, maxDy);
+          dragState.groupEntries.forEach((g) => {
+            g.item.x = g.origX + dxMm;
+            g.item.y = g.origY + dyMm;
+            place(g.item, floorW, floorH);
+            const pos = canvasPosition(g.item, BASE_CELL_PX);
+            if (g.el) {
+              g.el.style.left = `${pos.left}px`;
+              g.el.style.top = `${pos.top}px`;
+            }
+          });
+          setStatus(`선택 항목 ${dragState.groupEntries.length}개 함께 이동 (${dxMm >= 0 ? "+" : ""}${dxMm}mm, ${dyMm >= 0 ? "+" : ""}${dyMm}mm)`);
+          return;
+        }
 
         const el = dragState.itemEl;
         if (dragState.mode === "rotate" || dragState.mode === "resize") {
@@ -2344,11 +2607,13 @@
       });
 
       function finishDrag(event) {
+        if (marqueeState) return endMarquee(event);
         if (cameraDrag) return endViewDrag(event);
         if (!dragState || (event.pointerId != null && event.pointerId !== dragState.pointerId)) return;
         const st = dragState;
         dragState = null;
         st.itemEl.classList.remove("is-drag", "is-rotating");
+        st.groupEntries?.forEach((g) => g.el?.classList.remove("is-drag"));
         st.canvasEl.classList.remove("snapx", "snapy");
         if (!st.moved) return;
         if (event.type === "pointercancel" || event.key === "Escape") {
@@ -2369,6 +2634,10 @@
       rootEl.addEventListener("lostpointercapture", finishDrag);
 
       rootEl.addEventListener("keydown", (event) => {
+        if (marqueeState) {
+          if (event.key === "Escape") endMarquee(event);
+          return;
+        }
         if (cameraDrag) {
           if (event.key === "Escape") endViewDrag(event);
           return;
@@ -2382,16 +2651,22 @@
           if (history.length) {
             event.preventDefault();
             layout = JSON.parse(history.pop());
-            if (!layout.items.some((i) => i.id === selectedId)) selectedId = null;
+            setSelection([...selectedIds]);
             markDirty();
             renderAll();
           }
           return;
         }
         if (event.target.closest("button") && event.key === "Enter") return;
-        const item = selectedItem();
-        if (!item) return;
-        if (item.locked && event.key !== "Escape") {
+        const picked = selectedItems();
+        if (!picked.length) return;
+        if (event.key === "Escape") {
+          clearSelection();
+          renderAll();
+          return;
+        }
+        const unlocked = picked.filter((it) => !it.locked);
+        if (!unlocked.length) {
           if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Delete"].includes(event.key)
             || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d")) event.preventDefault();
           return;
@@ -2405,17 +2680,23 @@
           const [dx, dy] = moves[event.key];
           const floorW = layout.cols * GRID_MM;
           const floorH = layout.rows * GRID_MM;
-          item.x += dx;
-          item.y += dy;
-          place(item, floorW, floorH);
+          unlocked.forEach((it) => {
+            it.x += dx;
+            it.y += dy;
+            place(it, floorW, floorH);
+          });
           markDirty();
           renderAll();
-          rootEl.querySelector(`.fp-item[data-fp-id="${item.id}"]`)?.focus({ preventScroll: true });
-          setStatus(`${item.name} 위치: X ${item.x.toLocaleString()}mm, Y ${item.y.toLocaleString()}mm`);
-        } else if (event.key.toLowerCase() === "r") {
+          if (unlocked.length === 1) {
+            rootEl.querySelector(`.fp-item[data-fp-id="${unlocked[0].id}"]`)?.focus({ preventScroll: true });
+            setStatus(`${unlocked[0].name} 위치: X ${unlocked[0].x.toLocaleString()}mm, Y ${unlocked[0].y.toLocaleString()}mm`);
+          } else {
+            setStatus(`선택 항목 ${unlocked.length}개 함께 이동`);
+          }
+        } else if (event.key.toLowerCase() === "r" && unlocked.length === 1) {
           event.preventDefault();
           rotateSelected();
-        } else if (event.key === "Enter") {
+        } else if (event.key === "Enter" && unlocked.length === 1) {
           event.preventDefault();
           centerSelected();
         } else if (event.key === "Delete" || event.key === "Backspace") {
@@ -2424,9 +2705,6 @@
         } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
           event.preventDefault();
           duplicateSelected();
-        } else if (event.key === "Escape") {
-          selectedId = null;
-          renderAll();
         }
       });
     }
@@ -2487,6 +2765,7 @@
     defaultPlanName,
     nextLayoutSlot,
     computeFitZoom,
+    findItemsInSelectionBox,
     buildPrintDocumentHtml,
     computeFloorMetrics,
     createStarterLayout,

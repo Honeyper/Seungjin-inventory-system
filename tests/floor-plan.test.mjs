@@ -318,4 +318,11 @@ test("기본 레이아웃 저장, 다중 레이아웃 슬롯(레이아웃 1/2/..
   assert.ok(fitStandard >= 1 && fitStandard <= 1.15, `expected 32x22 fit zoom near 1, got ${fitStandard}`);
   const fit3d = api.computeFitZoom(65, 22, 920, 580, "3d");
   assert.ok(fit3d >= 0.25 && fit3d <= 0.85, `expected 65x22 3D fit zoom, got ${fit3d}`);
+
+  // Marquee box multi-selection hits all intersecting items regardless of drag direction
+  const starter = api.createStarterLayout();
+  const hitsForward = api.findItemsInSelectionBox(starter.items, { x1: 5600, y1: 700, x2: 10500, y2: 3800 });
+  assert.deepEqual([...hitsForward], ["fp-1-3", "fp-1-4", "fp-1-5", "fp-1-6"]);
+  const hitsReverse = api.findItemsInSelectionBox(starter.items, { x1: 10500, y1: 3800, x2: 5600, y2: 700 });
+  assert.deepEqual([...hitsReverse], ["fp-1-3", "fp-1-4", "fp-1-5", "fp-1-6"]);
 });
