@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../frontend/admin.js',import.meta.url),'utf8');
 const extract=name=>source.match(new RegExp('^function '+name+'\\([^]*?\\n}', 'm'))[0];
 const c=vm.createContext({Intl,Date,Number,formatNumber:v=>Number(v).toLocaleString('ko-KR')});
-for(const name of ['normalizeEditableValue','toDateInputValue','formatInventoryStorageDays']) vm.runInContext(extract(name),c);
+for(const name of ['normalizeEditableValue','toDateInputValue','parseInventoryDateValue','getInventoryBusinessDate','formatInventoryStorageDays']) vm.runInContext(extract(name),c);
 test('storage duration uses Korea calendar days, validates dates, and does not invent missing dates',()=>{
  const now=new Date('2026-09-17T15:30:00Z');
  assert.equal(c.formatInventoryStorageDays('2026-09-17',now),'1일');

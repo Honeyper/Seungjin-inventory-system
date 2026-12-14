@@ -11,20 +11,26 @@ const rows = [
   { managementId: "SHIPPED", productName: "메디큐브 PDRN 용기", clientName: "(주)케이알", inventoryAuditTargetBoxCount: 0, inventoryUnconfirmedBoxCount: 0, inventoryConfirmedBoxCount: 0 }
 ];
 
-function runtime() {
+function runtime(now = new Date("2026-12-13T15:00:00Z")) {
   const app = vm.createContext({
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+    },
     state: { inventoryRows: rows, inventoryLoaded: true },
     inventoryAttentionModal: { hidden: true, dataset: {} }, inventoryAttentionList: { innerHTML: "", querySelectorAll: () => [] },
     inventoryAttentionEmpty: {}, inventoryAttentionTitle: {}, inventoryAttentionDescription: {},
     inventoryAttentionSearch: { hidden: true }, inventoryAttentionSearchInput: { value: "" }, inventoryAttentionSearchCount: {},
     closeInventoryAttentionModalButton: null, document: { querySelector: () => null, body: { classList: { add() {} } } },
     window: { setTimeout() {} }, resetModalScrollPosition() {},
-    isInventoryUnspecifiedStorageTarget: () => true, isLongStoredInventory: () => false,
+    isInventoryUnspecifiedStorageTarget: () => true,
     renderInventoryAuditBulkControls() {}, refreshInventoryConfirmationStatus() {},
     renderInventoryAttentionRow: item => item.managementId,
     formatNumber: value => Number(value || 0).toLocaleString("ko-KR")
   });
-  for (const name of ["getInventoryAttentionRows", "getInventoryAttentionConfig", "getInventoryAttentionDescription",
+  vm.runInContext(source.match(/^const LONG_STORAGE_MONTHS = [^;]+;/m)[0], app);
+  for (const name of ["getInventoryBusinessDate", "parseInventoryDateValue", "normalizeEditableValue", "toDateInputValue",
+    "getQuantityNumberFromText", "extractQuantityNumber", "normalizeInventoryStockStatus", "normalizeDisplayValue",
+    "isLongStoredInventory", "buildInventoryAttentionSummary", "getInventoryAttentionRows", "getInventoryAttentionConfig", "getInventoryAttentionDescription",
     "isInventoryPhysicalMissing", "normalizeSearchText", "renderInventoryAttentionList", "openInventoryAttentionModal"]) {
     const match = source.match(new RegExp(`^function ${name}\\([^]*?\\n\\}`, "m"));
     assert.ok(match, name);
@@ -112,4 +118,33 @@ test("마지막 미확인 박스 확인 후 목록과 합계가 함께 줄어든
   app.renderInventoryAttentionList("audit");
   assert.equal(app.inventoryAttentionSearchCount.textContent, "전체 0건");
   assert.equal(app.inventoryAttentionEmpty.hidden, false);
+});
+
+test("장기 보관 건수와 목록은 한국 날짜 기준 입고 6개월부터 포함한다", () => {
+  const app = runtime();
+  const stock = { stockStatus: "보관", currentTotalQuantity: "1,200 ea" };
+  const inventory = [
+    { ...stock, managementId: "BEFORE", inboundDate: "2026. 6. 13." },
+    { ...stock, managementId: "AT", inboundDate: "2026-06-14" },
+    { ...stock, managementId: "AFTER", inboundDate: "2026-06-15" },
+    { ...stock, managementId: "ZERO", inboundDate: "2026-02-01", currentTotalQuantity: "0 ea" },
+    { ...stock, managementId: "SHIPPED", inboundDate: "2026-02-01", stockStatus: "출고완료" },
+    { ...stock, managementId: "DISCARDED", inboundDate: "2026-02-01", stockStatus: "폐기" },
+    { ...stock, managementId: "TRANSFERRED", inboundDate: "2026-02-01", stockStatus: "출고완료", completedShippingType: "이관" },
+    { ...stock, managementId: "INVALID", inboundDate: "2026-02-30" }
+  ];
+  app.state.inventoryRows = inventory;
+  assert.equal(app.buildInventoryAttentionSummary(inventory).longStorageCount, 3);
+  assert.deepEqual(Array.from(app.getInventoryAttentionRows("aging"), row => row.managementId), ["BEFORE", "AT", "TRANSFERRED"]);
+  assert.match(app.getInventoryAttentionConfig("aging").description, /6개월 이상/);
+  const previousDay = app.getInventoryBusinessDate(new Date("2026-12-13T14:59:59Z"));
+  assert.equal(app.isLongStoredInventory(inventory[1], previousDay), false);
+});
+
+test("입고 6개월이 되는 달에 같은 일자가 없으면 해당 월 말일부터 포함한다", () => {
+  const app = runtime(new Date("2027-02-27T15:00:00Z"));
+  const stock = { inboundDate: "2026-08-31", currentTotalQuantity: 1 };
+  const previousDay = app.getInventoryBusinessDate(new Date("2027-02-27T14:59:59Z"));
+  assert.equal(app.isLongStoredInventory(stock, previousDay), false);
+  assert.equal(app.isLongStoredInventory(stock), true);
 });
