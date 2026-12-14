@@ -162,6 +162,12 @@
     return [...rows].sort(compare);
   }
 
+  // Keep completed movements out of the editable draft and the save payload.
+  function planTableRows(plans = [], actuals = [], sort, inboundCompany) {
+    const completed = actuals.map(row => ({ ...row, actual: true, confirmed: true }));
+    return sortedRows([...plans, ...completed], sort, inboundCompany);
+  }
+
   function sortHeading(key, label, alignment = "") {
     return `<th scope="col" class="${alignment}">
       <button class="movement-column-sort" type="button" data-sort-column="${key}">${label}<span aria-hidden="true">↕</span></button>
@@ -186,7 +192,7 @@
   }
 
   root.SeungjinMovementPlanControls = {
-    createCalendar, shiftDate, todayInSeoul, formatDate, columnsFor, sortedRows,
+    createCalendar, shiftDate, todayInSeoul, formatDate, columnsFor, sortedRows, planTableRows,
     sortHeading, updateSortHeadings, nextSort
   };
 })(globalThis);

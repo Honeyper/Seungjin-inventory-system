@@ -115,10 +115,3 @@ body { margin: 0; }
   .viewer-toolbar h1 { flex-basis: 100%; }
   .viewer-panel table { min-width: 35rem; }
 }
-
-.viewer-actual-heading th {
-  position: static;
-  padding-inline: 0.75rem;
-  text-align: start;
-  background: #eaf3ff;
-}

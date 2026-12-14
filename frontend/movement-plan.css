@@ -398,8 +398,7 @@
   .movement-plan-cell-note { grid-column: 1 / 4; }
   .movement-plan-inbound-table .movement-plan-cell-note { grid-column: 3 / 4; }
   .movement-plan-cell-confirm { grid-column: 4; grid-row: 3; }
-  :is(.movement-plan-empty, .movement-plan-actual-heading th) { grid-column: 1 / -1; }
-  #movementPlanTables[data-plan-view="all"] .movement-plan-actual-row .movement-plan-cell-delete { display: none; }
+  .movement-plan-empty { grid-column: 1 / -1; }
 
   .movement-plan-table input:not([type="checkbox"]),
   .movement-plan-picker {
@@ -511,22 +510,12 @@
   .movement-plan-print-table td:last-child { white-space: pre-wrap; }
 }
 
-.movement-plan-table .movement-plan-actual-heading th {
-  position: static;
-  padding-inline: 0.85rem;
-  text-align: start;
-  background: #eaf3ff;
+.movement-plan-table [data-movement-actual] :is(.movement-plan-picker, label) {
+  cursor: default;
 }
 
-.movement-plan-actual-row td {
-  padding: 0.55rem 0.7rem;
-  background: #f7faff;
-  overflow-wrap: anywhere;
-}
-
-.movement-plan-actual-row :is(.movement-plan-cell-quantity, .movement-plan-cell-boxes) {
-  text-align: end;
-  white-space: nowrap;
+.movement-plan-table [data-movement-actual] .movement-plan-cell-delete {
+  color: var(--muted);
 }
 
 .movement-plan-actuals-status {

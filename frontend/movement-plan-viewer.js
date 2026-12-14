@@ -11,7 +11,7 @@
   }
 
   const view = document.querySelector("#movementViewer");
-  const { createCalendar, todayInSeoul, shiftDate, columnsFor, sortedRows, sortHeading,
+  const { createCalendar, todayInSeoul, shiftDate, columnsFor, planTableRows, sortHeading,
     updateSortHeadings, nextSort } = window.SeungjinMovementPlanControls;
   const calendar = createCalendar(document.querySelector("#viewerDate"), selectDate);
   const status = document.querySelector("#viewerStatus");
@@ -51,19 +51,9 @@
     const direction = panel.dataset.plan;
     const inbound = direction === "inbound";
     const body = panel.querySelector("tbody");
-    const items = sortedRows(visibleRows?.[direction] || [], sorting[direction]);
+    const items = planTableRows(visibleRows?.[direction], visibleActualRows?.[direction], sorting[direction]);
     body.replaceChildren();
-    const actualRows = sortedRows((visibleActualRows?.[direction] || []).map(row => ({ ...row, confirmed: true })), sorting[direction]);
-    const displayRows = [...items, ...actualRows];
-    for (const [index, item] of displayRows.entries()) {
-      if (index === items.length) {
-        const heading = body.insertRow();
-        heading.className = "viewer-actual-heading";
-        const cell = document.createElement("th");
-        cell.colSpan = inbound ? 7 : 6;
-        cell.textContent = inbound ? "실제 입고 내역" : "실제 출고 내역";
-        heading.append(cell);
-      }
+    for (const item of items) {
       const row = body.insertRow();
       const confirmation = item.confirmed ? item.confirmedBy || "완료" : "—";
       const fields = [
@@ -82,7 +72,7 @@
         if (label) cell.setAttribute("aria-label", label);
       });
     }
-    if (!items.length && !actualRows.length && visibleEmptyMessage) {
+    if (!items.length && visibleEmptyMessage) {
       const empty = body.insertRow().insertCell();
       empty.colSpan = inbound ? 7 : 6;
       empty.className = "viewer-empty";
@@ -116,7 +106,7 @@
       if (result?.date !== selectedDate || !Array.isArray(result.rows?.inbound) || !Array.isArray(result.rows?.outbound)) {
         throw new Error("입출고 계획 응답을 확인할 수 없습니다.");
       }
-      renderRows(result.rows, "등록된 계획이나 실제 내역이 없습니다.", result.actualRows);
+      renderRows(result.rows, "등록된 내역이 없습니다.", result.actualRows);
       visibleDataDate = selectedDate;
       if (result.actualRows) setStatus();
       else setStatus("실제 입출고 내역을 불러오지 못했습니다.", true);

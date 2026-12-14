@@ -1,11 +1,10 @@
 (function () {
   const directions = { inbound: "입고 계획", outbound: "출고 계획" };
-  const actualLabels = { inbound: "실제 입고 내역", outbound: "실제 출고 내역" };
   const maxRows = 100;
   const quantityFields = new Set(["quantity", "boxes"]);
   const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const printQuantity = (value, unit) => value === "" ? unit : `${formatQuantity(value)} ${unit}`;
-  const { createCalendar, todayInSeoul: today, shiftDate, columnsFor, sortedRows, sortHeading,
+  const { createCalendar, todayInSeoul: today, shiftDate, columnsFor, sortedRows, planTableRows, sortHeading,
     updateSortHeadings, nextSort } = window.SeungjinMovementPlanControls;
   const headingClasses = {
     time: "movement-plan-text-heading", text: "movement-plan-text-heading",
@@ -79,12 +78,12 @@
       return row.inboundCompany ?? (row.productId ? getProductByCode(row.productId)?.clientName || "" : "");
     }
 
-    function displayedRows(direction, rows) {
-      return sortedRows(rows, sorting[direction], inboundCompany);
+    function displayedRows(day, direction) {
+      return planTableRows(day?.rows[direction], day?.actualRows?.[direction], sorting[direction], inboundCompany);
     }
 
     function refreshInboundCompanies() {
-      tables.querySelectorAll('[data-movement-field="inboundCompany"][readonly]').forEach(input => {
+      tables.querySelectorAll('[data-movement-row] [data-movement-field="inboundCompany"][readonly]').forEach(input => {
         const row = findRow(current(), input.closest("[data-movement-row]").dataset.movementRow);
         if (row) input.title = input.value = inboundCompany(row);
       });
@@ -130,23 +129,15 @@
         .map(([direction, heading]) => {
           const isInbound = direction === "inbound";
           const headers = ["시간", "제품명", ...(isInbound ? ["입고처"] : []), "수량 (EA)", "박스", "확인", "특이사항"];
-          const rows = displayedRows(direction, day.rows[direction]).filter(hasRowContent).map(row => {
+          const rows = displayedRows(day, direction).filter(hasRowContent).map(row => {
             const values = [row.time || "__:__", row.productName, ...(isInbound ? [inboundCompany(row)] : []),
               printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? row.confirmedBy || "완료" : "", row.note];
             return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
           });
-          const actualRows = displayedActuals(day, direction).map(row => {
-            const values = [row.time || "__:__", row.productName, ...(isInbound ? [row.inboundCompany] : []),
-              printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmedBy || "완료", row.note];
-            return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
-          });
-          if (actualRows.length) {
-            rows.push(`<tr><th colspan="${headers.length}" scope="rowgroup">${actualLabels[direction]}</th></tr>`, ...actualRows);
-          }
           return `<table class="movement-plan-print-table${isInbound ? " is-inbound" : ""}">
             ${planView === "all" ? `<caption>${heading}</caption>` : ""}
             <thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
-            <tbody>${rows.join("") || `<tr><td colspan="${headers.length}">등록된 계획이 없습니다.</td></tr>`}</tbody>
+            <tbody>${rows.join("") || `<tr><td colspan="${headers.length}">등록된 내역이 없습니다.</td></tr>`}</tbody>
           </table>`;
         }).join("");
       document.body.classList.add("printing-movement-plan");
@@ -160,14 +151,14 @@
         wrapper => [wrapper.scrollLeft, wrapper.scrollTop]);
       calendar.setDate(date);
       tables.innerHTML = Object.entries(directions).map(([direction, title]) => {
-        const rows = displayedRows(direction, day?.rows[direction] || []);
+        const rows = displayedRows(day, direction);
         const isInbound = direction === "inbound";
         const columns = columnsFor(direction);
         const sort = sorting[direction];
         return `<section class="production-plan-panel movement-plan-section" data-movement-section="${direction}" aria-labelledby="movement-${direction}-title">
           <div class="production-plan-section-heading">
             <h2 id="movement-${direction}-title">${title}</h2>
-            <button class="production-plan-button secondary" type="button" data-movement-add="${direction}" ${canEdit && rows.length < maxRows ? "" : "disabled"}>
+            <button class="production-plan-button secondary" type="button" data-movement-add="${direction}" ${canEdit && day.rows[direction].length < maxRows ? "" : "disabled"}>
               <i class="ti ti-plus" aria-hidden="true"></i> ${direction === "inbound" ? "입고" : "출고"} 추가
             </button>
           </div>
@@ -182,8 +173,7 @@
             <table class="production-plan-table movement-plan-table${isInbound ? " movement-plan-inbound-table" : ""}" role="table" aria-labelledby="movement-${direction}-title">
               <colgroup><col class="movement-plan-time"><col>${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-boxes"><col class="movement-plan-confirm"><col class="movement-plan-note"><col class="movement-plan-remove"></colgroup>
               <thead><tr>${columns.map(([key, label, align]) => sortHeading(key, label, headingClasses[align])).join("")}<th scope="col" aria-label="삭제"></th></tr></thead>
-              <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
-              <tbody data-movement-actuals="${direction}" aria-label="${actualLabels[direction]}">${renderActualRows(day, direction)}</tbody>
+              <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || emptyRow(day, isInbound)}</tbody>
             </table>
           </div>
         </section>`;
@@ -197,35 +187,42 @@
       updateStatus();
     }
 
-    function displayedActuals(day, direction) {
-      return displayedRows(direction, day?.actualRows?.[direction] || []);
+    function emptyRow(day, isInbound) {
+      return `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 내역이 없습니다." : "—"}</td></tr>`;
     }
 
-    function renderActualRows(day, direction) {
-      const inbound = direction === "inbound";
-      const rows = displayedActuals(day, direction);
-      if (!rows.length) return "";
-      const cell = (field, value, label) => `<td class="movement-plan-cell-${field}" aria-label="${label}">${escape(value || "—")}</td>`;
-      return `<tr class="movement-plan-actual-heading"><th scope="rowgroup" colspan="${inbound ? 8 : 7}">${actualLabels[direction]}</th></tr>` +
-        rows.map(row => `<tr class="movement-plan-actual-row">
-          ${cell("time", row.time, "시간")}
-          ${cell("product", row.productName, "제품명")}
-          ${inbound ? cell("company", row.inboundCompany, "입고처") : ""}
-          ${cell("quantity", printQuantity(row.quantity, "EA"), "수량")}
-          ${cell("boxes", printQuantity(row.boxes, "box"), "박스")}
-          ${cell("confirm", row.confirmedBy || "완료", "처리자")}
-          ${cell("note", row.note, "특이사항")}
-          <td class="movement-plan-cell-delete" aria-hidden="true"></td>
-        </tr>`).join("");
+    // Reuse the manual inputs so a refresh cannot interrupt typing or discard an unfinished time.
+    function refreshTableRows(day, panel) {
+      const direction = panel.dataset.movementSection;
+      const isInbound = direction === "inbound";
+      const body = panel.querySelector("tbody");
+      const rows = displayedRows(day, direction);
+      body.querySelectorAll("tr:not([data-movement-row])").forEach(row => row.remove());
+      if (!rows.length) {
+        body.innerHTML = emptyRow(day, isInbound);
+        return;
+      }
+      let next = body.firstElementChild;
+      rows.forEach((row, index) => {
+        if (row.actual) {
+          const html = renderRow(row, directions[direction], index, false, isInbound);
+          if (next) next.insertAdjacentHTML("beforebegin", html);
+          else body.insertAdjacentHTML("beforeend", html);
+          return;
+        }
+        const existing = body.querySelector(rowSelector(row.id));
+        if (existing !== next) body.insertBefore(existing, next);
+        existing.querySelectorAll("[aria-label]").forEach(field => {
+          field.setAttribute("aria-label", field.getAttribute("aria-label").replace(/\d+행/, `${index + 1}행`));
+        });
+        next = existing.nextElementSibling;
+      });
     }
 
     function applyActualRows(day, result) {
       const rows = result?.actualRows;
       day.actualsError = !Array.isArray(rows?.inbound) || !Array.isArray(rows?.outbound);
-      if (!day.actualsError) {
-        day.actualRows = Object.fromEntries(Object.entries(rows).map(([direction, items]) =>
-          [direction, items.map(row => ({ ...row, confirmed: true }))]));
-      }
+      if (!day.actualsError) day.actualRows = rows;
     }
 
     async function refreshActualRows(day) {
@@ -240,9 +237,7 @@
       } finally {
         day.actualsPending = false;
         if (current() === day) {
-          tables.querySelectorAll("[data-movement-actuals]").forEach(body => {
-            body.innerHTML = renderActualRows(day, body.dataset.movementActuals);
-          });
+          if (!day.actualsError) tables.querySelectorAll("[data-movement-section]").forEach(panel => refreshTableRows(day, panel));
           updateStatus();
         }
       }
@@ -250,21 +245,32 @@
 
     function renderRow(row, title, index, canEdit, isInbound) {
       const label = `${title} ${index + 1}행`;
-      const disabled = canEdit ? "" : "disabled";
-      const input = (field, type, fieldLabel, attributes = "", value = row[field]) => `<input data-movement-field="${field}" type="${type}" aria-label="${label} ${fieldLabel}" value="${escape(value)}" ${attributes} ${disabled} />`;
+      const actual = row.actual;
+      const disabled = canEdit && !actual ? "" : "disabled";
+      const input = (field, type, fieldLabel, attributes = "", value = row[field]) => {
+        const options = actual ? `readonly title="${escape(value)}"` : `${attributes} ${disabled}`;
+        return `<input data-movement-field="${field}" type="${type}" aria-label="${label} ${fieldLabel}" value="${escape(value)}" ${options} />`;
+      };
       const quantity = 'inputmode="numeric" pattern="[0-9]{1,3}(,[0-9]{3}){0,2}|[0-9]{1,9}" maxlength="11"';
       const inputWithUnit = (field, fieldLabel, unit) => `<span class="movement-plan-quantity-field">${input(field, "text", fieldLabel, quantity, formatQuantity(row[field]))}<span aria-hidden="true">${unit}</span></span>`;
       const company = isInbound ? inboundCompany(row) : "";
-      const confirmedBy = row.confirmed ? row.confirmedBy || "" : "";
-      return `<tr role="row" data-movement-row="${escape(row.id)}">
+      const confirmedBy = row.confirmed ? row.confirmedBy || (actual ? "완료" : "") : "";
+      const source = isInbound ? "입고 내역" : "출고 내역";
+      const product = actual
+        ? `<span class="movement-plan-picker"><span>${escape(row.productName)}</span></span>`
+        : `<button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button>`;
+      const action = actual
+        ? `<i class="ti ti-clipboard-check" role="img" aria-label="${source} 자동 반영" title="${source}에서 자동 반영된 항목입니다."></i>`
+        : `<button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button>`;
+      return `<tr role="row" ${actual ? "data-movement-actual" : `data-movement-row="${escape(row.id)}"`}>
         <td role="cell" class="movement-plan-cell-time">${input("time", "time", "시간", 'title="시간"')}</td>
-        <td role="cell" class="movement-plan-cell-product"><button class="movement-plan-picker" data-movement-choose type="button" aria-haspopup="dialog" aria-label="${label} 제품 선택" title="${escape(row.productName)}" ${disabled}><span>${escape(row.productName || "제품 선택")}</span><i class="ti ti-search" aria-hidden="true"></i></button></td>
+        <td role="cell" class="movement-plan-cell-product">${product}</td>
         ${isInbound ? `<td role="cell" class="movement-plan-cell-company">${input("inboundCompany", "text", "입고처", `maxlength="200" placeholder="입고처" ${row.productId ? `readonly title="${escape(company)}"` : ""}`, company)}</td>` : ""}
         <td role="cell" class="movement-plan-cell-quantity">${inputWithUnit("quantity", "수량 EA", "EA")}</td>
         <td role="cell" class="movement-plan-cell-boxes">${inputWithUnit("boxes", "박스", "box")}</td>
         <td role="cell" class="movement-plan-cell-confirm"><label title="확인"><input type="checkbox" data-movement-field="confirmed" aria-label="${label} 확인" ${row.confirmed ? "checked" : ""} ${disabled} /><span data-movement-confirmed-by ${confirmedBy ? "" : "hidden"}>${escape(confirmedBy)}</span></label></td>
         <td role="cell" class="movement-plan-cell-note">${input("note", "text", "특이사항", 'maxlength="300" placeholder="특이사항"')}</td>
-        <td role="cell" class="movement-plan-cell-delete"><button class="movement-plan-delete" data-movement-delete type="button" aria-label="${label} 삭제" ${disabled}><i class="ti ti-trash" aria-hidden="true"></i></button></td>
+        <td role="cell" class="movement-plan-cell-delete">${action}</td>
       </tr>`;
     }
 
@@ -479,7 +485,7 @@
         const rows = day.rows[direction];
         if (rows.length >= maxRows) return;
         const id = crypto.randomUUID();
-        rows.push({ id, time: displayedRows(direction, rows).at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
+        rows.push({ id, time: sortedRows(rows, sorting[direction], inboundCompany).at(-1)?.time || "", productId: "", productName: "", quantity: "", boxes: "", confirmed: false, note: "" });
         if (!persistDraft(day) && !day.error) day.message = "이 탭에 임시 보관할 수 없습니다.";
         render();
         void saveDay({ automatic: true }).finally(() => {
