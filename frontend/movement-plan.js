@@ -1,5 +1,6 @@
 (function () {
   const directions = { inbound: "입고 계획", outbound: "출고 계획" };
+  const actualLabels = { inbound: "실제 입고 내역", outbound: "실제 출고 내역" };
   const maxRows = 100;
   const quantityFields = new Set(["quantity", "boxes"]);
   const formatQuantity = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -17,6 +18,8 @@
     const status = view.querySelector("#movementPlanStatus");
     const save = view.querySelector("[data-movement-save]");
     const print = view.querySelector("[data-movement-print]");
+    const refresh = view.querySelector("[data-movement-refresh]");
+    const actualsStatus = view.querySelector("#movementActualsStatus");
     const printSheet = document.querySelector("#movementPlanPrint");
     const reload = view.querySelector("[data-movement-reload]");
     const viewButtons = view.querySelectorAll("[data-movement-view]");
@@ -101,6 +104,9 @@
       save.disabled = !day?.loaded || !day.dirty || day.saving || day.error === "conflict";
       print.disabled = !day?.loaded;
       reload.hidden = !["load", "conflict"].includes(day?.error);
+      refresh.disabled = !day?.loaded || Boolean(day.actualsPending);
+      actualsStatus.hidden = !day?.actualsError;
+      actualsStatus.textContent = day?.actualsError ? "실제 입출고 내역을 불러오지 못했습니다. 실적 새로고침을 눌러 주세요." : "";
     }
 
     function updatePlanView() {
@@ -129,6 +135,14 @@
               printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmed ? row.confirmedBy || "완료" : "", row.note];
             return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
           });
+          const actualRows = displayedActuals(day, direction).map(row => {
+            const values = [row.time || "__:__", row.productName, ...(isInbound ? [row.inboundCompany] : []),
+              printQuantity(row.quantity, "EA"), printQuantity(row.boxes, "box"), row.confirmedBy || "완료", row.note];
+            return `<tr>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`;
+          });
+          if (actualRows.length) {
+            rows.push(`<tr><th colspan="${headers.length}" scope="rowgroup">${actualLabels[direction]}</th></tr>`, ...actualRows);
+          }
           return `<table class="movement-plan-print-table${isInbound ? " is-inbound" : ""}">
             ${planView === "all" ? `<caption>${heading}</caption>` : ""}
             <thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
@@ -169,6 +183,7 @@
               <colgroup><col class="movement-plan-time"><col>${isInbound ? '<col class="movement-plan-company">' : ""}<col class="movement-plan-quantity"><col class="movement-plan-boxes"><col class="movement-plan-confirm"><col class="movement-plan-note"><col class="movement-plan-remove"></colgroup>
               <thead><tr>${columns.map(([key, label, align]) => sortHeading(key, label, headingClasses[align])).join("")}<th scope="col" aria-label="삭제"></th></tr></thead>
               <tbody role="rowgroup">${rows.map((row, index) => renderRow(row, title, index, canEdit, isInbound)).join("") || `<tr role="row"><td role="cell" colspan="${isInbound ? 8 : 7}" class="movement-plan-empty">${day?.loaded ? "등록된 계획이 없습니다." : "—"}</td></tr>`}</tbody>
+              <tbody data-movement-actuals="${direction}" aria-label="${actualLabels[direction]}">${renderActualRows(day, direction)}</tbody>
             </table>
           </div>
         </section>`;
@@ -180,6 +195,57 @@
         wrapper.scrollTo(left, top);
       });
       updateStatus();
+    }
+
+    function displayedActuals(day, direction) {
+      return displayedRows(direction, day?.actualRows?.[direction] || []);
+    }
+
+    function renderActualRows(day, direction) {
+      const inbound = direction === "inbound";
+      const rows = displayedActuals(day, direction);
+      if (!rows.length) return "";
+      const cell = (field, value, label) => `<td class="movement-plan-cell-${field}" aria-label="${label}">${escape(value || "—")}</td>`;
+      return `<tr class="movement-plan-actual-heading"><th scope="rowgroup" colspan="${inbound ? 8 : 7}">${actualLabels[direction]}</th></tr>` +
+        rows.map(row => `<tr class="movement-plan-actual-row">
+          ${cell("time", row.time, "시간")}
+          ${cell("product", row.productName, "제품명")}
+          ${inbound ? cell("company", row.inboundCompany, "입고처") : ""}
+          ${cell("quantity", printQuantity(row.quantity, "EA"), "수량")}
+          ${cell("boxes", printQuantity(row.boxes, "box"), "박스")}
+          ${cell("confirm", row.confirmedBy || "완료", "처리자")}
+          ${cell("note", row.note, "특이사항")}
+          <td class="movement-plan-cell-delete" aria-hidden="true"></td>
+        </tr>`).join("");
+    }
+
+    function applyActualRows(day, result) {
+      const rows = result?.actualRows;
+      day.actualsError = !Array.isArray(rows?.inbound) || !Array.isArray(rows?.outbound);
+      if (!day.actualsError) {
+        day.actualRows = Object.fromEntries(Object.entries(rows).map(([direction, items]) =>
+          [direction, items.map(row => ({ ...row, confirmed: true }))]));
+      }
+    }
+
+    async function refreshActualRows(day) {
+      if (!day?.loaded || day.actualsPending) return;
+      day.actualsPending = true;
+      updateStatus();
+      try {
+        const result = await request("getMovementPlan", { date: day.date, includeActuals: true });
+        applyActualRows(day, result);
+      } catch {
+        day.actualsError = true;
+      } finally {
+        day.actualsPending = false;
+        if (current() === day) {
+          tables.querySelectorAll("[data-movement-actuals]").forEach(body => {
+            body.innerHTML = renderActualRows(day, body.dataset.movementActuals);
+          });
+          updateStatus();
+        }
+      }
     }
 
     function renderRow(row, title, index, canEdit, isInbound) {
@@ -215,6 +281,7 @@
       const existing = days.get(value);
       if (existing && !force && ((existing.loaded && existing.dirty) || existing.pending)) {
         render();
+        if (existing.loaded && !existing.pending) void refreshActualRows(existing);
         return;
       }
       const draft = force ? null : readStored(`${storageKey}:${value}`);
@@ -223,7 +290,8 @@
       days.set(value, day);
       render();
       try {
-        const result = await request("getMovementPlan", { date: value });
+        const result = await request("getMovementPlan", { date: value, includeActuals: true });
+        applyActualRows(day, result);
         day.savedRows = structuredClone(result.rows);
         day.loaded = true;
         day.message = "";
@@ -332,6 +400,7 @@
     }));
     save.addEventListener("click", () => void saveDay());
     print.addEventListener("click", printPlan);
+    refresh.addEventListener("click", () => void refreshActualRows(current()));
     window.addEventListener("afterprint", () => {
       document.body.classList.remove("printing-movement-plan");
       printSheet.replaceChildren();

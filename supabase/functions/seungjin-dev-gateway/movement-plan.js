@@ -62,6 +62,21 @@ export async function readMovementPlan(databaseRequest, value) {
     : { date, revision: null, rows: { inbound: [], outbound: [] } };
 }
 
+export async function readMovementPlanWithActuals(databaseRequest, value) {
+  const date = getDate(value);
+  const [plan, actualRows] = await Promise.all([
+    readMovementPlan(databaseRequest, date),
+    databaseRequest("rpc/read_movement_plan_actuals", {
+      method: "POST",
+      body: JSON.stringify({ p_date: date })
+    }).catch(() => {
+      console.warn("Movement plan actuals unavailable");
+      return null;
+    })
+  ]);
+  return { ...plan, actualRows };
+}
+
 export async function saveMovementPlan(databaseRequest, input, actorName) {
   const date = getDate(input.date);
   const { baseRevision, revision } = input;

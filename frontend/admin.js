@@ -103,6 +103,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"입출고 계획에서 실제 처리 내역 조회", items:["등록된 입고와 완료된 출고를 해당 날짜의 계획표와 태블릿 조회 화면에서 확인할 수 있습니다."] },
   { date:"2026-12-14", title:"장기 보관 재고 기준 변경", items:["입고일로부터 6개월 이상 보관 중인 재고를 장기 보관으로 집계합니다."] },
   { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
   { date:"2026-12-14", title:"입고 수정 팝업에서 제품 변경", items:["입고·재고의 수정 팝업에서 제품명 옆 연필을 눌러 제품을 변경할 수 있습니다."] },

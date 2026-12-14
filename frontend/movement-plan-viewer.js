@@ -27,6 +27,7 @@
   let requestSequence = 0;
   let visibleDataDate = "";
   let visibleRows;
+  let visibleActualRows;
   let visibleEmptyMessage;
 
   function setStatus(message = "", error = false) {
@@ -39,8 +40,9 @@
     return value === "" || value == null ? "—" : `${numbers.format(Number(value))} ${unit}`;
   }
 
-  function renderRows(rows, emptyMessage = "") {
+  function renderRows(rows, emptyMessage = "", actualRows) {
     visibleRows = rows;
+    visibleActualRows = actualRows;
     visibleEmptyMessage = emptyMessage;
     panels.forEach(renderPanel);
   }
@@ -51,7 +53,17 @@
     const body = panel.querySelector("tbody");
     const items = sortedRows(visibleRows?.[direction] || [], sorting[direction]);
     body.replaceChildren();
-    for (const item of items) {
+    const actualRows = sortedRows((visibleActualRows?.[direction] || []).map(row => ({ ...row, confirmed: true })), sorting[direction]);
+    const displayRows = [...items, ...actualRows];
+    for (const [index, item] of displayRows.entries()) {
+      if (index === items.length) {
+        const heading = body.insertRow();
+        heading.className = "viewer-actual-heading";
+        const cell = document.createElement("th");
+        cell.colSpan = inbound ? 7 : 6;
+        cell.textContent = inbound ? "실제 입고 내역" : "실제 출고 내역";
+        heading.append(cell);
+      }
       const row = body.insertRow();
       const confirmation = item.confirmed ? item.confirmedBy || "완료" : "—";
       const fields = [
@@ -70,7 +82,7 @@
         if (label) cell.setAttribute("aria-label", label);
       });
     }
-    if (!items.length && visibleEmptyMessage) {
+    if (!items.length && !actualRows.length && visibleEmptyMessage) {
       const empty = body.insertRow().insertCell();
       empty.colSpan = inbound ? 7 : 6;
       empty.className = "viewer-empty";
@@ -99,14 +111,15 @@
     setStatus("계획을 불러오는 중입니다.");
     refresh.disabled = true;
     try {
-      const result = await gateway.requestRead("getMovementPlan", { date: selectedDate });
+      const result = await gateway.requestRead("getMovementPlan", { date: selectedDate, includeActuals: true });
       if (sequence !== requestSequence) return;
       if (result?.date !== selectedDate || !Array.isArray(result.rows?.inbound) || !Array.isArray(result.rows?.outbound)) {
         throw new Error("입출고 계획 응답을 확인할 수 없습니다.");
       }
-      renderRows(result.rows, "등록된 계획이 없습니다.");
+      renderRows(result.rows, "등록된 계획이나 실제 내역이 없습니다.", result.actualRows);
       visibleDataDate = selectedDate;
-      setStatus();
+      if (result.actualRows) setStatus();
+      else setStatus("실제 입출고 내역을 불러오지 못했습니다.", true);
     } catch (error) {
       if (sequence !== requestSequence) return;
       if ([401, 403].includes(error.status)) {
@@ -163,6 +176,9 @@
     selectDate(todayInSeoul());
   });
   refresh.addEventListener("click", load);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !refresh.disabled) void load();
+  });
   document.querySelector("#viewerLogout").addEventListener("click", leave);
 
   fullscreen.hidden = !document.fullscreenEnabled;

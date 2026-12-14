@@ -27,7 +27,7 @@ import {
   totalShippedByOrder
 } from "./purchase-order-shipping.js";
 import { createOperationalReadCache } from "./operational-read-cache.js";
-import { readMovementPlan, saveMovementPlan } from "./movement-plan.js";
+import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from "./movement-plan.js";
 
 const operationalReads = createOperationalReadCache();
 
@@ -1380,7 +1380,7 @@ async function handleRequest(request: Request) {
       return jsonResponse(request, { ok: false, message: "관리자만 입출고 계획을 이용할 수 있습니다." }, 403);
     }
     const data = action === "getMovementPlan"
-      ? await readMovementPlan(databaseRequest, payload.date)
+      ? await (payload.includeActuals === true ? readMovementPlanWithActuals : readMovementPlan)(databaseRequest, payload.date)
       : await saveMovementPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
     return data ? jsonResponse(request, { ok: true, data })
       : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);

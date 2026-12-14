@@ -37,31 +37,40 @@ test("실제 게이트웨이에서 전용 계정은 날짜별 계획 읽기만 �
     env:{get:name=>({SUPABASE_URL:"https://fixture.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"test-secret",SUPABASE_ANON_KEY:"test-publishable"})[name]||""},
     serve:callback=>{handler=callback;}
   };
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url, options) => {
     const path = new URL(url).pathname;
     if(path === "/rest/v1/app_sessions") {
       return Response.json([{expires_at:"2099-01-01T00:00:00.000Z",user_payload:{role:"movement_plan_viewer"}}]);
     }
     dataReads.push(path);
+    if (path === "/rest/v1/rpc/read_movement_plan_actuals") {
+      assert.deepEqual(JSON.parse(options.body),{p_date:"2026-12-08"});
+      return Response.json({inbound:[{productName:"등록 제품",quantity:"500",boxes:"2"}],outbound:[]});
+    }
     assert.equal(path,"/rest/v1/movement_plans");
     return Response.json([]);
   };
   try {
     await import("../supabase/functions/seungjin-dev-gateway/index.ts");
-    function call(action) {
+    function call(action, includeActuals = false) {
       return handler(new Request("https://fixture.supabase.co/functions/v1/seungjin-dev-gateway",{
         method:"POST",headers:{"content-type":"application/json",apikey:"test-publishable",authorization:"Bearer fixture-session"},
-        body:JSON.stringify({action,payload:{date:"2026-12-08"}})
+        body:JSON.stringify({action,payload:{date:"2026-12-08",includeActuals}})
       }));
     }
     const read = await call("getMovementPlan");
     assert.equal(read.status,200,await read.clone().text());
     assert.deepEqual((await read.json()).data, {date:"2026-12-08",revision:null,rows:{inbound:[],outbound:[]}});
+    const readWithActuals = await call("getMovementPlan", true);
+    assert.equal(readWithActuals.status,200);
+    const data = (await readWithActuals.json()).data;
+    assert.deepEqual(data.rows, {inbound:[],outbound:[]});
+    assert.deepEqual(data.actualRows, {inbound:[{productName:"등록 제품",quantity:"500",boxes:"2"}],outbound:[]});
     for(const action of ["saveMovementPlan","getProducts","getInventoryDashboard","getPurchaseOrders","updateShippingStatus","getSheetBackupNotifications","getProductionPlanStaff","uploadInboundInvoice","refresh"]) {
       const response=await call(action);
       assert.equal(response.status,403,action);
     }
-    assert.deepEqual(dataReads, ["/rest/v1/movement_plans"]);
+    assert.deepEqual(dataReads, ["/rest/v1/movement_plans", "/rest/v1/movement_plans", "/rest/v1/rpc/read_movement_plan_actuals"]);
   } finally {
     globalThis.fetch=originalFetch;
     delete globalThis.Deno;
