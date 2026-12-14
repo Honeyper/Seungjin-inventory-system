@@ -39,10 +39,12 @@
     return (match ? match[1] : "img").toLowerCase();
   }
 
-  function createInnerMarkup({ title, dragTitle, subtitle, statusId }) {
-    const sub = statusId
-      ? `<small><span class="u432-br">찾아보기</span> · <span id="${escapeHtml(statusId)}">${escapeHtml(subtitle || "최대 10MB")}</span></small>`
-      : `<small>또는 <span class="u432-br">찾아보기</span> · ${escapeHtml(subtitle || "최대 10MB")}</small>`;
+  function createInnerMarkup({ title, dragTitle, subtitle, statusId, showBrowseHint }) {
+    const detail = escapeHtml(subtitle || "최대 10MB");
+    const status = statusId ? `<span id="${escapeHtml(statusId)}">${detail}</span>` : detail;
+    const browseHint = showBrowseHint
+      ? `${statusId ? "" : "또는 "}<span class="u432-br">찾아보기</span> · `
+      : "";
     return `
       <span class="u432-idle">
         <span class="u432-ar" aria-hidden="true">
@@ -53,7 +55,7 @@
         </span>
         <b>${escapeHtml(title || "파일을 여기로 끌어다 놓으세요")}</b>
         <b aria-hidden="true">${escapeHtml(dragTitle || "놓으면 바로 올라가요")}</b>
-        ${sub}
+        <small>${browseHint}${status}</small>
       </span>
       <span class="u432-up" aria-hidden="true">
         <span class="u432-st">
@@ -86,6 +88,7 @@
     dragTitle = "놓으면 바로 올라가요",
     subtitle = "최대 10MB",
     statusId = "",
+    showBrowseHint = true,
     compact = false,
     preserveChildren = false,
     bindDrop = true,
@@ -97,12 +100,13 @@
     zone.classList.add("ux", "u432", "u432-dz");
     if (compact) zone.classList.add("is-compact");
 
+    const markup = createInnerMarkup({ title, dragTitle, subtitle, statusId, showBrowseHint });
     if (preserveChildren) {
       const oldContent = zone.querySelector(".upload-tile-content");
       if (oldContent) oldContent.remove();
-      zone.insertAdjacentHTML("beforeend", createInnerMarkup({ title, dragTitle, subtitle, statusId }));
+      zone.insertAdjacentHTML("beforeend", markup);
     } else {
-      zone.innerHTML = createInnerMarkup({ title, dragTitle, subtitle, statusId });
+      zone.innerHTML = markup;
     }
 
     const ring = zone.querySelector(".u432-ring .pg");
@@ -265,6 +269,7 @@
         input: invoiceInput,
         title: "거래명세서 등록",
         subtitle: "이미지 1장 · 최대 10MB",
+        showBrowseHint: false,
         compact: true,
         preserveChildren: true,
         bindDrop: false
@@ -280,6 +285,7 @@
         input: defectInput,
         title: "불량 사진 등록",
         subtitle: "여러 장 가능 · 최대 10MB",
+        showBrowseHint: false,
         compact: true,
         preserveChildren: true,
         bindDrop: false
