@@ -381,3 +381,22 @@ test("소형·얇은·세로·초소형 애셋에서 글자가 뭉개지지 않�
   }, { planName: "레이아웃 1" });
   assert.match(thinPrint, /dominant-baseline="central"[^>]*>보관 구역 A<tspan[^>]*>29,250×450<\/tspan>/);
 });
+
+test("3D Alt+드래그 좌우 회전은 커서 이동 방향과 일치하게 앞면이 회전한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { apply3dOrbitDrag } = sandbox.SeungjinFloorPlan;
+
+  // Dragging right (dx > 0) decreases rotateZ yaw so the front of the 3D floor moves right with the cursor
+  const rightDrag = apply3dOrbitDrag({ yaw: -40, tilt: 54 }, 100, 0);
+  assert.equal(rightDrag.yaw, -85);
+  assert.equal(rightDrag.tilt, 54);
+
+  // Dragging left (dx < 0) increases rotateZ yaw so the front moves left with the cursor
+  const leftDrag = apply3dOrbitDrag({ yaw: -40, tilt: 54 }, -100, 0);
+  assert.equal(leftDrag.yaw, 5);
+
+  // Tilt stays clamped to [5, 85]
+  assert.equal(apply3dOrbitDrag({ yaw: 0, tilt: 54 }, 0, -500).tilt, 85);
+  assert.equal(apply3dOrbitDrag({ yaw: 0, tilt: 54 }, 0, 500).tilt, 5);
+});

@@ -53,6 +53,13 @@
     return clamp(Math.floor(raw * 100) / 100, 0.25, 1.15);
   }
 
+  function apply3dOrbitDrag(start, dx, dy) {
+    return {
+      yaw: (Number(start?.yaw) || 0) - dx * 0.45,
+      tilt: clamp((Number(start?.tilt) || 54) - dy * 0.3, 5, 85)
+    };
+  }
+
   function findItemsInSelectionBox(items, boxMm) {
     if (!Array.isArray(items) || !boxMm) return [];
     const minX = Math.min(boxMm.x1, boxMm.x2);
@@ -2177,8 +2184,9 @@
           viewport.classList.add("is-panning");
         }
         if (drag.orbit) {
-          view3d.yaw = drag.start.yaw + dx * 0.45;
-          view3d.tilt = clamp(drag.start.tilt - dy * 0.3, 5, 85);
+          const next = apply3dOrbitDrag(drag.start, dx, dy);
+          view3d.yaw = next.yaw;
+          view3d.tilt = next.tilt;
         } else {
           views[mode].x = drag.start.x + dx / drag.scale;
           views[mode].y = drag.start.y + dy / drag.scale;
@@ -2912,6 +2920,7 @@
     defaultPlanName,
     nextLayoutSlot,
     computeFitZoom,
+    apply3dOrbitDrag,
     findItemsInSelectionBox,
     computeItemLabelLayout,
     buildPrintDocumentHtml,
