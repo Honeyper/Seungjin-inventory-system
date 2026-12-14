@@ -16,36 +16,6 @@
   color-scheme: light;
   color: var(--ux-ink);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .u072 {
-    --ux-surface: #171c28;
-    --ux-surface-2: #1f2634;
-    --ux-surface-3: #30394a;
-    --ux-ink: #f0f3ff;
-    --ux-muted: #bcc7da;
-    --ux-line: #3a4458;
-    --ux-accent: #9bbaff;
-    --ux-mint: #7ee8c0;
-    --ux-warn: #ffb66d;
-    --ux-danger: #ff8c9d;
-    --ux-icon-ink: #101926;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] .u072 {
-  --ux-surface: #171c28;
-  --ux-surface-2: #1f2634;
-  --ux-surface-3: #30394a;
-  --ux-ink: #f0f3ff;
-  --ux-muted: #bcc7da;
-  --ux-line: #3a4458;
-  --ux-accent: #9bbaff;
-  --ux-mint: #7ee8c0;
-  --ux-warn: #ffb66d;
-  --ux-danger: #ff8c9d;
-  --ux-icon-ink: #101926;
-  color-scheme: dark;
-}
 .u072.backup-notification-panel,
 .u072 :is(.backup-notification-tabs, .backup-notification-footer, .update-history-card) {
   background: var(--ux-surface);
