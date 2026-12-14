@@ -101,7 +101,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
   ...Object.fromEntries(PRODUCTION_PROCESS_ORDER.map(process => [process, Array.from({ length: process === "자동화" ? 4 : 12 }, (_, index) => `${index + 1}호기`)]))
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
+const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"장기 보관 재고 기준 변경", items:["입고일로부터 6개월 이상 보관 중인 재고를 장기 보관으로 집계합니다."] },
   { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
   { date:"2026-12-14", title:"입고 수정 팝업에서 제품 변경", items:["입고·재고의 수정 팝업에서 제품명 옆 연필을 눌러 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },
@@ -11889,11 +11891,12 @@ function buildInventoryFilterOptions(rows, fallback = {}) {
 }
 
 function buildInventoryAttentionSummary(rows, fallback = {}) {
+  const today = getInventoryBusinessDate();
   return {
     ...fallback,
     physicalMissingCount: rows.reduce((sum, row) => sum + Number(row.inventoryUnconfirmedBoxCount || 0), 0),
     unspecifiedStorageCount: rows.filter(isInventoryUnspecifiedStorageTarget).length,
-    longStorageCount: rows.filter(isLongStoredInventory).length,
+    longStorageCount: rows.filter(row => isLongStoredInventory(row, today)).length,
     holdOrDiscardCount: rows.filter((row) => /보류|폐기/.test(String(row.stockStatus || ""))).length
   };
 }
@@ -12104,7 +12107,7 @@ function getInventoryAttentionConfig(type) {
     aging: {
       title: "장기 보관 재고",
       canCleanup: true,
-      description: "입고일 기준 1개월 이상 보관 중인 재고 목록입니다.",
+      description: `입고일 기준 ${LONG_STORAGE_MONTHS}개월 이상 보관 중인 재고 목록입니다.`,
       tone: "teal",
       metricLabel: "입고일",
       metric: (item) => normalizeDisplayValue(item.inboundDate),
@@ -12129,7 +12132,8 @@ function getInventoryAttentionRows(type, config = getInventoryAttentionConfig(ty
   }
 
   const searchQuery = ["audit", "aging"].includes(type) ? normalizeSearchText(query) : "";
-  const rows = state.inventoryRows.filter((item) => config.filter(item) && (
+  const today = type === "aging" ? getInventoryBusinessDate() : undefined;
+  const rows = state.inventoryRows.filter((item) => config.filter(item, today) && (
     !searchQuery || [item.productName, item.clientName, item.managementId]
       .some((value) => normalizeSearchText(value).includes(searchQuery))
   ));
@@ -12156,7 +12160,7 @@ function isInventoryPhysicalMissing(item) {
   return Number(item?.inventoryUnconfirmedBoxCount || 0) > 0;
 }
 
-function isLongStoredInventory(item) {
+function isLongStoredInventory(item, today = getInventoryBusinessDate()) {
   const inboundDate = parseInventoryDateValue(item.inboundDate);
   const currentQuantity = getQuantityNumberFromText(item.currentTotalQuantity);
 
@@ -12173,10 +12177,12 @@ function isLongStoredInventory(item) {
     return false;
   }
 
-  const threshold = new Date();
-  threshold.setHours(0, 0, 0, 0);
-  threshold.setMonth(threshold.getMonth() - 1);
-  return inboundDate <= threshold;
+  const inboundDay = inboundDate.getUTCDate();
+  inboundDate.setUTCMonth(inboundDate.getUTCMonth() + LONG_STORAGE_MONTHS, 1);
+  // Use the last day of the target month when it has no matching day.
+  const lastDay = new Date(Date.UTC(inboundDate.getUTCFullYear(), inboundDate.getUTCMonth() + 1, 0)).getUTCDate();
+  inboundDate.setUTCDate(Math.min(inboundDay, lastDay));
+  return inboundDate.getTime() <= today;
 }
 
 function parseInventoryDateValue(value) {
@@ -12187,9 +12193,15 @@ function parseInventoryDateValue(value) {
   }
 
   const [year, month, day] = normalized.split("-").map(Number);
-  const parsed = new Date(year, month - 1, day);
-  parsed.setHours(0, 0, 0, 0);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
+    ? parsed : null;
+}
+
+function getInventoryBusinessDate(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const part = (type) => Number(parts.find(item => item.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"));
 }
 
 function getInventoryClientAccent(clientName) {
@@ -14867,16 +14879,9 @@ function renderProductDetail(product) {
 }
 
 function formatInventoryStorageDays(value, now = new Date()) {
-  const date = toDateInputValue(value);
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return "-";
-  const [, year, month, day] = match.map(Number);
-  const start = Date.UTC(year, month - 1, day);
-  const parsed = new Date(start);
-  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "-";
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const part = (type) => Number(today.find((item) => item.type === type)?.value);
-  const elapsed = Math.floor((Date.UTC(part("year"), part("month") - 1, part("day")) - start) / 86400000);
+  const inboundDate = parseInventoryDateValue(value);
+  if (!inboundDate) return "-";
+  const elapsed = (getInventoryBusinessDate(now) - inboundDate.getTime()) / 86400000;
   return elapsed < 0 ? "-" : `${formatNumber(elapsed)}일`;
 }
 
