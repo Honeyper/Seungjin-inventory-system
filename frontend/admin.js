@@ -100,6 +100,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"입고 목록 정렬 버튼 정리", items:["차수, 최종공정, 잔량의 열 너비와 정렬 버튼 여백을 조정해 제목과 화살표가 한 줄에 들어갑니다."] },
   { date:"2026-12-14", title:"장기 보관 재고 기준 변경", items:["입고일로부터 6개월 이상 보관 중인 재고를 장기 보관으로 집계합니다."] },
   { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
   { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },

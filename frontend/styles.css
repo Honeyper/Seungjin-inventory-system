@@ -11384,14 +11384,18 @@ small, em {
   height: 3rem;
 }
 
+.inbound-table th[aria-sort] {
+  padding-inline: 0.25rem;
+}
+
 .sort-header-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.34rem;
+  gap: 0.2rem;
   width: 100%;
   min-height: 2.45rem;
-  padding: 0 0.15rem;
+  padding: 0 0.35rem;
   color: inherit;
   font: inherit;
   font-weight: inherit;
@@ -11439,9 +11443,15 @@ small, em {
 .inbound-table th:nth-child(6),
 .inbound-table td:nth-child(6),
 .inbound-table th:nth-child(8),
-.inbound-table td:nth-child(8),
+.inbound-table td:nth-child(8) {
+  width: 6.25rem;
+}
+
 .inbound-table th:nth-child(11),
-.inbound-table td:nth-child(11),
+.inbound-table td:nth-child(11) {
+  width: 5.5rem;
+}
+
 .inbound-table th:nth-child(18),
 .inbound-table td:nth-child(18) {
   width: 4.4rem;
