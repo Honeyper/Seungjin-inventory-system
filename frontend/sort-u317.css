@@ -115,6 +115,14 @@ td.u317-col-k {
     transform 0.35s var(--u317-spring);
 }
 
+.inbound-table td > .u317-delta {
+  position: absolute;
+  inset-inline-end: 0.3rem;
+  top: 50%;
+  translate: 0 -50%;
+  margin: 0;
+}
+
 .u317-delta.is-up {
   color: var(--u317-mint);
   background: color-mix(in srgb, var(--u317-mint) 12%, transparent);

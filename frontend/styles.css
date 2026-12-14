@@ -11492,7 +11492,14 @@ small, em {
 
 .inbound-table th:nth-child(2),
 .inbound-table td:nth-child(2) {
-  width: 10rem;
+  width: 11rem;
+}
+
+.inbound-table td:nth-child(2) {
+  position: relative;
+  padding-inline: 0.5rem 2.5rem;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
 }
 
 .inbound-table th:nth-child(3),

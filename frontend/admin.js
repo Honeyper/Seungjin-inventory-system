@@ -103,6 +103,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"입고일 표시 위치 고정", items:["입고 목록을 정렬할 때 순위 변동 표시가 나타나거나 사라져도 날짜와 시간이 같은 위치에 표시됩니다."] },
   { date:"2026-12-14", title:"입고 목록 정렬 버튼 정리", items:["차수, 최종공정, 잔량의 열 너비와 정렬 버튼 여백을 조정해 제목과 화살표가 한 줄에 들어갑니다."] },
   { date:"2026-12-14", title:"입고 등록 첨부 안내 정리", items:["거래명세서와 불량 사진 등록 칸에 첨부 가능 수량과 용량을 표시합니다."] },
   { date:"2026-12-14", title:"입출고 계획표에 처리 내역 자동 반영", items:["등록된 입고와 완료된 출고가 해당 날짜의 계획표에 같은 양식으로 표시됩니다. 직접 작성한 계획과 함께 정렬하고 인쇄할 수 있습니다."] },
