@@ -28,6 +28,7 @@ import {
 } from "./purchase-order-shipping.js";
 import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from "./movement-plan.js";
+import { readFloorPlan, saveFloorPlan } from "./floor-plan.js";
 
 const operationalReads = createOperationalReadCache();
 
@@ -1384,6 +1385,17 @@ async function handleRequest(request: Request) {
       : await saveMovementPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
     return data ? jsonResponse(request, { ok: true, data })
       : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);
+  }
+
+  if (action === "getFloorPlan" || action === "saveFloorPlan") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 현장 도면을 이용할 수 있습니다." }, 403);
+    }
+    const data = action === "getFloorPlan"
+      ? await readFloorPlan(databaseRequest, payload.planKey)
+      : await saveFloorPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
+    return data ? jsonResponse(request, { ok: true, data })
+      : jsonResponse(request, { ok: false, message: "다른 화면에서 현장 도면을 먼저 수정했습니다. 새로고침 후 다시 저장해주세요." }, 409);
   }
 
   if (action === "getSheetBackupNotifications") {

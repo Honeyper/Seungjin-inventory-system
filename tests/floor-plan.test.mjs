@@ -2,10 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {
+  normalizeFloorPlanLayout,
+  readFloorPlan,
+  saveFloorPlan
+} from "../supabase/functions/seungjin-dev-gateway/floor-plan.js";
 
 const adminHtml = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const fpCss = fs.readFileSync(new URL("../frontend/floor-plan.css", import.meta.url), "utf8");
 const fpJs = fs.readFileSync(new URL("../frontend/floor-plan.js", import.meta.url), "utf8");
+const gatewayClientJs = fs.readFileSync(new URL("../frontend/supabase-gateway.js", import.meta.url), "utf8");
+const gatewayEdgeTs = fs.readFileSync(new URL("../supabase/functions/seungjin-dev-gateway/index.ts", import.meta.url), "utf8");
 
 test("작업관리 메뉴에 현장 도면 페이지와 화이트 무드 #105/#125 도면 스튜디오가 연결된다", () => {
   assert.match(fpCss, /Lucian UX\/UI Prompt #105 & #125 · MIT License/);
@@ -102,4 +109,78 @@ test("3D 모드에서 실크/박/자동 인쇄기와 UV·열풍 건조기·랙·
   const entranceParts = api.build3dModelParts({ type: "entrance", shape: "entry", color: "#2563eb" }, 72, 18, 66);
   assert.equal(entranceParts.length, 4);
   assert.match(entranceParts.join(""), /data-tone="floor-zone"/);
+});
+
+test("현장 도면은 2공장·간단 문구와 localStorage 저장을 제거하고 서버 저장 API에 연결된다", async () => {
+  assert.doesNotMatch(fpJs, /2공장/);
+  assert.doesNotMatch(fpJs, /간단/);
+  assert.doesNotMatch(fpJs, /localStorage/);
+  assert.match(fpJs, /data-fp-mode="3d"[^>]*>3D<\/button>/);
+  assert.match(fpJs, /requestRead\("getFloorPlan"/);
+  assert.match(fpJs, /requestMutation\("saveFloorPlan"/);
+  assert.match(gatewayClientJs, /"getFloorPlan"/);
+  assert.match(gatewayClientJs, /"saveFloorPlan"/);
+  assert.match(gatewayEdgeTs, /action === "getFloorPlan" \|\| action === "saveFloorPlan"/);
+
+  // Server module round-trip + optimistic concurrency check
+  const store = new Map();
+  const fakeDb = async (path, options = {}) => {
+    const method = (options.method || "GET").toUpperCase();
+    if (method === "GET") {
+      const m = /plan_key=eq\.([^&]+)/.exec(path);
+      const row = store.get(decodeURIComponent(m[1]));
+      return row ? [row] : [];
+    }
+    if (method === "POST") {
+      const body = JSON.parse(options.body);
+      if (store.has(body.plan_key)) return [];
+      store.set(body.plan_key, body);
+      return [{ revision: body.revision, updated_by: body.updated_by, updated_at: body.updated_at }];
+    }
+    if (method === "PATCH") {
+      const mk = /plan_key=eq\.([^&]+)/.exec(path);
+      const mr = /revision=eq\.([^&]+)/.exec(path);
+      const key = decodeURIComponent(mk[1]);
+      const baseRev = decodeURIComponent(mr[1]);
+      const existing = store.get(key);
+      if (!existing || existing.revision !== baseRev) return [];
+      const body = JSON.parse(options.body);
+      const next = { ...existing, ...body };
+      store.set(key, next);
+      return [{ revision: next.revision, updated_by: next.updated_by, updated_at: next.updated_at }];
+    }
+    return [];
+  };
+
+  // Empty read before first save
+  const empty = await readFloorPlan(fakeDb, "main");
+  assert.equal(empty.revision, null);
+  assert.equal(empty.layout, null);
+
+  // First save succeeds
+  const rev1 = "11111111-1111-4111-8111-111111111111";
+  const layout1 = normalizeFloorPlanLayout({
+    cols: 32,
+    rows: 22,
+    items: [{ id: "fp-1", type: "silk_printer", name: "실크 1호기", x: 900, y: 900, w: 1350, h: 900, z: 1500, color: "#2563EB", shape: "machine", note: "" }]
+  });
+  const saved1 = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: null, revision: rev1, layout: layout1 }, "관리자");
+  assert.equal(saved1.revision, rev1);
+  assert.equal(saved1.updatedBy, "관리자");
+
+  // Read back from server
+  const loaded = await readFloorPlan(fakeDb, "main");
+  assert.equal(loaded.revision, rev1);
+  assert.equal(loaded.layout.items.length, 1);
+  assert.equal(loaded.layout.items[0].name, "실크 1호기");
+
+  // Stale baseRevision conflict returns null
+  const rev2 = "22222222-2222-4222-8222-222222222222";
+  const conflict = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: "99999999-9999-4999-8999-999999999999", revision: rev2, layout: layout1 }, "관리자");
+  assert.equal(conflict, null);
+
+  // Valid update with matching baseRevision succeeds
+  const saved2 = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: rev1, revision: rev2, layout: layout1 }, "강경모");
+  assert.equal(saved2.revision, rev2);
+  assert.equal(saved2.updatedBy, "강경모");
 });

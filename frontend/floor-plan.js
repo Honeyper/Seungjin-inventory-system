@@ -3,7 +3,7 @@
   const GRID_MM = 450;
   const FINE_STEP_MM = 150;
   const BASE_CELL_PX = 20;
-  const STORAGE_KEY_PREFIX = "seungjinFloorPlan:v1:";
+  const PLAN_KEY = "main";
 
   const COLOR_PALETTE = [
     "#2563EB",
@@ -286,23 +286,54 @@
     };
   }
 
-  function createStarterLayout(factory) {
-    if (factory === "2공장") {
-      return {
-        factory: "2공장",
-        cols: 28,
-        rows: 20,
-        items: [
-          { id: "fp-2-1", type: "office", name: "2공장 사무실", x: 0, y: 0, w: 4050, h: 3150, z: 2600, color: "#475569", shape: "room", note: "" },
-          { id: "fp-2-2", type: "foil_printer", name: "박 1호기", x: 5400, y: 900, w: 1350, h: 900, z: 1600, color: "#7C3AED", shape: "machine", note: "" },
-          { id: "fp-2-3", type: "foil_printer", name: "박 2호기", x: 7650, y: 900, w: 1350, h: 900, z: 1600, color: "#7C3AED", shape: "machine", note: "" },
-          { id: "fp-2-4", type: "storage_rack", name: "보관 구역", x: 900, y: 5400, w: 3600, h: 1800, z: 2200, color: "#0D9488", shape: "zone", note: "" },
-          { id: "fp-2-5", type: "entrance", name: "출입문 ↑", x: 5400, y: 8550, w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", note: "" }
-        ]
-      };
-    }
+  function createUuid() {
+    if (global.crypto?.randomUUID) return global.crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = Math.floor(Math.random() * 16);
+      const v = c === "x" ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function formatSavedAt(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function sanitizeLayout(parsed) {
+    const cols = clamp(Math.round(Number(parsed?.cols) || 32), 8, 80);
+    const rows = clamp(Math.round(Number(parsed?.rows) || 22), 8, 80);
+    const floorW = cols * GRID_MM;
+    const floorH = rows * GRID_MM;
+    const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
     return {
-      factory: "1공장",
+      cols,
+      rows,
+      items: rawItems.map((item, index) => {
+        const w = clamp(Math.round(Number(item?.w) || 900), FINE_STEP_MM, floorW);
+        const h = clamp(Math.round(Number(item?.h) || 900), FINE_STEP_MM, floorH);
+        return {
+          id: String(item?.id || `fp-item-${index + 1}`),
+          type: String(item?.type || "silk_printer"),
+          name: String(item?.name || "설비"),
+          x: clamp(Math.round(Number(item?.x) || 0), 0, Math.max(0, floorW - w)),
+          y: clamp(Math.round(Number(item?.y) || 0), 0, Math.max(0, floorH - h)),
+          w,
+          h,
+          z: clamp(Math.round(Number(item?.z) || 1500), 100, 6000),
+          color: String(item?.color || "#2563EB"),
+          shape: String(item?.shape || "machine"),
+          note: String(item?.note || "")
+        };
+      })
+    };
+  }
+
+  function createStarterLayout() {
+    return {
       cols: 32,
       rows: 22,
       items: [
@@ -379,7 +410,6 @@
     if (!rootEl || rootEl.__fpMounted) return rootEl?.__fpApi || null;
     rootEl.__fpMounted = true;
 
-    let currentFactory = "1공장";
     let mode = "2d"; // "2d" | "3d"
     let zoom = 1;
     let gridSnap = true;
@@ -387,33 +417,105 @@
     let viewAngle3d = -40;
     let selectedId = null;
     let history = [];
-    let layout = loadFactoryLayout("1공장");
+    let serverRevision = null;
+    let lastSavedBy = "";
+    let lastSavedAt = null;
+    let hasLoadedFromServer = false;
+    let isLoadingServer = false;
+    let isSavingServer = false;
+    let hasUnsavedChanges = false;
+    let layout = createStarterLayout();
 
-    function loadFactoryLayout(factory) {
-      try {
-        const raw = global.localStorage?.getItem(`${STORAGE_KEY_PREFIX}${factory}`);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && Number.isFinite(parsed.cols) && Number.isFinite(parsed.rows) && Array.isArray(parsed.items)) {
-            return {
-              factory,
-              cols: clamp(Math.round(parsed.cols), 8, 80),
-              rows: clamp(Math.round(parsed.rows), 8, 80),
-              items: parsed.items.map((item) => ({ ...item }))
-            };
-          }
-        }
-      } catch (_) {
-        // Fallback to starter layout
-      }
-      return createStarterLayout(factory);
+    function markDirty() {
+      hasUnsavedChanges = true;
     }
 
-    function persistLayout() {
+    async function loadFromServer(options = {}) {
+      const force = options.force === true;
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canRead?.("getFloorPlan")) {
+        return false;
+      }
+      if (isLoadingServer) return false;
+      if (!force && hasLoadedFromServer && hasUnsavedChanges) return false;
+
+      isLoadingServer = true;
+      updateToolbarState();
+      setStatus("서버에서 현장 도면을 불러오는 중입니다...");
       try {
-        global.localStorage?.setItem(`${STORAGE_KEY_PREFIX}${currentFactory}`, JSON.stringify(layout));
-      } catch (_) {
-        // Ignore storage quota errors
+        const data = await gw.requestRead("getFloorPlan", { planKey: PLAN_KEY });
+        hasLoadedFromServer = true;
+        if (data?.layout && Array.isArray(data.layout.items)) {
+          layout = sanitizeLayout(data.layout);
+          serverRevision = data.revision || null;
+          lastSavedBy = data.updatedBy || "";
+          lastSavedAt = data.updatedAt || null;
+          hasUnsavedChanges = false;
+          selectedId = null;
+          history = [];
+          renderAll();
+          setStatus("서버에 저장된 현장 도면을 불러왔습니다.");
+        } else {
+          serverRevision = null;
+          lastSavedBy = "";
+          lastSavedAt = null;
+          if (force) {
+            layout = createStarterLayout();
+            hasUnsavedChanges = false;
+            selectedId = null;
+            history = [];
+          }
+          renderAll();
+          setStatus("서버에 저장된 도면이 없습니다. 배치 후 저장 버튼을 눌러 서버에 저장하세요.");
+        }
+        return true;
+      } catch (error) {
+        setStatus(error?.message || "서버에서 현장 도면을 불러오지 못했습니다.");
+        return false;
+      } finally {
+        isLoadingServer = false;
+        updateToolbarState();
+      }
+    }
+
+    async function saveToServer() {
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canMutate?.("saveFloorPlan")) {
+        const msg = "서버 저장 기능이 설정되지 않았습니다.";
+        setStatus(msg);
+        global.showToast?.(msg, { type: "warning" });
+        return false;
+      }
+      if (isSavingServer) return false;
+
+      isSavingServer = true;
+      updateToolbarState();
+      setStatus("현장 도면을 서버에 저장하는 중입니다...");
+      try {
+        const nextRevision = createUuid();
+        const data = await gw.requestMutation("saveFloorPlan", {
+          planKey: PLAN_KEY,
+          baseRevision: serverRevision,
+          revision: nextRevision,
+          layout: sanitizeLayout(layout)
+        });
+        serverRevision = data?.revision || nextRevision;
+        lastSavedBy = data?.updatedBy || lastSavedBy;
+        lastSavedAt = data?.updatedAt || new Date().toISOString();
+        hasLoadedFromServer = true;
+        hasUnsavedChanges = false;
+        renderAll();
+        setStatus("현장 도면을 서버에 저장했습니다.");
+        global.showToast?.("현장 도면을 서버에 저장했습니다.", { type: "success" });
+        return true;
+      } catch (error) {
+        const msg = error?.message || "현장 도면 서버 저장에 실패했습니다.";
+        setStatus(msg);
+        global.showToast?.(msg, { type: error?.status === 409 ? "warning" : "error" });
+        return false;
+      } finally {
+        isSavingServer = false;
+        updateToolbarState();
       }
     }
 
@@ -460,13 +562,9 @@
         <div class="fp-studio">
           <div class="fp-toolbar">
             <div class="fp-toolbar-group">
-              <div class="fp-segmented" role="group" aria-label="공장 선택">
-                <button type="button" data-fp-factory="1공장" aria-pressed="true">1공장</button>
-                <button type="button" data-fp-factory="2공장" aria-pressed="false">2공장</button>
-              </div>
               <div class="fp-segmented" role="group" aria-label="보기 모드">
                 <button type="button" data-fp-mode="2d" aria-pressed="true">2D 평면</button>
-                <button type="button" data-fp-mode="3d" aria-pressed="false">간단 3D</button>
+                <button type="button" data-fp-mode="3d" aria-pressed="false">3D</button>
               </div>
               <span class="fp-scale-pill">격자 1칸 = <strong>450 × 450 mm</strong></span>
             </div>
@@ -481,6 +579,7 @@
               <button type="button" class="fp-btn" data-fp-action="zoom-out" aria-label="축소">−</button>
               <span class="fp-zoom-badge" data-fp-zoom>100%</span>
               <button type="button" class="fp-btn" data-fp-action="zoom-in" aria-label="확대">+</button>
+              <button type="button" class="fp-btn" data-fp-action="reload">새로고침</button>
               <button type="button" class="fp-btn" data-fp-action="export">내보내기</button>
               <button type="button" class="fp-btn" data-fp-action="import">불러오기</button>
               <input type="file" accept="application/json" data-fp-import-file hidden />
@@ -521,9 +620,6 @@
       const studio = rootEl.querySelector(".fp-studio");
       if (!studio) return;
       studio.classList.toggle("is-3d-mode", mode === "3d");
-      studio.querySelectorAll("[data-fp-factory]").forEach((b) => {
-        b.setAttribute("aria-pressed", String(b.dataset.fpFactory === currentFactory));
-      });
       studio.querySelectorAll("[data-fp-mode]").forEach((b) => {
         b.setAttribute("aria-pressed", String(b.dataset.fpMode === mode));
       });
@@ -531,13 +627,20 @@
       studio.querySelector('[data-fp-toggle="alignGuides"]')?.setAttribute("aria-pressed", String(alignGuides));
       const undoBtn = studio.querySelector('[data-fp-action="undo"]');
       if (undoBtn) undoBtn.disabled = history.length === 0;
+      const reloadBtn = studio.querySelector('[data-fp-action="reload"]');
+      if (reloadBtn) reloadBtn.disabled = isLoadingServer || isSavingServer;
+      const saveBtn = studio.querySelector('[data-fp-action="save"]');
+      if (saveBtn) {
+        saveBtn.disabled = isSavingServer || isLoadingServer;
+        saveBtn.textContent = isSavingServer ? "저장 중..." : hasUnsavedChanges ? "저장 · 변경됨" : "저장";
+      }
       const zoomEl = studio.querySelector("[data-fp-zoom]");
       if (zoomEl) zoomEl.textContent = `${Math.round(zoom * 100)}%`;
 
       const metrics = computeFloorMetrics(layout.cols, layout.rows);
       const infoEl = studio.querySelector("[data-fp-floor-info]");
       if (infoEl) {
-        infoEl.innerHTML = `<strong>${escapeHtml(currentFactory)}</strong> · ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
+        infoEl.innerHTML = `${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
       }
     }
 
@@ -630,8 +733,14 @@
       const item = selectedItem();
       if (!item) {
         const metrics = computeFloorMetrics(layout.cols, layout.rows);
+        const savedStamp = formatSavedAt(lastSavedAt);
+        const syncLabel = hasUnsavedChanges
+          ? "변경 사항 있음 (미저장)"
+          : savedStamp
+            ? `${savedStamp}${lastSavedBy ? ` · ${lastSavedBy}` : ""}`
+            : "서버 미저장";
         panel.innerHTML = `
-          <h2 class="fp-panel-title">도면 설정 <small>${escapeHtml(currentFactory)}</small></h2>
+          <h2 class="fp-panel-title">도면 설정</h2>
           <div class="fp-grid-2">
             <div class="fp-form-group">
               <label for="fpColsInput">가로 (칸 · 450mm)</label>
@@ -646,6 +755,7 @@
             <div>전체 크기: <strong>${metrics.widthMm.toLocaleString()} × ${metrics.heightMm.toLocaleString()} mm</strong></div>
             <div>바닥 면적: <strong>${metrics.areaSqm} m²</strong> (${metrics.pyeong}평)</div>
             <div>배치된 항목: <strong>${layout.items.length}개</strong></div>
+            <div>서버 저장: <strong>${escapeHtml(syncLabel)}</strong></div>
           </div>
           <p class="fp-cat-label">배치 목록</p>
           <ul class="fp-item-list">
@@ -754,7 +864,7 @@
       };
       layout.items.push(item);
       selectedId = item.id;
-      persistLayout();
+      markDirty();
       renderAll();
       setStatus(`${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm) 추가됨`);
     }
@@ -771,7 +881,7 @@
       item.h = nextH;
       item.x = clamp(item.x, 0, Math.max(0, floorW - item.w));
       item.y = clamp(item.y, 0, Math.max(0, floorH - item.h));
-      persistLayout();
+      markDirty();
       renderAll();
       setStatus(`${item.name} 90° 회전 (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`);
     }
@@ -791,7 +901,7 @@
       };
       layout.items.push(copy);
       selectedId = copy.id;
-      persistLayout();
+      markDirty();
       renderAll();
       setStatus(`${copy.name} 복제됨`);
     }
@@ -802,7 +912,7 @@
       pushHistory();
       const removed = layout.items.splice(idx, 1)[0];
       selectedId = null;
-      persistLayout();
+      markDirty();
       renderAll();
       setStatus(`${removed.name} 삭제됨`);
     }
@@ -815,7 +925,7 @@
       const floorH = layout.rows * GRID_MM;
       item.x = snapValue(Math.max(0, (floorW - item.w) / 2), gridSnap ? GRID_MM : FINE_STEP_MM);
       item.y = snapValue(Math.max(0, (floorH - item.h) / 2), gridSnap ? GRID_MM : FINE_STEP_MM);
-      persistLayout();
+      markDirty();
       renderAll();
       setStatus(`${item.name} 중앙 정렬 (${item.x}mm, ${item.y}mm)`);
     }
@@ -825,10 +935,10 @@
       const url = URL.createObjectURL(blob);
       const a = global.document.createElement("a");
       a.href = url;
-      a.download = `seungjin-floor-plan-${currentFactory}.json`;
+      a.download = "seungjin-floor-plan.json";
       a.click();
       global.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setStatus(`${currentFactory} 도면 JSON을 내보냈습니다.`);
+      setStatus("도면 JSON을 내보냈습니다.");
     }
 
     // Drag & Resize pointer interaction (#125 snap alignment)
@@ -839,22 +949,11 @@
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
-        const factoryBtn = event.target.closest("[data-fp-factory]");
-        if (factoryBtn) {
-          currentFactory = factoryBtn.dataset.fpFactory;
-          layout = loadFactoryLayout(currentFactory);
-          selectedId = null;
-          history = [];
-          renderAll();
-          setStatus(`${currentFactory} 도면을 불러왔습니다.`);
-          return;
-        }
-
         const modeBtn = event.target.closest("[data-fp-mode]");
         if (modeBtn) {
           mode = modeBtn.dataset.fpMode;
           renderAll();
-          setStatus(mode === "3d" ? "간단 3D 미리보기 (회전 버튼으로 각도를 바꿀 수 있습니다)" : "2D 평면 편집 모드");
+          setStatus(mode === "3d" ? "3D 미리보기 (회전 버튼으로 각도를 바꿀 수 있습니다)" : "2D 평면 편집 모드");
           return;
         }
 
@@ -872,7 +971,7 @@
           if (act === "undo" && history.length) {
             layout = JSON.parse(history.pop());
             if (!layout.items.some((i) => i.id === selectedId)) selectedId = null;
-            persistLayout();
+            markDirty();
             renderAll();
             setStatus("이전 상태로 되돌렸습니다.");
           } else if (act === "zoom-in") {
@@ -887,6 +986,8 @@
           } else if (act === "rot3d-r") {
             viewAngle3d += 45;
             renderViewport();
+          } else if (act === "reload") {
+            void loadFromServer({ force: true });
           } else if (act === "export") {
             exportJson();
           } else if (act === "import") {
@@ -896,13 +997,11 @@
             pushHistory();
             layout.items = [];
             selectedId = null;
-            persistLayout();
+            markDirty();
             renderAll();
-            setStatus(`${currentFactory} 도면을 비웠습니다. 실행 취소로 되돌릴 수 있습니다.`);
+            setStatus("도면을 비웠습니다. 저장 버튼을 눌러야 서버에 반영되며 실행 취소로 되돌릴 수 있습니다.");
           } else if (act === "save") {
-            persistLayout();
-            setStatus(`${currentFactory} 도면을 저장했습니다.`);
-            global.showToast?.(`${currentFactory} 현장 도면을 저장했습니다.`, { type: "success" });
+            void saveToServer();
           }
           return;
         }
@@ -925,7 +1024,7 @@
           item[prop] = clamp(item[prop] + delta, FINE_STEP_MM, floorLimit);
           item.x = clamp(item.x, 0, Math.max(0, layout.cols * GRID_MM - item.w));
           item.y = clamp(item.y, 0, Math.max(0, layout.rows * GRID_MM - item.h));
-          persistLayout();
+          markDirty();
           renderAll();
           return;
         }
@@ -936,7 +1035,7 @@
           if (!item) return;
           pushHistory();
           item.color = colorBtn.dataset.fpColor;
-          persistLayout();
+          markDirty();
           renderAll();
           return;
         }
@@ -975,16 +1074,11 @@
               const parsed = JSON.parse(String(reader.result || ""));
               if (!Array.isArray(parsed.items)) throw new Error("형식 오류");
               pushHistory();
-              layout = {
-                factory: currentFactory,
-                cols: clamp(Math.round(parsed.cols || 32), 8, 80),
-                rows: clamp(Math.round(parsed.rows || 22), 8, 80),
-                items: parsed.items
-              };
+              layout = sanitizeLayout(parsed);
               selectedId = null;
-              persistLayout();
+              markDirty();
               renderAll();
-              setStatus("도면 JSON을 불러왔습니다.");
+              setStatus("도면 JSON을 불러왔습니다. 저장 버튼을 눌러 서버에 반영하세요.");
             } catch (_) {
               setStatus("도면 JSON 파일 형식을 확인해주세요.");
             }
@@ -1007,7 +1101,7 @@
             it.x = clamp(it.x, 0, Math.max(0, floorW - it.w));
             it.y = clamp(it.y, 0, Math.max(0, floorH - it.h));
           });
-          persistLayout();
+          markDirty();
           renderAll();
           return;
         }
@@ -1032,7 +1126,7 @@
             item.x = clamp(item.x, 0, Math.max(0, floorW - item.w));
             item.y = clamp(item.y, 0, Math.max(0, floorH - item.h));
           }
-          persistLayout();
+          markDirty();
           renderAll();
         }
       });
@@ -1139,7 +1233,7 @@
         if (st.moved) {
           history.push(st.snapshot);
           if (history.length > 40) history.shift();
-          persistLayout();
+          markDirty();
           updateToolbarState();
           renderInspector();
         }
@@ -1155,7 +1249,7 @@
             event.preventDefault();
             layout = JSON.parse(history.pop());
             if (!layout.items.some((i) => i.id === selectedId)) selectedId = null;
-            persistLayout();
+            markDirty();
             renderAll();
           }
           return;
@@ -1173,7 +1267,7 @@
           const floorH = layout.rows * GRID_MM;
           item.x = clamp(item.x + dx, 0, Math.max(0, floorW - item.w));
           item.y = clamp(item.y + dy, 0, Math.max(0, floorH - item.h));
-          persistLayout();
+          markDirty();
           renderAll();
           rootEl.querySelector(`.fp-item[data-fp-id="${item.id}"]`)?.focus({ preventScroll: true });
           setStatus(`${item.name} 위치: X ${item.x.toLocaleString()}mm, Y ${item.y.toLocaleString()}mm`);
@@ -1199,9 +1293,15 @@
     buildShell();
     bindEvents();
     renderAll();
+    void loadFromServer();
 
     const api = {
-      activate() { renderAll(); },
+      activate() {
+        renderAll();
+        void loadFromServer();
+      },
+      reload: () => loadFromServer({ force: true }),
+      save: () => saveToServer(),
       getLayout: () => layout
     };
     rootEl.__fpApi = api;
