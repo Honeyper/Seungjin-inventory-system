@@ -150,14 +150,105 @@
   outline-offset: 3px;
 }
 
-/* Preserve thumbnail preview inside inbound upload tiles */
+/* Preserve compact row alignment & thumbnail preview inside inbound upload tiles */
 .u432.u432-dz.upload-tile {
-  min-height: 146px !important;
-  height: auto !important;
+  min-height: 4.35rem !important;
+  height: 4.35rem !important;
   border: 0 !important;
-  border-radius: 18px !important;
-  padding: 14px 12px !important;
+  border-radius: 12px !important;
+  padding: 6px 10px !important;
   box-shadow: none;
+}
+
+.u432.u432-dz.upload-tile .u432-ar {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 3px;
+  border-radius: 8px;
+}
+
+.u432.u432-dz.upload-tile .u432-ar svg {
+  width: 14px;
+  height: 14px;
+}
+
+.u432.u432-dz.upload-tile .u432-idle {
+  width: 100%;
+  min-width: 0;
+}
+
+.u432.u432-dz.upload-tile .u432-idle b {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.u432.u432-dz.upload-tile .u432-idle small {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u432.u432-dz.upload-tile .u432-up {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.u432.u432-dz.upload-tile .u432-st {
+  width: 40px;
+  height: 40px;
+}
+
+.u432.u432-dz.upload-tile .u432-ring {
+  width: 40px;
+  height: 40px;
+}
+
+.u432.u432-dz.upload-tile .u432-doc {
+  width: 20px;
+  height: 25px;
+}
+
+.u432.u432-dz.upload-tile .u432-ok {
+  width: 16px;
+  height: 16px;
+  right: 2px;
+  bottom: 2px;
+}
+
+.u432.u432-dz.upload-tile .u432-ok svg {
+  width: 10px;
+  height: 10px;
+}
+
+.u432.u432-dz.upload-tile .u432-nm {
+  margin-top: 0;
+  font-size: 11px;
+  max-width: 96px;
+}
+
+/* Keep inbound quantity fields aligned on one clean baseline beside #432 upload tiles */
+@media (min-width: 1101px) {
+  .quantity-grid {
+    align-items: end;
+  }
+
+  .quantity-grid > .form-field {
+    align-self: end;
+  }
+
+  .quantity-grid > .form-field > .unit-input,
+  .quantity-grid > .form-field > .multi-select {
+    margin-top: 0.3rem !important;
+    margin-bottom: 0 !important;
+  }
+
+  .quantity-grid > .quantity-file-actions {
+    align-self: end;
+  }
 }
 
 .u432.u432-dz.upload-tile.has-preview {
