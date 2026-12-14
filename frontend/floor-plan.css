@@ -1065,11 +1065,17 @@
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
-  max-height: 260px;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.fp-item-list > li {
+  flex: none;
 }
 
 .fp-item-list button {
@@ -1122,12 +1128,34 @@
   color: var(--ux-ink);
 }
 
+/* In the three-column layout the drawing determines both panel heights. */
+@media (width > 1200px) {
+  .fp-inspector {
+    align-self: stretch;
+    contain: size;
+    overflow: auto;
+  }
+
+  .fp-inspector:has(> .fp-item-list) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fp-item-list {
+    flex: 1;
+  }
+}
+
 @media (max-width: 1200px) {
   .fp-workspace {
     grid-template-columns: 210px minmax(0, 1fr);
   }
   .fp-inspector {
     grid-column: 1 / -1;
+  }
+
+  .fp-item-list {
+    max-height: 260px;
   }
 }
 
