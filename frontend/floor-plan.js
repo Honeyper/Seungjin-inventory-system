@@ -3,6 +3,8 @@
   const GRID_MM = 450;
   const FINE_STEP_MM = 150;
   const BASE_CELL_PX = 20;
+  const MIN_ZOOM = 0.25;
+  const MAX_ZOOM = 3;
   const BASE_PLAN_KEY = "base";
   const DEFAULT_PLAN_KEY = "layout-1";
 
@@ -57,6 +59,28 @@
     return {
       yaw: (Number(start?.yaw) || 0) - dx * 0.45,
       tilt: clamp((Number(start?.tilt) || 54) - dy * 0.3, 5, 85)
+    };
+  }
+
+  function computeWheelZoom(currentZoom, deltaY, options = {}) {
+    const cur = clamp(Number(currentZoom) || 1, MIN_ZOOM, MAX_ZOOM);
+    const dy = Number(deltaY) || 0;
+    if (!dy) return cur;
+    const isPinch = options.ctrlKey === true || options.metaKey === true;
+    const clampedDy = clamp(dy, -160, 160);
+    const sensitivity = isPinch ? 0.0085 : 0.0018;
+    const factor = Math.exp(-clampedDy * sensitivity);
+    return clamp(Number((cur * factor).toFixed(4)), MIN_ZOOM, MAX_ZOOM);
+  }
+
+  function computeZoomPan(view, prevZoom, nextZoom, offsetX, offsetY) {
+    const x = Number(view?.x) || 0;
+    const y = Number(view?.y) || 0;
+    if (!prevZoom || prevZoom === nextZoom) return { x, y };
+    const ratio = nextZoom / prevZoom;
+    return {
+      x: x + offsetX * (1 - ratio),
+      y: y + offsetY * (1 - ratio)
     };
   }
 
@@ -1521,11 +1545,13 @@
               </div>
               <div class="fp-viewport" data-fp-viewport tabindex="-1"></div>
               <div class="fp-help-strip fp-help-3d">
+                <span><kbd>스크롤</kbd> 확대/축소</span>
                 <span><kbd>드래그</kbd> 도면 이동</span>
                 <span><kbd>Alt / Option</kbd> + 드래그 시점 회전 · 좌우 회전 / 상하 기울기</span>
                 <span><kbd>클릭</kbd> 애셋 선택</span>
               </div>
               <div class="fp-help-strip fp-help-2d">
+                <span><kbd>스크롤</kbd> 확대/축소</span>
                 <span><kbd>빈 곳 드래그</kbd> 다중 선택</span>
                 <span><kbd>Shift+클릭</kbd> 선택 추가</span>
                 <span><kbd>Alt+드래그</kbd> 도면 이동</span>
@@ -2207,34 +2233,48 @@
         if (drag.target.hasPointerCapture(drag.pointerId)) drag.target.releasePointerCapture(drag.pointerId);
       }
 
-      // Scroll an oversized drawing only while it has more content in that direction.
+      // Mouse wheel & trackpad scroll zooms the 2D/3D viewport around the pointer.
       viewport.addEventListener("wheel", (event) => {
-        if (dragState || cameraDrag || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        if (dragState || cameraDrag) return;
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-        const dx = event.deltaX * unit, dy = event.deltaY * unit;
+        const dx = event.deltaX * unit;
+        const dy = event.deltaY * unit;
         if (mode === "3d" && event.altKey) {
           view3d.yaw += dx * 0.45;
           view3d.tilt = clamp(view3d.tilt - dy * 0.3, 5, 85);
-        } else {
-          const scene = viewport.firstElementChild;
-          if (!scene) return;
-          const view = views[mode];
-          const rect = scene.getBoundingClientRect();
-          const frame = viewport.getBoundingClientRect();
-          const scale = frame.width / viewport.offsetWidth || 1;
-          const horizontal = event.shiftKey && !dx;
-          const move = (value, delta, size, available) => {
-            if (!delta || size <= available) return value;
-            const limit = ((size - available) / 2 + 40) / scale;
-            return clamp(value - delta, Math.min(value, -limit), Math.max(value, limit));
-          };
-          const x = move(view.x, horizontal ? dy : dx, rect.width, frame.width);
-          const y = move(view.y, horizontal ? 0 : dy, rect.height, frame.height);
-          if (x === view.x && y === view.y) return;
-          Object.assign(view, { x, y });
+          updateView();
+          return;
         }
-        event.preventDefault();
-        updateView();
+        const scene = viewport.firstElementChild;
+        if (!scene) return;
+        const view = views[mode];
+        const frame = viewport.getBoundingClientRect();
+        const cssScale = frame.width / viewport.offsetWidth || 1;
+        if (dy) {
+          const prevZoom = zoom;
+          const nextZoom = computeWheelZoom(prevZoom, dy, { ctrlKey: event.ctrlKey, metaKey: event.metaKey });
+          if (nextZoom !== prevZoom) {
+            const rect = scene.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const offsetX = (event.clientX - centerX) / cssScale;
+            const offsetY = (event.clientY - centerY) / cssScale;
+            const nextPan = computeZoomPan(view, prevZoom, nextZoom, offsetX, offsetY);
+            view.x = nextPan.x;
+            view.y = nextPan.y;
+            zoom = nextZoom;
+            userAdjustedZoom = true;
+            updateView();
+            const zoomEl = rootEl.querySelector("[data-fp-zoom]");
+            if (zoomEl) zoomEl.textContent = `${Math.round(zoom * 100)}%`;
+          }
+          return;
+        }
+        if (dx) {
+          view.x -= dx / cssScale;
+          updateView();
+        }
       }, { passive: false });
 
       rootEl.addEventListener("submit", (event) => {
@@ -2347,12 +2387,14 @@
             setStatus("이전 상태로 되돌렸습니다.");
           } else if (act === "zoom-in") {
             userAdjustedZoom = true;
-            zoom = clamp(Number((zoom + 0.1).toFixed(2)), 0.25, 2);
-            renderAll();
+            zoom = clamp(Number((zoom + 0.1).toFixed(2)), MIN_ZOOM, MAX_ZOOM);
+            updateView();
+            updateToolbarState();
           } else if (act === "zoom-out") {
             userAdjustedZoom = true;
-            zoom = clamp(Number((zoom - 0.1).toFixed(2)), 0.25, 2);
-            renderAll();
+            zoom = clamp(Number((zoom - 0.1).toFixed(2)), MIN_ZOOM, MAX_ZOOM);
+            updateView();
+            updateToolbarState();
           } else if (act === "reset-view") {
             views[mode].x = views[mode].y = 0;
             if (mode === "3d") Object.assign(view3d, { yaw: -40, tilt: 54 });
@@ -2921,6 +2963,8 @@
     nextLayoutSlot,
     computeFitZoom,
     apply3dOrbitDrag,
+    computeWheelZoom,
+    computeZoomPan,
     findItemsInSelectionBox,
     computeItemLabelLayout,
     buildPrintDocumentHtml,

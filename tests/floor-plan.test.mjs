@@ -400,3 +400,29 @@ test("3D Alt+드래그 좌우 회전은 커서 이동 방향과 일치하게 앞
   assert.equal(apply3dOrbitDrag({ yaw: 0, tilt: 54 }, 0, -500).tilt, 85);
   assert.equal(apply3dOrbitDrag({ yaw: 0, tilt: 54 }, 0, 500).tilt, 5);
 });
+
+test("마우스 휠과 트랙패드 스크롤/핀치로 커서 중심 줌 인·아웃을 계산한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { computeWheelZoom, computeZoomPan } = sandbox.SeungjinFloorPlan;
+
+  // Scroll up (deltaY < 0) zooms in, scroll down (deltaY > 0) zooms out symmetrically
+  const zIn = computeWheelZoom(1, -100);
+  assert.ok(zIn > 1.15 && zIn < 1.25, `expected ~1.20x on wheel up, got ${zIn}`);
+  const zBack = computeWheelZoom(zIn, 100);
+  assert.ok(Math.abs(zBack - 1) < 0.002, `expected symmetric return to 1.0, got ${zBack}`);
+
+  // Trackpad pinch (ctrlKey) uses finer higher-sensitivity response
+  const pinchIn = computeWheelZoom(1, -10, { ctrlKey: true });
+  assert.ok(pinchIn > 1.05 && pinchIn < 1.15, `expected smooth pinch zoom in, got ${pinchIn}`);
+
+  // Clamped to [0.25, 3]
+  assert.equal(computeWheelZoom(2.9, -160, { ctrlKey: true }), 3);
+  assert.equal(computeWheelZoom(0.26, 160, { ctrlKey: true }), 0.25);
+
+  // Cursor-centered pan keeps the point under cursor pinned after 2x zoom
+  const pan = computeZoomPan({ x: 0, y: 0 }, 1, 2, 100, -50);
+  assert.deepEqual({ ...pan }, { x: -100, y: 50 });
+  const panBack = computeZoomPan(pan, 2, 1, 200, -100);
+  assert.deepEqual({ ...panBack }, { x: 0, y: 0 });
+});
