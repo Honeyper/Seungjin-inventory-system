@@ -28,7 +28,7 @@ import {
 } from "./purchase-order-shipping.js";
 import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from "./movement-plan.js";
-import { readFloorPlan, saveFloorPlan } from "./floor-plan.js";
+import { deleteFloorPlan, listFloorPlans, readFloorPlan, saveFloorPlan } from "./floor-plan.js";
 
 const operationalReads = createOperationalReadCache();
 
@@ -1387,9 +1387,15 @@ async function handleRequest(request: Request) {
       : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);
   }
 
-  if (action === "getFloorPlan" || action === "saveFloorPlan") {
+  if (action === "listFloorPlans" || action === "getFloorPlan" || action === "saveFloorPlan" || action === "deleteFloorPlan") {
     if (session.user_payload.role !== "admin") {
       return jsonResponse(request, { ok: false, message: "관리자만 현장 도면을 이용할 수 있습니다." }, 403);
+    }
+    if (action === "listFloorPlans") {
+      return jsonResponse(request, { ok: true, data: await listFloorPlans(databaseRequest) });
+    }
+    if (action === "deleteFloorPlan") {
+      return jsonResponse(request, { ok: true, data: await deleteFloorPlan(databaseRequest, payload.planKey) });
     }
     const data = action === "getFloorPlan"
       ? await readFloorPlan(databaseRequest, payload.planKey)

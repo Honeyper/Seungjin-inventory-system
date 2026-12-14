@@ -21,6 +21,7 @@
     getMobilePendingShipping: { label: "출고 대기 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getMovementPlan: { label: "입출고 계획 불러오기", badge: "PLAN", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
     getFloorPlan: { label: "현장 도면 불러오기", badge: "PLAN", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
+    listFloorPlans: { label: "도면 목록 불러오기", badge: "LIST", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
     getProductionPlans: { label: "생산계획 불러오기", badge: "PLAN", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
     getProductionPlanStaff: { label: "작업자 목록 불러오기", badge: "LIST", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
     createInbound: { label: "입고 내역 저장", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" },
@@ -34,7 +35,8 @@
     updateShippingStatus: { label: "출고 상태 반영", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" },
     saveProductionPlan: { label: "생산계획 저장", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" },
     saveMovementPlan: { label: "입출고 계획 저장", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" },
-    saveFloorPlan: { label: "현장 도면 저장", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" }
+    saveFloorPlan: { label: "현장 도면 저장", badge: "SAVE", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" },
+    deleteFloorPlan: { label: "현장 도면 삭제", badge: "SYNC", kind: "save", color: "linear-gradient(140deg,#082A62,#2563EB)" }
   };
 
   function prefersReducedMotion() {

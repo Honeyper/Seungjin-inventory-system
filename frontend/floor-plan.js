@@ -3,7 +3,220 @@
   const GRID_MM = 450;
   const FINE_STEP_MM = 150;
   const BASE_CELL_PX = 20;
-  const PLAN_KEY = "main";
+  const BASE_PLAN_KEY = "base";
+  const DEFAULT_PLAN_KEY = "layout-1";
+
+  function defaultPlanName(planKey) {
+    if (planKey === BASE_PLAN_KEY) return "기본 레이아웃";
+    if (planKey === "main") return "레이아웃 1";
+    const m = /^layout-(\d+)$/.exec(String(planKey || ""));
+    if (m) return `레이아웃 ${m[1]}`;
+    return String(planKey || "레이아웃 1");
+  }
+
+  function nextLayoutSlot(plans = []) {
+    const usedNums = new Set();
+    for (const p of plans) {
+      if (p.planKey === "main") usedNums.add(1);
+      const m = /^layout-(\d+)$/.exec(String(p.planKey || ""));
+      if (m) usedNums.add(Number(m[1]));
+    }
+    let n = 1;
+    while (usedNums.has(n)) n += 1;
+    return { planKey: `layout-${n}`, name: `레이아웃 ${n}` };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || "#2563EB").replace("#", "");
+    const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.slice(0, 6);
+    const num = parseInt(full, 16);
+    if (!Number.isFinite(num)) return `rgba(37, 99, 235, ${alpha})`;
+    return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+  }
+
+  function buildPrintDocumentHtml(layoutData, meta = {}) {
+    const safe = sanitizeLayout(layoutData);
+    const metrics = computeFloorMetrics(safe.cols, safe.rows);
+    const cellPx = 28;
+    const padLeft = 46;
+    const padTop = 34;
+    const padRight = 18;
+    const padBottom = 18;
+    const boardW = safe.cols * cellPx;
+    const boardH = safe.rows * cellPx;
+    const svgW = padLeft + boardW + padRight;
+    const svgH = padTop + boardH + padBottom;
+    const planName = String(meta.planName || safe.name || "현장 도면").trim() || "현장 도면";
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+
+    const toPx = (mm) => (mm / GRID_MM) * cellPx;
+    const svgItems = safe.items.map((item) => {
+      const pos = canvasPosition(item, cellPx);
+      const x = padLeft + pos.left;
+      const y = padTop + pos.top;
+      const w = Math.max(6, toPx(item.w));
+      const h = Math.max(6, toPx(item.h));
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const angle = item.angle || 0;
+      const rotAttr = angle ? ` transform="rotate(${angle} ${cx.toFixed(1)} ${cy.toFixed(1)})"` : "";
+      const c = item.color || "#2563EB";
+      const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
+
+      if (item.type === "swing_door") {
+        const s = w / 100;
+        const sy = h / 100;
+        return `<g${rotAttr}>
+          <line x1="${x.toFixed(1)}" y1="${(y + h).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#ffffff" stroke-width="5" />
+          <path d="M ${x.toFixed(1)} ${(y + h).toFixed(1)} A ${(100 * s).toFixed(1)} ${(100 * sy).toFixed(1)} 0 0 1 ${(x + w).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${escapeHtml(c)}" stroke-width="1.4" stroke-dasharray="3 2" />
+          <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="2.2" />
+        </g>`;
+      }
+
+      if (item.shape === "wall") {
+        return `<g${rotAttr}><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c)}" rx="1" /></g>`;
+      }
+
+      if (item.shape === "pillar") {
+        return `<g${rotAttr}>
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${hexToRgba(c, 0.22)}" stroke="${escapeHtml(c)}" stroke-width="1.8" />
+          <line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
+          <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
+        </g>`;
+      }
+
+      const isRoom = item.shape === "room";
+      const isZone = item.shape === "zone";
+      const isEntry = item.shape === "entry";
+      const fill = isRoom ? "#ffffff" : hexToRgba(c, isZone ? 0.08 : isEntry ? 0.14 : 0.12);
+      const stroke = isRoom ? "#334155" : c;
+      const strokeWidth = isRoom ? 2.2 : 1.6;
+      const dash = isZone ? ' stroke-dasharray="5 3"' : "";
+      const rx = isRoom ? 0 : 4;
+      const minDim = Math.min(w, h);
+      const titleSize = clamp(Math.round(minDim * 0.24), 9, 13);
+      const subSize = clamp(Math.round(minDim * 0.18), 7.5, 10);
+      const showSub = minDim >= 26 && !isEntry;
+      const labelRot = angle ? ` transform="rotate(${-angle} ${cx.toFixed(1)} ${cy.toFixed(1)})"` : "";
+
+      return `<g${rotAttr}>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
+        <g${labelRot}>
+          <text x="${cx.toFixed(1)}" y="${(showSub ? cy - subSize * 0.45 : cy + titleSize * 0.35).toFixed(1)}" text-anchor="middle" font-size="${titleSize}" font-weight="700" fill="#0f172a">${escapeHtml(item.name)}</text>
+          ${showSub ? `<text x="${cx.toFixed(1)}" y="${(cy + subSize * 1.15).toFixed(1)}" text-anchor="middle" font-size="${subSize}" font-weight="500" fill="#475569">${escapeHtml(dimLabel)}</text>` : ""}
+        </g>
+      </g>`;
+    }).join("");
+
+    return `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>(주)승진 현장 도면 - ${escapeHtml(planName)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 5mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .fp-print-page {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5mm;
+      padding: 1mm;
+    }
+    .fp-print-header {
+      flex: none;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 2mm;
+      border-bottom: 1.5px solid #082a62;
+    }
+    .fp-print-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #082a62;
+    }
+    .fp-print-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .fp-print-meta {
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      font-variant-numeric: tabular-nums;
+    }
+    .fp-print-stage {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fp-print-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="fp-print-page">
+    <header class="fp-print-header">
+      <div class="fp-print-title">
+        <span>(주)승진 현장 도면</span>
+        <span class="fp-print-badge">${escapeHtml(planName)}</span>
+      </div>
+      <div class="fp-print-meta">
+        ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · ${metrics.areaSqm} m² / ${metrics.pyeong}평) · 격자 1칸 450×450mm · 항목 ${safe.items.length}개 · 출력일 ${todayStr}
+      </div>
+    </header>
+    <main class="fp-print-stage">
+      <svg class="fp-print-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="fpGrid" width="${cellPx}" height="${cellPx}" patternUnits="userSpaceOnUse" x="${padLeft}" y="${padTop}">
+            <path d="M ${cellPx} 0 L 0 0 0 ${cellPx}" fill="none" stroke="#e2e8f0" stroke-width="0.8" />
+          </pattern>
+        </defs>
+        <text x="${(padLeft + boardW / 2).toFixed(1)}" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">${metrics.widthMm.toLocaleString()} mm (${metrics.cols}칸)</text>
+        <text x="18" y="${(padTop + boardH / 2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#334155" transform="rotate(-90 18 ${(padTop + boardH / 2).toFixed(1)})">${metrics.heightMm.toLocaleString()} mm (${metrics.rows}칸)</text>
+        <rect x="${padLeft}" y="${padTop}" width="${boardW}" height="${boardH}" fill="#ffffff" />
+        <rect x="${padLeft}" y="${padTop}" width="${boardW}" height="${boardH}" fill="url(#fpGrid)" />
+        <rect x="${padLeft - 3}" y="${padTop - 3}" width="${boardW + 6}" height="${boardH + 6}" fill="none" stroke="#334155" stroke-width="1.6" />
+        <rect x="${padLeft}" y="${padTop}" width="${boardW}" height="${boardH}" fill="none" stroke="#334155" stroke-width="1.2" />
+        ${svgItems}
+      </svg>
+    </main>
+  </div>
+</body>
+</html>`;
+  }
 
   const COLOR_PALETTE = [
     "#2563EB",
@@ -567,6 +780,9 @@
     const view3d = views["3d"];
     let selectedId = null;
     let history = [];
+    let currentPlanKey = DEFAULT_PLAN_KEY;
+    let currentPlanName = defaultPlanName(DEFAULT_PLAN_KEY);
+    let savedPlans = [];
     let serverRevision = null;
     let lastSavedBy = "";
     let lastSavedAt = null;
@@ -582,48 +798,104 @@
       hasUnsavedChanges = true;
     }
 
+    function findSavedPlan(key) {
+      return savedPlans.find((p) => p.planKey === key) || null;
+    }
+
+    async function refreshPlanList() {
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canRead?.("listFloorPlans")) return savedPlans;
+      try {
+        const res = await gw.requestRead("listFloorPlans", {});
+        if (Array.isArray(res?.plans)) {
+          savedPlans = res.plans;
+        }
+      } catch (_) {
+        // Keep last known plan list if listing fails transiently
+      }
+      return savedPlans;
+    }
+
     async function loadFromServer(options = {}) {
       const force = options.force === true;
+      const requestedKey = options.planKey || "";
+      const asNewFromBase = options.asNewFromBase === true;
       const gw = global.SeungjinDataGateway;
       if (!gw?.enabled || !gw.canRead?.("getFloorPlan")) {
         return false;
       }
       if (isLoadingServer) return false;
-      if (!force && hasLoadedFromServer && hasUnsavedChanges) return false;
+      if (!force && !requestedKey && !asNewFromBase && hasLoadedFromServer && hasUnsavedChanges) return false;
 
       const initialEdit = editCount;
       isLoadingServer = true;
       updateToolbarState();
       setStatus("서버에서 현장 도면을 불러오는 중입니다...");
       try {
-        const data = await gw.requestRead("getFloorPlan", { planKey: PLAN_KEY });
+        await refreshPlanList();
+        let targetKey = requestedKey || currentPlanKey;
+        if (asNewFromBase) {
+          targetKey = BASE_PLAN_KEY;
+        } else if (!requestedKey && !hasLoadedFromServer) {
+          if (findSavedPlan(currentPlanKey)) {
+            targetKey = currentPlanKey;
+          } else {
+            const firstNamed = savedPlans.find((p) => !p.isBase);
+            const basePlan = findSavedPlan(BASE_PLAN_KEY);
+            targetKey = firstNamed?.planKey || basePlan?.planKey || DEFAULT_PLAN_KEY;
+          }
+        }
+        const data = await gw.requestRead("getFloorPlan", { planKey: targetKey });
         hasLoadedFromServer = true;
-        if (initialEdit !== editCount) {
+        if (initialEdit !== editCount && !requestedKey && !asNewFromBase) {
           setStatus("불러오는 동안 도면이 변경되어 편집 내용을 유지했습니다.");
           return false;
         }
         if (data?.layout && Array.isArray(data.layout.items)) {
           layout = sanitizeLayout(data.layout);
-          serverRevision = data.revision || null;
-          lastSavedBy = data.updatedBy || "";
-          lastSavedAt = data.updatedAt || null;
-          hasUnsavedChanges = false;
-          selectedId = null;
-          history = [];
-          renderAll();
-          setStatus("서버에 저장된 현장 도면을 불러왔습니다.");
+          if (asNewFromBase) {
+            const nextSlot = nextLayoutSlot(savedPlans);
+            currentPlanKey = nextSlot.planKey;
+            currentPlanName = nextSlot.name;
+            serverRevision = null;
+            lastSavedBy = "";
+            lastSavedAt = null;
+            hasUnsavedChanges = true;
+            selectedId = null;
+            history = [];
+            renderAll();
+            setStatus(`기본 레이아웃을 불러와 새 배치(${currentPlanName})를 시작했습니다. 배치 후 저장하세요.`);
+          } else {
+            currentPlanKey = data.planKey || targetKey;
+            currentPlanName = data.name || data.layout.name || defaultPlanName(currentPlanKey);
+            serverRevision = data.revision || null;
+            lastSavedBy = data.updatedBy || "";
+            lastSavedAt = data.updatedAt || null;
+            hasUnsavedChanges = false;
+            selectedId = null;
+            history = [];
+            renderAll();
+            setStatus(`'${currentPlanName}' 도면을 서버에서 불러왔습니다.`);
+          }
         } else {
+          if (asNewFromBase) {
+            setStatus("아직 저장된 기본 레이아웃이 없습니다. 건물 구조를 그린 뒤 '기본 레이아웃 저장'을 눌러주세요.");
+            global.showToast?.("저장된 기본 레이아웃이 없습니다.", { type: "warning" });
+            return false;
+          }
+          currentPlanKey = targetKey;
+          currentPlanName = defaultPlanName(targetKey);
           serverRevision = null;
           lastSavedBy = "";
           lastSavedAt = null;
-          if (force) {
+          if (force || requestedKey) {
             layout = sanitizeLayout(createStarterLayout());
             hasUnsavedChanges = false;
             selectedId = null;
             history = [];
           }
           renderAll();
-          setStatus("서버에 저장된 도면이 없습니다. 배치 후 저장 버튼을 눌러 서버에 저장하세요.");
+          setStatus(`'${currentPlanName}'이(가) 아직 서버에 저장되지 않았습니다. 배치 후 저장하세요.`);
         }
         return true;
       } catch (error) {
@@ -635,7 +907,7 @@
       }
     }
 
-    async function saveToServer() {
+    async function saveToServer(options = {}) {
       const gw = global.SeungjinDataGateway;
       if (!gw?.enabled || !gw.canMutate?.("saveFloorPlan")) {
         const msg = "서버 저장 기능이 설정되지 않았습니다.";
@@ -645,25 +917,39 @@
       }
       if (isSavingServer) return false;
 
+      const targetKey = options.planKey || currentPlanKey || DEFAULT_PLAN_KEY;
+      const targetName = String(options.name || (targetKey === currentPlanKey ? currentPlanName : defaultPlanName(targetKey))).trim().slice(0, 60) || defaultPlanName(targetKey);
+      const isSameActiveSlot = targetKey === currentPlanKey;
+      const overwrite = options.overwrite === true || !isSameActiveSlot;
+      const baseRevision = overwrite ? null : serverRevision;
+
       isSavingServer = true;
       updateToolbarState();
-      setStatus("현장 도면을 서버에 저장하는 중입니다...");
+      setStatus(`'${targetName}'을(를) 서버에 저장하는 중입니다...`);
       try {
         const submittedEdit = editCount;
         const nextRevision = createUuid();
+        const sanitized = sanitizeLayout(layout);
         const data = await gw.requestMutation("saveFloorPlan", {
-          planKey: PLAN_KEY,
-          baseRevision: serverRevision,
+          planKey: targetKey,
+          name: targetName,
+          overwrite,
+          baseRevision,
           revision: nextRevision,
-          layout: sanitizeLayout(layout)
+          layout: { ...sanitized, name: targetName }
         });
+        currentPlanKey = data?.planKey || targetKey;
+        currentPlanName = data?.name || targetName;
         serverRevision = data?.revision || nextRevision;
         lastSavedBy = data?.updatedBy || lastSavedBy;
         lastSavedAt = data?.updatedAt || new Date().toISOString();
         hasLoadedFromServer = true;
         hasUnsavedChanges = editCount !== submittedEdit;
+        await refreshPlanList();
         renderAll();
-        const message = hasUnsavedChanges ? "저장 중 변경한 내용은 한 번 더 저장하세요." : "현장 도면을 서버에 저장했습니다.";
+        const message = hasUnsavedChanges
+          ? "저장 중 변경한 내용은 한 번 더 저장하세요."
+          : `'${currentPlanName}'을(를) 서버에 저장했습니다.`;
         setStatus(message);
         global.showToast?.(message, { type: hasUnsavedChanges ? "warning" : "success" });
         return true;
@@ -676,6 +962,233 @@
         isSavingServer = false;
         updateToolbarState();
       }
+    }
+
+    async function deletePlanOnServer(targetKey) {
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canMutate?.("deleteFloorPlan")) {
+        global.showToast?.("서버 삭제 기능이 설정되지 않았습니다.", { type: "warning" });
+        return false;
+      }
+      const plan = findSavedPlan(targetKey);
+      const label = plan?.name || defaultPlanName(targetKey);
+      if (global.confirm && !global.confirm(`'${label}' 레이아웃을 서버에서 삭제할까요?`)) {
+        return false;
+      }
+      isSavingServer = true;
+      updateToolbarState();
+      try {
+        await gw.requestMutation("deleteFloorPlan", { planKey: targetKey });
+        await refreshPlanList();
+        if (currentPlanKey === targetKey) {
+          const fallback = savedPlans.find((p) => !p.isBase) || findSavedPlan(BASE_PLAN_KEY);
+          if (fallback) {
+            isSavingServer = false;
+            await loadFromServer({ planKey: fallback.planKey, force: true });
+          } else {
+            currentPlanKey = DEFAULT_PLAN_KEY;
+            currentPlanName = defaultPlanName(DEFAULT_PLAN_KEY);
+            serverRevision = null;
+            lastSavedBy = "";
+            lastSavedAt = null;
+            hasUnsavedChanges = false;
+            layout = sanitizeLayout(createStarterLayout());
+            renderAll();
+          }
+        } else {
+          renderAll();
+        }
+        setStatus(`'${label}' 레이아웃을 삭제했습니다.`);
+        global.showToast?.(`'${label}' 레이아웃을 삭제했습니다.`, { type: "success" });
+        return true;
+      } catch (error) {
+        const msg = error?.message || "레이아웃 삭제에 실패했습니다.";
+        setStatus(msg);
+        global.showToast?.(msg, { type: "error" });
+        return false;
+      } finally {
+        isSavingServer = false;
+        updateToolbarState();
+      }
+    }
+
+    function printFloorPlan() {
+      const doc = global.document;
+      if (!doc?.body) return;
+      const html = buildPrintDocumentHtml(layout, { planName: currentPlanName });
+      const iframe = doc.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;";
+      doc.body.appendChild(iframe);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        global.setTimeout(() => iframe.remove(), 500);
+      };
+
+      const win = iframe.contentWindow;
+      const frameDoc = win?.document;
+      if (!win || !frameDoc) {
+        cleanup();
+        setStatus("인쇄 창을 준비하지 못했습니다.");
+        return;
+      }
+      frameDoc.open();
+      frameDoc.write(html);
+      frameDoc.close();
+
+      win.addEventListener?.("afterprint", cleanup, { once: true });
+      global.setTimeout(() => {
+        try {
+          win.focus();
+          win.print();
+          setStatus(`'${currentPlanName}' 가로 전체 인쇄를 실행했습니다.`);
+        } catch (_) {
+          setStatus("브라우저 인쇄 실행 중 오류가 발생했습니다.");
+        }
+        global.setTimeout(cleanup, 60000);
+      }, 120);
+    }
+
+    function closeDialog() {
+      const dlg = rootEl.querySelector("[data-fp-dialog]");
+      if (dlg?.open) dlg.close();
+    }
+
+    function openSaveDialog() {
+      const dlg = rootEl.querySelector("[data-fp-dialog]");
+      if (!dlg) return;
+      const basePlan = findSavedPlan(BASE_PLAN_KEY);
+      const namedPlans = savedPlans.filter((p) => !p.isBase);
+      const nextSlot = nextLayoutSlot(savedPlans);
+      const isActiveBase = currentPlanKey === BASE_PLAN_KEY;
+      const quickSlots = namedPlans.slice();
+      if (!quickSlots.some((p) => p.planKey === nextSlot.planKey)) {
+        quickSlots.push({ planKey: nextSlot.planKey, name: nextSlot.name, isNew: true });
+      }
+      if (quickSlots.length < 2) {
+        const second = nextLayoutSlot([...savedPlans, ...quickSlots]);
+        quickSlots.push({ planKey: second.planKey, name: second.name, isNew: true });
+      }
+
+      dlg.innerHTML = `
+        <div class="fp-dialog-inner">
+          <div class="fp-dialog-head">
+            <h3>레이아웃 저장</h3>
+            <button type="button" class="fp-dialog-close" data-fp-dialog-close aria-label="닫기">×</button>
+          </div>
+          <div class="fp-dialog-body">
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">현재 작업 중인 레이아웃</p>
+              <div class="fp-slot-card is-active">
+                <div class="fp-slot-meta">
+                  <strong>${escapeHtml(currentPlanName)}${isActiveBase ? " (건물)" : ""}</strong>
+                  <small>${layout.cols}×${layout.rows}칸 · 항목 ${layout.items.length}개</small>
+                </div>
+                <div class="fp-slot-actions">
+                  <button type="button" class="fp-btn primary" data-fp-save-slot="${escapeHtml(currentPlanKey)}" data-fp-save-name="${escapeHtml(currentPlanName)}">${escapeHtml(currentPlanName)} 저장</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">건물 기본 레이아웃</p>
+              <div class="fp-slot-card is-base">
+                <div class="fp-slot-meta">
+                  <strong>기본 레이아웃 (건물)</strong>
+                  <small>${basePlan ? `${basePlan.cols}×${basePlan.rows}칸 · ${basePlan.itemCount}개 · ${formatSavedAt(basePlan.updatedAt) || "저장됨"}` : "아직 저장되지 않음 · 벽·사무실·문 등 건물 형태 저장"}</small>
+                </div>
+                <div class="fp-slot-actions">
+                  <button type="button" class="fp-btn" data-fp-save-slot="${BASE_PLAN_KEY}" data-fp-save-name="기본 레이아웃" data-fp-save-overwrite="true">기본 레이아웃 저장</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">레이아웃 슬롯에 저장</p>
+              ${quickSlots.map((slot) => `
+                <div class="fp-slot-card${slot.planKey === currentPlanKey ? " is-active" : ""}">
+                  <div class="fp-slot-meta">
+                    <strong>${escapeHtml(slot.name)}</strong>
+                    <small>${slot.isNew ? "새 슬롯으로 저장" : `${slot.cols}×${slot.rows}칸 · ${slot.itemCount}개 · ${formatSavedAt(slot.updatedAt) || "저장됨"}`}</small>
+                  </div>
+                  <div class="fp-slot-actions">
+                    <button type="button" class="fp-btn" data-fp-save-slot="${escapeHtml(slot.planKey)}" data-fp-save-name="${escapeHtml(slot.name)}" data-fp-save-overwrite="true">${escapeHtml(slot.name)} 저장</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">새 이름으로 저장</p>
+              <form class="fp-slot-new-row" data-fp-save-new-form>
+                <input type="text" class="fp-input" data-fp-new-name maxlength="60" value="${escapeHtml(nextSlot.name)}" placeholder="예: 레이아웃 3, 여름 라인 배치" aria-label="새 레이아웃 이름" />
+                <button type="submit" class="fp-btn primary">새로 저장</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.setAttribute("open", "");
+    }
+
+    async function openLoadDialog() {
+      const dlg = rootEl.querySelector("[data-fp-dialog]");
+      if (!dlg) return;
+      await refreshPlanList();
+      const basePlan = findSavedPlan(BASE_PLAN_KEY);
+      const namedPlans = savedPlans.filter((p) => !p.isBase);
+
+      dlg.innerHTML = `
+        <div class="fp-dialog-inner">
+          <div class="fp-dialog-head">
+            <h3>레이아웃 불러오기</h3>
+            <button type="button" class="fp-dialog-close" data-fp-dialog-close aria-label="닫기">×</button>
+          </div>
+          <div class="fp-dialog-body">
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">건물 기본 레이아웃</p>
+              <div class="fp-slot-card is-base${currentPlanKey === BASE_PLAN_KEY ? " is-active" : ""}">
+                <div class="fp-slot-meta">
+                  <strong>기본 레이아웃 (건물)</strong>
+                  <small>${basePlan ? `${basePlan.cols}×${basePlan.rows}칸 · 항목 ${basePlan.itemCount}개 · ${formatSavedAt(basePlan.updatedAt) || "저장됨"}${basePlan.updatedBy ? ` · ${basePlan.updatedBy}` : ""}` : "아직 저장된 건물 기본 레이아웃이 없습니다."}</small>
+                </div>
+                <div class="fp-slot-actions">
+                  ${basePlan ? `
+                    <button type="button" class="fp-btn" data-fp-load-slot="${BASE_PLAN_KEY}">불러오기</button>
+                    <button type="button" class="fp-btn primary" data-fp-load-base-new>새 배치 시작</button>
+                  ` : ""}
+                </div>
+              </div>
+            </div>
+
+            <div class="fp-dialog-section">
+              <p class="fp-dialog-label">저장된 레이아웃 (${namedPlans.length}개)</p>
+              ${namedPlans.length ? namedPlans.map((plan) => `
+                <div class="fp-slot-card${plan.planKey === currentPlanKey ? " is-active" : ""}">
+                  <div class="fp-slot-meta">
+                    <strong>${escapeHtml(plan.name)}</strong>
+                    <small>${plan.cols}×${plan.rows}칸 · 항목 ${plan.itemCount}개 · ${formatSavedAt(plan.updatedAt) || "저장됨"}${plan.updatedBy ? ` · ${plan.updatedBy}` : ""}</small>
+                  </div>
+                  <div class="fp-slot-actions">
+                    <button type="button" class="fp-btn primary" data-fp-load-slot="${escapeHtml(plan.planKey)}">불러오기</button>
+                    <button type="button" class="fp-btn danger" data-fp-delete-slot="${escapeHtml(plan.planKey)}">삭제</button>
+                  </div>
+                </div>
+              `).join("") : '<p class="fp-slot-empty">저장된 레이아웃이 없습니다. 배치 후 저장 버튼으로 레이아웃 1, 2를 저장해 보세요.</p>'}
+            </div>
+          </div>
+          <div class="fp-dialog-foot">
+            <button type="button" class="fp-btn" data-fp-action="export">JSON 내보내기</button>
+            <button type="button" class="fp-btn" data-fp-action="import">JSON 파일 가져오기</button>
+          </div>
+        </div>
+      `;
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.setAttribute("open", "");
     }
 
     function pushHistory() {
@@ -725,6 +1238,7 @@
                 <button type="button" data-fp-mode="2d" aria-pressed="true">2D 평면</button>
                 <button type="button" data-fp-mode="3d" aria-pressed="false">3D</button>
               </div>
+              <select class="fp-layout-select" data-fp-plan-select aria-label="저장된 레이아웃 선택"></select>
               <span class="fp-scale-pill">격자 1칸 = <strong>450 × 450 mm</strong></span>
             </div>
             <div class="fp-toolbar-group">
@@ -740,11 +1254,12 @@
               <button type="button" class="fp-btn" data-fp-action="zoom-in" aria-label="확대">+</button>
               <button type="button" class="fp-btn" data-fp-action="reset-view" title="현재 보기의 위치와 배율, 회전 각도를 처음으로 되돌립니다">시점 초기화</button>
               <button type="button" class="fp-btn" data-fp-action="reload">새로고침</button>
-              <button type="button" class="fp-btn" data-fp-action="export">내보내기</button>
-              <button type="button" class="fp-btn" data-fp-action="import">불러오기</button>
+              <button type="button" class="fp-btn" data-fp-action="print">인쇄</button>
+              <button type="button" class="fp-btn" data-fp-action="open-load">불러오기</button>
               <input type="file" accept="application/json" data-fp-import-file hidden />
               <button type="button" class="fp-btn danger" data-fp-action="clear">비우기</button>
-              <button type="button" class="fp-btn primary" data-fp-action="save">저장</button>
+              <button type="button" class="fp-btn" data-fp-action="save-base">기본 레이아웃 저장</button>
+              <button type="button" class="fp-btn primary" data-fp-action="open-save">저장</button>
             </div>
           </div>
 
@@ -781,8 +1296,32 @@
 
             <aside class="fp-inspector" aria-label="선택 속성 패널" data-fp-inspector></aside>
           </div>
+          <dialog class="fp-dialog" data-fp-dialog aria-label="레이아웃 저장 및 불러오기"></dialog>
         </div>
       `;
+    }
+
+    function updatePlanSelect() {
+      const select = rootEl.querySelector("[data-fp-plan-select]");
+      if (!select) return;
+      const options = [];
+      const baseSaved = findSavedPlan(BASE_PLAN_KEY);
+      options.push({
+        value: BASE_PLAN_KEY,
+        label: baseSaved ? "기본 레이아웃 (건물)" : "기본 레이아웃 (건물 · 미저장)"
+      });
+      const named = savedPlans.filter((p) => !p.isBase);
+      for (const p of named) {
+        options.push({ value: p.planKey, label: p.name });
+      }
+      if (!options.some((o) => o.value === currentPlanKey)) {
+        options.push({ value: currentPlanKey, label: `${currentPlanName} (미저장)` });
+      }
+      select.innerHTML = options
+        .map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`)
+        .join("");
+      select.value = currentPlanKey;
+      select.disabled = isLoadingServer || isSavingServer;
     }
 
     function updateToolbarState() {
@@ -798,18 +1337,21 @@
       if (undoBtn) undoBtn.disabled = history.length === 0;
       const reloadBtn = studio.querySelector('[data-fp-action="reload"]');
       if (reloadBtn) reloadBtn.disabled = isLoadingServer || isSavingServer;
-      const saveBtn = studio.querySelector('[data-fp-action="save"]');
+      const baseSaveBtn = studio.querySelector('[data-fp-action="save-base"]');
+      if (baseSaveBtn) baseSaveBtn.disabled = isSavingServer || isLoadingServer;
+      const saveBtn = studio.querySelector('[data-fp-action="open-save"]');
       if (saveBtn) {
         saveBtn.disabled = isSavingServer || isLoadingServer;
         saveBtn.textContent = isSavingServer ? "저장 중..." : hasUnsavedChanges ? "저장 · 변경됨" : "저장";
       }
+      updatePlanSelect();
       const zoomEl = studio.querySelector("[data-fp-zoom]");
       if (zoomEl) zoomEl.textContent = `${Math.round(zoom * 100)}%`;
 
       const metrics = computeFloorMetrics(layout.cols, layout.rows);
       const infoEl = studio.querySelector("[data-fp-floor-info]");
       if (infoEl) {
-        infoEl.innerHTML = `${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
+        infoEl.innerHTML = `<strong>${escapeHtml(currentPlanName)}</strong> · ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
       }
     }
 
@@ -973,6 +1515,7 @@
             </div>
           </div>
           <div class="fp-summary-box">
+            <div>현재 레이아웃: <strong>${escapeHtml(currentPlanName)}${currentPlanKey === BASE_PLAN_KEY ? " (건물)" : ""}</strong></div>
             <div>전체 크기: <strong>${metrics.widthMm.toLocaleString()} × ${metrics.heightMm.toLocaleString()} mm</strong></div>
             <div>바닥 면적: <strong>${metrics.areaSqm} m²</strong> (${metrics.pyeong}평)</div>
             <div>배치된 항목: <strong>${layout.items.length}개</strong></div>
@@ -1284,7 +1827,63 @@
         updateView();
       }, { passive: false });
 
+      rootEl.addEventListener("submit", (event) => {
+        const newForm = event.target.closest("[data-fp-save-new-form]");
+        if (!newForm) return;
+        event.preventDefault();
+        const input = newForm.querySelector("[data-fp-new-name]");
+        const slot = nextLayoutSlot(savedPlans);
+        const name = String(input?.value || "").trim() || slot.name;
+        closeDialog();
+        void saveToServer({ planKey: slot.planKey, name, overwrite: true });
+      });
+
       rootEl.addEventListener("click", (event) => {
+        const dlg = rootEl.querySelector("[data-fp-dialog]");
+        if (dlg?.open && event.target === dlg) {
+          closeDialog();
+          return;
+        }
+        if (event.target.closest("[data-fp-dialog-close]")) {
+          closeDialog();
+          return;
+        }
+        const saveSlotBtn = event.target.closest("[data-fp-save-slot]");
+        if (saveSlotBtn) {
+          const planKey = saveSlotBtn.dataset.fpSaveSlot;
+          const name = saveSlotBtn.dataset.fpSaveName || defaultPlanName(planKey);
+          const overwrite = saveSlotBtn.dataset.fpSaveOverwrite === "true";
+          closeDialog();
+          void saveToServer({ planKey, name, overwrite });
+          return;
+        }
+        const loadSlotBtn = event.target.closest("[data-fp-load-slot]");
+        if (loadSlotBtn) {
+          const planKey = loadSlotBtn.dataset.fpLoadSlot;
+          if (hasUnsavedChanges && global.confirm && !global.confirm("저장되지 않은 변경 사항이 있습니다. 선택한 레이아웃을 불러올까요?")) {
+            return;
+          }
+          closeDialog();
+          void loadFromServer({ planKey, force: true });
+          return;
+        }
+        if (event.target.closest("[data-fp-load-base-new]")) {
+          if (hasUnsavedChanges && global.confirm && !global.confirm("저장되지 않은 변경 사항이 있습니다. 기본 레이아웃으로 새 배치를 시작할까요?")) {
+            return;
+          }
+          closeDialog();
+          void loadFromServer({ asNewFromBase: true, force: true });
+          return;
+        }
+        const deleteSlotBtn = event.target.closest("[data-fp-delete-slot]");
+        if (deleteSlotBtn) {
+          const planKey = deleteSlotBtn.dataset.fpDeleteSlot;
+          void deletePlanOnServer(planKey).then((ok) => {
+            if (ok && dlg?.open) void openLoadDialog();
+          });
+          return;
+        }
+
         if (dragState || cameraDrag) return;
         if (skipViewClick && viewport.contains(event.target) && event.detail > 0) {
           skipViewClick = false;
@@ -1351,10 +1950,20 @@
             view3d.yaw += act === "rot3d-l" ? -45 : 45;
             updateView();
           } else if (act === "reload") {
-            void loadFromServer({ force: true });
+            void loadFromServer({ planKey: currentPlanKey, force: true });
+          } else if (act === "print") {
+            printFloorPlan();
+          } else if (act === "open-load") {
+            void openLoadDialog();
+          } else if (act === "save-base") {
+            void saveToServer({ planKey: BASE_PLAN_KEY, name: "기본 레이아웃", overwrite: true });
+          } else if (act === "open-save") {
+            openSaveDialog();
           } else if (act === "export") {
+            closeDialog();
             exportJson();
           } else if (act === "import") {
+            closeDialog();
             rootEl.querySelector("[data-fp-import-file]")?.click();
           } else if (act === "clear") {
             if (!layout.items.length) return;
@@ -1429,6 +2038,18 @@
       });
 
       rootEl.addEventListener("change", (event) => {
+        const planSelect = event.target.closest("[data-fp-plan-select]");
+        if (planSelect) {
+          const nextKey = planSelect.value;
+          if (!nextKey || nextKey === currentPlanKey) return;
+          if (hasUnsavedChanges && global.confirm && !global.confirm("저장되지 않은 변경 사항이 있습니다. 선택한 레이아웃을 불러올까요?")) {
+            planSelect.value = currentPlanKey;
+            return;
+          }
+          void loadFromServer({ planKey: nextKey, force: true });
+          return;
+        }
+
         const importInput = event.target.closest("[data-fp-import-file]");
         if (importInput && importInput.files?.[0]) {
           const reader = new FileReader();
@@ -1758,8 +2379,9 @@
         renderAll();
         void loadFromServer();
       },
-      reload: () => loadFromServer({ force: true }),
-      save: () => saveToServer(),
+      reload: () => loadFromServer({ planKey: currentPlanKey, force: true }),
+      save: (opts) => saveToServer(opts),
+      print: () => printFloorPlan(),
       getLayout: () => layout
     };
     rootEl.__fpApi = api;
@@ -1779,6 +2401,9 @@
     GRID_MM,
     FINE_STEP_MM,
     ASSET_CATALOG,
+    defaultPlanName,
+    nextLayoutSlot,
+    buildPrintDocumentHtml,
     computeFloorMetrics,
     createStarterLayout,
     findSmartSnap,

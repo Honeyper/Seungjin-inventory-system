@@ -21,12 +21,29 @@ function clampNumber(value, min, max, label) {
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+function defaultPlanName(planKey) {
+  if (planKey === "base") return "기본 레이아웃";
+  if (planKey === "main") return "레이아웃 1";
+  const m = /^layout-(\d+)$/.exec(planKey);
+  if (m) return `레이아웃 ${m[1]}`;
+  return planKey;
+}
+
+function planSortRank(planKey) {
+  if (planKey === "base") return [0, 0, ""];
+  if (planKey === "main") return [1, 1, ""];
+  const m = /^layout-(\d+)$/.exec(planKey);
+  if (m) return [1, Number(m[1]), ""];
+  return [2, 0, planKey];
+}
+
 export function normalizeFloorPlanLayout(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ValidationError("현장 도면 데이터가 올바르지 않습니다.");
   }
   const cols = clampNumber(value.cols, 8, 80, "가로 칸 수");
   const rows = clampNumber(value.rows, 8, 80, "세로 칸 수");
+  const name = typeof value.name === "string" ? value.name.trim().slice(0, 60) : "";
   if (!Array.isArray(value.items) || value.items.length > 300) {
     throw new ValidationError("도면 항목은 최대 300개까지 저장할 수 있습니다.");
   }
@@ -77,7 +94,34 @@ export function normalizeFloorPlanLayout(value) {
     return { id, type, name, x, y, w, h, z, angle, color, shape, note, locked: raw.locked === true };
   });
 
-  return { cols, rows, items };
+  return name ? { name, cols, rows, items } : { cols, rows, items };
+}
+
+export async function listFloorPlans(databaseRequest) {
+  const rows = await databaseRequest(
+    "factory_floor_plans?select=plan_key,revision,payload,updated_by,updated_at&order=updated_at.desc"
+  );
+  const plans = (Array.isArray(rows) ? rows : []).map((row) => ({
+    planKey: row.plan_key,
+    name: (typeof row.payload?.name === "string" && row.payload.name.trim())
+      ? row.payload.name.trim()
+      : defaultPlanName(row.plan_key),
+    isBase: row.plan_key === "base",
+    revision: row.revision,
+    cols: Number(row.payload?.cols) || 32,
+    rows: Number(row.payload?.rows) || 22,
+    itemCount: Array.isArray(row.payload?.items) ? row.payload.items.length : 0,
+    updatedBy: row.updated_by || "",
+    updatedAt: row.updated_at || null
+  }));
+  plans.sort((a, b) => {
+    const ra = planSortRank(a.planKey);
+    const rb = planSortRank(b.planKey);
+    if (ra[0] !== rb[0]) return ra[0] - rb[0];
+    if (ra[1] !== rb[1]) return ra[1] - rb[1];
+    return ra[2].localeCompare(rb[2], "ko");
+  });
+  return { plans };
 }
 
 export async function readFloorPlan(databaseRequest, rawKey = "main") {
@@ -87,10 +131,23 @@ export async function readFloorPlan(databaseRequest, rawKey = "main") {
   );
   const record = rows?.[0];
   if (!record) {
-    return { planKey, revision: null, layout: null, updatedBy: "", updatedAt: null };
+    return {
+      planKey,
+      name: defaultPlanName(planKey),
+      isBase: planKey === "base",
+      revision: null,
+      layout: null,
+      updatedBy: "",
+      updatedAt: null
+    };
   }
+  const name = (typeof record.payload?.name === "string" && record.payload.name.trim())
+    ? record.payload.name.trim()
+    : defaultPlanName(planKey);
   return {
     planKey,
+    name,
+    isBase: planKey === "base",
     revision: record.revision,
     layout: record.payload,
     updatedBy: record.updated_by || "",
@@ -100,7 +157,7 @@ export async function readFloorPlan(databaseRequest, rawKey = "main") {
 
 export async function saveFloorPlan(databaseRequest, input, actorName = "") {
   const planKey = normalizePlanKey(input?.planKey);
-  const { baseRevision = null, revision } = input || {};
+  const { baseRevision = null, revision, overwrite = false } = input || {};
   if (
     typeof revision !== "string"
     || !UUID_PATTERN.test(revision)
@@ -109,14 +166,19 @@ export async function saveFloorPlan(databaseRequest, input, actorName = "") {
   ) {
     throw new ValidationError("도면 저장 정보가 올바르지 않습니다. 다시 불러온 뒤 저장해 주세요.");
   }
-  const layout = normalizeFloorPlanLayout(input?.layout);
+  const rawName = typeof input?.name === "string" && input.name.trim()
+    ? input.name.trim().slice(0, 60)
+    : (typeof input?.layout?.name === "string" && input.layout.name.trim()
+      ? input.layout.name.trim().slice(0, 60)
+      : defaultPlanName(planKey));
+  const layout = normalizeFloorPlanLayout({ ...input?.layout, name: rawName });
   const updatedBy = String(actorName || "").trim().slice(0, 80);
   const updatedAt = new Date().toISOString();
 
-  const saved = baseRevision === null
+  const saved = overwrite === true
     ? await databaseRequest("factory_floor_plans?on_conflict=plan_key&select=revision,updated_by,updated_at", {
       method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
       body: JSON.stringify({
         plan_key: planKey,
         revision,
@@ -125,23 +187,37 @@ export async function saveFloorPlan(databaseRequest, input, actorName = "") {
         updated_at: updatedAt
       })
     })
-    : await databaseRequest(
-      `factory_floor_plans?plan_key=eq.${encodeURIComponent(planKey)}&revision=eq.${encodeURIComponent(baseRevision)}&select=revision,updated_by,updated_at`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
+    : baseRevision === null
+      ? await databaseRequest("factory_floor_plans?on_conflict=plan_key&select=revision,updated_by,updated_at", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
         body: JSON.stringify({
+          plan_key: planKey,
           revision,
           payload: layout,
           updated_by: updatedBy,
           updated_at: updatedAt
         })
-      }
-    );
+      })
+      : await databaseRequest(
+        `factory_floor_plans?plan_key=eq.${encodeURIComponent(planKey)}&revision=eq.${encodeURIComponent(baseRevision)}&select=revision,updated_by,updated_at`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            revision,
+            payload: layout,
+            updated_by: updatedBy,
+            updated_at: updatedAt
+          })
+        }
+      );
 
   if (saved?.length) {
     return {
       planKey,
+      name: rawName,
+      isBase: planKey === "base",
       revision: saved[0].revision || revision,
       layout,
       updatedBy: saved[0].updated_by ?? updatedBy,
@@ -150,4 +226,12 @@ export async function saveFloorPlan(databaseRequest, input, actorName = "") {
   }
   const current = await readFloorPlan(databaseRequest, planKey);
   return current.revision === revision ? current : null;
+}
+
+export async function deleteFloorPlan(databaseRequest, rawKey) {
+  const planKey = normalizePlanKey(rawKey);
+  await databaseRequest(`factory_floor_plans?plan_key=eq.${encodeURIComponent(planKey)}`, {
+    method: "DELETE"
+  });
+  return { deleted: true, planKey };
 }

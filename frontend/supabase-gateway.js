@@ -7,6 +7,7 @@
     "getProductionPlanReference",
     "getProductionPlanStaff",
     "getMovementPlan",
+    "listFloorPlans",
     "getFloorPlan",
     "getAdditionalProductionSources",
     "getProducts",
@@ -28,6 +29,7 @@
   const mutationActions = new Set([
     "saveMovementPlan",
     "saveFloorPlan",
+    "deleteFloorPlan",
     "createProduct",
     "updateProduct",
     "deleteProduct",

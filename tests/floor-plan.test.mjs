@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import {
+  deleteFloorPlan,
+  listFloorPlans,
   normalizeFloorPlanLayout,
   readFloorPlan,
   saveFloorPlan
@@ -247,4 +249,64 @@ test("문은 방의 네 벽과 회전한 가벽에 독립 배치되고 3D 개구
     assert.equal(doorOpenings(wall, [{ ...door, ...position }]).length, 1);
     assert.equal(build3dModelParts(wall, 6, 144, 62, [{ ...door, ...position }]).length, 2);
   }
+});
+
+test("기본 레이아웃 저장, 다중 레이아웃 슬롯(레이아웃 1/2/...) 목록·삭제, 가로 꽉 채움 인쇄 문서를 지원한다", async () => {
+  const store = new Map();
+  const fakeDb = async (path, options = {}) => {
+    const method = (options.method || "GET").toUpperCase();
+    if (method === "GET") {
+      const m = /plan_key=eq\.([^&]+)/.exec(path);
+      if (!m) return [...store.values()];
+      const row = store.get(decodeURIComponent(m[1]));
+      return row ? [row] : [];
+    }
+    if (method === "POST") {
+      const body = JSON.parse(options.body);
+      const merge = String(options.headers?.Prefer || "").includes("merge-duplicates");
+      if (!merge && store.has(body.plan_key)) return [];
+      store.set(body.plan_key, body);
+      return [{ revision: body.revision, updated_by: body.updated_by, updated_at: body.updated_at }];
+    }
+    if (method === "DELETE") {
+      const m = /plan_key=eq\.([^&]+)/.exec(path);
+      if (m) store.delete(decodeURIComponent(m[1]));
+      return [];
+    }
+    return [];
+  };
+
+  const baseLayout = {
+    cols: 32,
+    rows: 22,
+    items: [{ id: "fp-office", type: "office", name: "사무실", x: 0, y: 0, w: 4500, h: 3600, z: 2600, color: "#475569", shape: "room", note: "" }]
+  };
+  await saveFloorPlan(fakeDb, { planKey: "layout-2", name: "레이아웃 2", overwrite: true, revision: "22222222-2222-4222-8222-222222222222", layout: baseLayout }, "관리자");
+  await saveFloorPlan(fakeDb, { planKey: "base", name: "기본 레이아웃", overwrite: true, revision: "11111111-1111-4111-8111-111111111111", layout: baseLayout }, "관리자");
+  await saveFloorPlan(fakeDb, { planKey: "layout-1", name: "레이아웃 1", overwrite: true, revision: "33333333-3333-4333-8333-333333333333", layout: baseLayout }, "강경모");
+
+  // List sorts base first, then layout-1, layout-2
+  const listed = await listFloorPlans(fakeDb);
+  assert.deepEqual(listed.plans.map((p) => p.planKey), ["base", "layout-1", "layout-2"]);
+  assert.equal(listed.plans[0].isBase, true);
+  assert.equal(listed.plans[0].name, "기본 레이아웃");
+  assert.equal(listed.plans[1].name, "레이아웃 1");
+
+  // Delete removes only the targeted slot
+  await deleteFloorPlan(fakeDb, "layout-2");
+  const afterDelete = await listFloorPlans(fakeDb);
+  assert.deepEqual(afterDelete.plans.map((p) => p.planKey), ["base", "layout-1"]);
+
+  // Frontend slot helpers & forced landscape full-page print HTML
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  assert.deepEqual({ ...api.nextLayoutSlot(afterDelete.plans) }, { planKey: "layout-2", name: "레이아웃 2" });
+
+  const printHtml = api.buildPrintDocumentHtml(api.createStarterLayout(), { planName: "레이아웃 1" });
+  assert.match(printHtml, /@page\s*\{\s*size:\s*A4 landscape;/);
+  assert.match(printHtml, /preserveAspectRatio="xMidYMid meet"/);
+  assert.match(printHtml, /레이아웃 1/);
+  assert.match(printHtml, /실크 1호기/);
+  assert.match(printHtml, /14,400 mm \(32칸\)/);
 });

@@ -164,6 +164,196 @@
   font-variant-numeric: tabular-nums;
 }
 
+.fp-layout-select {
+  height: 32px;
+  min-height: 32px !important;
+  min-width: 152px;
+  max-width: 215px;
+  padding: 0 28px 0 11px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: var(--ux-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23526075' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 9px center !important;
+  background-size: 12px 12px !important;
+  box-shadow: inset 0 0 0 1px var(--ux-line-2) !important;
+  color: var(--ux-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  cursor: pointer;
+}
+
+.fp-layout-select:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+/* White-mood layout save / load dialog */
+.fp-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #172234;
+  box-shadow:
+    0 0 0 1px rgba(15, 34, 64, 0.1),
+    0 24px 56px -18px rgba(15, 42, 98, 0.28);
+  margin: auto;
+  overflow: hidden;
+}
+
+.fp-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(2px);
+}
+
+.fp-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+}
+
+.fp-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid rgba(15, 34, 64, 0.08);
+}
+
+.fp-dialog-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 750;
+  color: #082a62;
+}
+
+.fp-dialog-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f4f7fb;
+  color: #526075;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fp-dialog-close:hover {
+  background: #e7eef6;
+  color: #172234;
+}
+
+.fp-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  overflow: auto;
+}
+
+.fp-dialog-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-dialog-label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #526075;
+}
+
+.fp-slot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f6f9fc;
+  box-shadow: inset 0 0 0 1px rgba(15, 34, 64, 0.09);
+}
+
+.fp-slot-card.is-base {
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.24);
+}
+
+.fp-slot-card.is-active {
+  box-shadow: inset 0 0 0 1.5px #2563eb;
+}
+
+.fp-slot-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fp-slot-meta strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #172234;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-slot-meta small {
+  font-size: 11px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.fp-slot-new-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.fp-slot-new-row .fp-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid rgba(15, 34, 64, 0.08);
+  background: #f8fafc;
+}
+
+.fp-slot-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #8391a5;
+  font-size: 12px;
+  text-align: center;
+}
+
 /* Main 3-Column Studio Workspace */
 .fp-workspace {
   display: grid;
