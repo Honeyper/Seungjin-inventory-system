@@ -632,29 +632,66 @@
   cursor: pointer;
 }
 
+.fp-3d-part {
+  position: absolute;
+  transform-style: preserve-3d;
+  transform: translateZ(var(--z0, 0px));
+  pointer-events: none;
+}
+
 .fp-3d-face {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--c, #2563eb) 45%, #334155);
+  border: 1px solid color-mix(in srgb, var(--c, #2563eb) 36%, #334155);
 }
 
 .fp-3d-top {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 2px 4px;
-  background: color-mix(in srgb, var(--c, #2563eb) 18%, #ffffff);
+  padding: 1px 2px;
+  background: color-mix(in srgb, var(--c, #2563eb) 22%, #ffffff);
   transform: translateZ(var(--h, 24px));
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 750;
   color: #172234;
   text-align: center;
   overflow: hidden;
 }
 
-.fp-3d-box.is-sel .fp-3d-top {
-  outline: 2px solid var(--ux-accent);
-  background: color-mix(in srgb, var(--c, #2563eb) 28%, #ffffff);
+.fp-3d-box.is-sel > .fp-3d-sel-ring {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--ux-accent);
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.08);
+  transform: translateZ(1px);
+  pointer-events: none;
+}
+
+.fp-3d-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 0 0 1px rgba(15, 34, 64, 0.14),
+    0 4px 10px -4px rgba(15, 42, 98, 0.28);
+  color: #172234;
+  font-size: 9.5px;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) translateZ(var(--lbl-z, 26px));
+  pointer-events: none;
+}
+
+.fp-3d-box.is-sel .fp-3d-label {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.55);
 }
 
 .fp-3d-front {
@@ -662,7 +699,7 @@
   right: 0;
   bottom: 0;
   height: var(--h, 24px);
-  background: color-mix(in srgb, var(--c, #2563eb) 32%, #e2e8f0);
+  background: color-mix(in srgb, var(--c, #2563eb) 36%, #e2e8f0);
   transform-origin: bottom center;
   transform: rotateX(-90deg);
 }
@@ -672,7 +709,7 @@
   right: 0;
   top: 0;
   height: var(--h, 24px);
-  background: color-mix(in srgb, var(--c, #2563eb) 24%, #cbd5e1);
+  background: color-mix(in srgb, var(--c, #2563eb) 28%, #cbd5e1);
   transform-origin: top center;
   transform: rotateX(90deg);
 }
@@ -682,7 +719,7 @@
   bottom: 0;
   right: 0;
   width: var(--h, 24px);
-  background: color-mix(in srgb, var(--c, #2563eb) 42%, #cbd5e1);
+  background: color-mix(in srgb, var(--c, #2563eb) 46%, #cbd5e1);
   transform-origin: center right;
   transform: rotateY(90deg);
 }
@@ -692,9 +729,60 @@
   bottom: 0;
   left: 0;
   width: var(--h, 24px);
-  background: color-mix(in srgb, var(--c, #2563eb) 28%, #e2e8f0);
+  background: color-mix(in srgb, var(--c, #2563eb) 32%, #e2e8f0);
   transform-origin: center left;
   transform: rotateY(-90deg);
+}
+
+.fp-3d-part[data-tone="belt"] .fp-3d-top {
+  background: repeating-linear-gradient(90deg, #334155 0 5px, #475569 5px 10px);
+}
+.fp-3d-part[data-tone="belt-v"] .fp-3d-top {
+  background: repeating-linear-gradient(0deg, #334155 0 5px, #475569 5px 10px);
+}
+.fp-3d-part[data-tone="uv-glow"] .fp-3d-top,
+.fp-3d-part[data-tone="uv-glow"] .fp-3d-front,
+.fp-3d-part[data-tone="uv-glow"] .fp-3d-right,
+.fp-3d-part[data-tone="uv-glow"] .fp-3d-left {
+  background: #8b5cf6;
+  border-color: #6d28d9;
+}
+.fp-3d-part[data-tone="foil"] .fp-3d-top,
+.fp-3d-part[data-tone="foil"] .fp-3d-front,
+.fp-3d-part[data-tone="foil"] .fp-3d-right {
+  background: #f59e0b;
+  border-color: #b45309;
+}
+.fp-3d-part[data-tone="steel"] .fp-3d-top {
+  background: #f1f5f9;
+}
+.fp-3d-part[data-tone="steel"] .fp-3d-front {
+  background: #cbd5e1;
+}
+.fp-3d-part[data-tone="steel"] .fp-3d-right {
+  background: #94a3b8;
+}
+.fp-3d-part[data-tone="lamp"] .fp-3d-top,
+.fp-3d-part[data-tone="lamp"] .fp-3d-front,
+.fp-3d-part[data-tone="lamp"] .fp-3d-right {
+  background: #10b981;
+  border-color: #047857;
+}
+.fp-3d-part[data-tone="box"] .fp-3d-top {
+  background: #fde68a;
+  border-color: #b45309;
+}
+.fp-3d-part[data-tone="box"] .fp-3d-front {
+  background: #f59e0b;
+  border-color: #b45309;
+}
+.fp-3d-part[data-tone="box"] .fp-3d-right {
+  background: #d97706;
+  border-color: #92400e;
+}
+.fp-3d-part[data-tone="floor-zone"] .fp-3d-top {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--c, #2563eb) 10%, #ffffff);
 }
 
 /* Right Inspector Form */

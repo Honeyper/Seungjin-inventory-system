@@ -46,6 +46,214 @@
     pillar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="m6 6 12 12M18 6 6 18"/></svg>'
   };
 
+  function render3dPart({ x, y, w, h, z0 = 0, zh = 10, color, tone = "" }) {
+    const rw = Math.max(2, Number(w.toFixed(1)));
+    const rh = Math.max(2, Number(h.toFixed(1)));
+    const rz = Math.max(2, Number(zh.toFixed(1)));
+    const r0 = Number(z0.toFixed(1));
+    const toneAttr = tone ? ` data-tone="${tone}"` : "";
+    return `<div class="fp-3d-part"${toneAttr} style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${rw}px;height:${rh}px;--z0:${r0}px;--h:${rz}px;--c:${escapeHtml(color)};">`
+      + `<div class="fp-3d-face fp-3d-front"></div>`
+      + `<div class="fp-3d-face fp-3d-back"></div>`
+      + `<div class="fp-3d-face fp-3d-right"></div>`
+      + `<div class="fp-3d-face fp-3d-left"></div>`
+      + `<div class="fp-3d-face fp-3d-top"></div>`
+      + `</div>`;
+  }
+
+  function build3dModelParts(item, bw, bh, bz) {
+    const c = item.color || "#2563EB";
+    const isVert = bh > bw;
+    const parts = [];
+    const add = (cfg) => parts.push(render3dPart({ color: c, ...cfg }));
+
+    if (item.type === "silk_printer") {
+      // Base stand + work platen + back upright gantry + overhanging screen frame & squeegee head + side console
+      add({ x: bw * 0.06, y: bh * 0.12, w: bw * 0.78, h: bh * 0.76, z0: 0, zh: bz * 0.44, tone: "steel" });
+      add({ x: bw * 0.04, y: bh * 0.14, w: bw * 0.82, h: bh * 0.74, z0: bz * 0.44, zh: bz * 0.1, color: c });
+      // Rear column & cantilever screen print head
+      if (!isVert) {
+        add({ x: bw * 0.14, y: bh * 0.06, w: bw * 0.62, h: bh * 0.24, z0: bz * 0.44, zh: bz * 0.56, color: c });
+        add({ x: bw * 0.18, y: bh * 0.24, w: bw * 0.54, h: bh * 0.46, z0: bz * 0.68, zh: bz * 0.14, tone: "steel" });
+        add({ x: bw * 0.34, y: bh * 0.32, w: bw * 0.22, h: bh * 0.26, z0: bz * 0.82, zh: bz * 0.18, color: c });
+        // Side control box
+        add({ x: bw * 0.84, y: bh * 0.22, w: bw * 0.14, h: bh * 0.46, z0: bz * 0.2, zh: bz * 0.48, tone: "steel" });
+      } else {
+        add({ x: bw * 0.06, y: bh * 0.14, w: bw * 0.26, h: bh * 0.62, z0: bz * 0.44, zh: bz * 0.56, color: c });
+        add({ x: bw * 0.26, y: bh * 0.18, w: bw * 0.48, h: bh * 0.54, z0: bz * 0.68, zh: bz * 0.14, tone: "steel" });
+        add({ x: bw * 0.36, y: bh * 0.34, w: bw * 0.26, h: bh * 0.22, z0: bz * 0.82, zh: bz * 0.18, color: c });
+        add({ x: bw * 0.24, y: bh * 0.84, w: bw * 0.46, h: bh * 0.14, z0: bz * 0.2, zh: bz * 0.48, tone: "steel" });
+      }
+      return parts;
+    }
+
+    if (item.type === "foil_printer") {
+      // Heavy pedestal + platen + C-frame upright press + overhanging stamping head + gold foil roll bar
+      add({ x: bw * 0.1, y: bh * 0.1, w: bw * 0.8, h: bh * 0.8, z0: 0, zh: bz * 0.42, tone: "steel" });
+      add({ x: bw * 0.16, y: bh * 0.26, w: bw * 0.68, h: bh * 0.56, z0: bz * 0.42, zh: bz * 0.09, color: "#475569" });
+      if (!isVert) {
+        add({ x: bw * 0.22, y: bh * 0.06, w: bw * 0.56, h: bh * 0.28, z0: bz * 0.42, zh: bz * 0.58, color: c });
+        add({ x: bw * 0.22, y: bh * 0.24, w: bw * 0.56, h: bh * 0.48, z0: bz * 0.72, zh: bz * 0.26, color: c });
+        // Foil supply / rewind golden spool bar
+        add({ x: bw * 0.1, y: bh * 0.34, w: bw * 0.8, h: bh * 0.16, z0: bz * 0.86, zh: bz * 0.16, tone: "foil" });
+      } else {
+        add({ x: bw * 0.06, y: bh * 0.22, w: bw * 0.28, h: bh * 0.56, z0: bz * 0.42, zh: bz * 0.58, color: c });
+        add({ x: bw * 0.24, y: bh * 0.22, w: bw * 0.48, h: bh * 0.56, z0: bz * 0.72, zh: bz * 0.26, color: c });
+        add({ x: bw * 0.34, y: bh * 0.1, w: bw * 0.16, h: bh * 0.8, z0: bz * 0.86, zh: bz * 0.16, tone: "foil" });
+      }
+      return parts;
+    }
+
+    if (item.type === "auto_printer") {
+      // Multi-station automatic printer: long chassis + belt rail + 3 overhead print stations + HMI tower & lamp
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: bz * 0.38, tone: "steel" });
+      if (!isVert) {
+        add({ x: bw * 0.03, y: bh * 0.24, w: bw * 0.94, h: bh * 0.52, z0: bz * 0.38, zh: bz * 0.1, tone: "belt" });
+        [0.14, 0.42, 0.7].forEach((pos) => {
+          add({ x: bw * pos, y: bh * 0.1, w: bw * 0.18, h: bh * 0.8, z0: bz * 0.48, zh: bz * 0.46, color: c });
+        });
+        // Control cabinet + green status tower light
+        add({ x: bw * 0.02, y: bh * 0.76, w: bw * 0.16, h: bh * 0.22, z0: bz * 0.38, zh: bz * 0.5, tone: "steel" });
+        add({ x: bw * 0.07, y: bh * 0.82, w: 5, h: 5, z0: bz * 0.88, zh: bz * 0.22, tone: "lamp" });
+      } else {
+        add({ x: bw * 0.24, y: bh * 0.03, w: bw * 0.52, h: bh * 0.94, z0: bz * 0.38, zh: bz * 0.1, tone: "belt-v" });
+        [0.14, 0.42, 0.7].forEach((pos) => {
+          add({ x: bw * 0.1, y: bh * pos, w: bw * 0.8, h: bh * 0.18, z0: bz * 0.48, zh: bz * 0.46, color: c });
+        });
+        add({ x: bw * 0.76, y: bh * 0.02, w: bw * 0.22, h: bh * 0.16, z0: bz * 0.38, zh: bz * 0.5, tone: "steel" });
+        add({ x: bw * 0.82, y: bh * 0.07, w: 5, h: 5, z0: bz * 0.88, zh: bz * 0.22, tone: "lamp" });
+      }
+      return parts;
+    }
+
+    if (item.type === "uv_dryer") {
+      // UV curing conveyor tunnel: support legs + long conveyor belt + central UV hood + UV violet glow + exhaust duct
+      const leg = Math.max(4, Math.min(bw, bh) * 0.18);
+      add({ x: 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.44, tone: "steel" });
+      add({ x: bw - leg - 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.44, tone: "steel" });
+      add({ x: 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.44, tone: "steel" });
+      add({ x: bw - leg - 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.44, tone: "steel" });
+      if (!isVert) {
+        add({ x: 0, y: bh * 0.12, w: bw, h: bh * 0.76, z0: bz * 0.44, zh: bz * 0.12, tone: "belt" });
+        // UV glow strips at tunnel entrance/exit
+        add({ x: bw * 0.2, y: bh * 0.14, w: bw * 0.6, h: bh * 0.72, z0: bz * 0.56, zh: bz * 0.1, tone: "uv-glow" });
+        // Main UV curing chamber hood
+        add({ x: bw * 0.23, y: bh * 0.06, w: bw * 0.54, h: bh * 0.88, z0: bz * 0.6, zh: bz * 0.34, color: c });
+        // Top exhaust vent stub
+        add({ x: bw * 0.44, y: bh * 0.36, w: bw * 0.12, h: bh * 0.28, z0: bz * 0.94, zh: bz * 0.18, tone: "steel" });
+      } else {
+        add({ x: bw * 0.12, y: 0, w: bw * 0.76, h: bh, z0: bz * 0.44, zh: bz * 0.12, tone: "belt-v" });
+        add({ x: bw * 0.14, y: bh * 0.2, w: bw * 0.72, h: bh * 0.6, z0: bz * 0.56, zh: bz * 0.1, tone: "uv-glow" });
+        add({ x: bw * 0.06, y: bh * 0.23, w: bw * 0.88, h: bh * 0.54, z0: bz * 0.6, zh: bz * 0.34, color: c });
+        add({ x: bw * 0.36, y: bh * 0.44, w: bw * 0.28, h: bh * 0.12, z0: bz * 0.94, zh: bz * 0.18, tone: "steel" });
+      }
+      return parts;
+    }
+
+    if (item.type === "hot_dryer") {
+      // Hot-air tunnel oven: long conveyor deck + tall thermal oven chamber + twin exhaust stacks
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: bz * 0.34, tone: "steel" });
+      if (!isVert) {
+        add({ x: 0, y: bh * 0.14, w: bw, h: bh * 0.72, z0: bz * 0.34, zh: bz * 0.1, tone: "belt" });
+        add({ x: bw * 0.16, y: bh * 0.05, w: bw * 0.68, h: bh * 0.9, z0: bz * 0.44, zh: bz * 0.46, color: c });
+        add({ x: bw * 0.3, y: bh * 0.38, w: bw * 0.1, h: bh * 0.24, z0: bz * 0.9, zh: bz * 0.2, tone: "steel" });
+        add({ x: bw * 0.6, y: bh * 0.38, w: bw * 0.1, h: bh * 0.24, z0: bz * 0.9, zh: bz * 0.2, tone: "steel" });
+      } else {
+        add({ x: bw * 0.14, y: 0, w: bw * 0.72, h: bh, z0: bz * 0.34, zh: bz * 0.1, tone: "belt-v" });
+        add({ x: bw * 0.05, y: bh * 0.16, w: bw * 0.9, h: bh * 0.68, z0: bz * 0.44, zh: bz * 0.46, color: c });
+        add({ x: bw * 0.38, y: bh * 0.3, w: bw * 0.24, h: bh * 0.1, z0: bz * 0.9, zh: bz * 0.2, tone: "steel" });
+        add({ x: bw * 0.38, y: bh * 0.6, w: bw * 0.24, h: bh * 0.1, z0: bz * 0.9, zh: bz * 0.2, tone: "steel" });
+      }
+      return parts;
+    }
+
+    if (item.type === "conveyor") {
+      const leg = Math.max(3, Math.min(bw, bh) * 0.24);
+      add({ x: 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.76, tone: "steel" });
+      add({ x: bw - leg - 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.76, tone: "steel" });
+      add({ x: 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.76, tone: "steel" });
+      add({ x: bw - leg - 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.76, tone: "steel" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.76, zh: bz * 0.24, tone: isVert ? "belt-v" : "belt" });
+      return parts;
+    }
+
+    if (item.type === "workbench") {
+      const leg = Math.max(3, Math.min(bw, bh) * 0.14);
+      add({ x: 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
+      add({ x: bw - leg - 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
+      add({ x: 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
+      add({ x: bw - leg - 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.82, zh: bz * 0.18, color: c });
+      return parts;
+    }
+
+    if (item.type === "storage_rack") {
+      // 4 tall rack uprights + 3 shelf tiers + stacked stock boxes
+      const post = 4;
+      add({ x: 0, y: 0, w: post, h: post, z0: 0, zh: bz, color: c });
+      add({ x: bw - post, y: 0, w: post, h: post, z0: 0, zh: bz, color: c });
+      add({ x: 0, y: bh - post, w: post, h: post, z0: 0, zh: bz, color: c });
+      add({ x: bw - post, y: bh - post, w: post, h: post, z0: 0, zh: bz, color: c });
+      [0.06, 0.44, 0.82].forEach((tier) => {
+        add({ x: 1, y: 1, w: bw - 2, h: bh - 2, z0: bz * tier, zh: 3, tone: "steel" });
+      });
+      // Stacked boxes on shelves
+      add({ x: bw * 0.1, y: bh * 0.15, w: bw * 0.34, h: bh * 0.7, z0: bz * 0.1, zh: bz * 0.28, tone: "box" });
+      add({ x: bw * 0.54, y: bh * 0.15, w: bw * 0.34, h: bh * 0.7, z0: bz * 0.1, zh: bz * 0.28, tone: "box" });
+      add({ x: bw * 0.14, y: bh * 0.18, w: bw * 0.3, h: bh * 0.64, z0: bz * 0.48, zh: bz * 0.28, tone: "box" });
+      return parts;
+    }
+
+    if (item.type === "office" || item.shape === "room") {
+      // Open-top cutaway room perimeter walls (4 thin walls + subtle floor)
+      const t = 5;
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: 2, tone: "steel" });
+      add({ x: 0, y: 0, w: bw, h: t, z0: 0, zh: bz, color: c });
+      add({ x: 0, y: 0, w: t, h: bh, z0: 0, zh: bz, color: c });
+      add({ x: bw - t, y: 0, w: t, h: bh, z0: 0, zh: bz, color: c });
+      // Front wall with doorway opening on right
+      add({ x: 0, y: bh - t, w: bw * 0.68, h: t, z0: 0, zh: bz, color: c });
+      return parts;
+    }
+
+    if (item.type === "pallet") {
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: bz * 0.22, tone: "foil" });
+      add({ x: bw * 0.12, y: bh * 0.12, w: bw * 0.76, h: bh * 0.76, z0: bz * 0.22, zh: bz * 0.72, tone: "box" });
+      return parts;
+    }
+
+    if (item.type === "compressor") {
+      add({ x: bw * 0.08, y: bh * 0.18, w: bw * 0.84, h: bh * 0.64, z0: 0, zh: bz * 0.5, color: c });
+      add({ x: bw * 0.26, y: bh * 0.24, w: bw * 0.48, h: bh * 0.52, z0: bz * 0.5, zh: bz * 0.5, tone: "steel" });
+      return parts;
+    }
+
+    if (item.type === "entrance" || item.shape === "entry") {
+      // Open doorway portal frame: floor threshold + 2 side posts + slim top lintel
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: 3, color: c, tone: "floor-zone" });
+      const post = Math.max(4, Math.min(bw, bh) * 0.45);
+      if (!isVert) {
+        add({ x: 0, y: (bh - post) / 2, w: post, h: post, z0: 0, zh: bz * 0.88, color: c });
+        add({ x: bw - post, y: (bh - post) / 2, w: post, h: post, z0: 0, zh: bz * 0.88, color: c });
+        add({ x: 0, y: (bh - post) / 2, w: bw, h: post, z0: bz * 0.88, zh: 5, color: c });
+      } else {
+        add({ x: (bw - post) / 2, y: 0, w: post, h: post, z0: 0, zh: bz * 0.88, color: c });
+        add({ x: (bw - post) / 2, y: bh - post, w: post, h: post, z0: 0, zh: bz * 0.88, color: c });
+        add({ x: (bw - post) / 2, y: 0, w: post, h: bh, z0: bz * 0.88, zh: 5, color: c });
+      }
+      return parts;
+    }
+
+    if (item.type === "shipping_zone" || item.shape === "zone") {
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: Math.min(4, bz), color: c, tone: "floor-zone" });
+      return parts;
+    }
+
+    // Default solid block (partition wall, pillar, entrance)
+    add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: bz, color: c });
+    return parts;
+  }
+
   function escapeHtml(text) {
     return String(text ?? "").replace(/[&<>"]/g, (ch) => ({
       "&": "&amp;",
@@ -355,15 +563,16 @@
           const top = (item.y / GRID_MM) * cell3d;
           const bw = Math.max(4, (item.w / GRID_MM) * cell3d);
           const bh = Math.max(4, (item.h / GRID_MM) * cell3d);
-          const bz = Math.max(3, Math.round((item.z / GRID_MM) * cell3d * 0.72));
+          const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
           const isSel = item.id === selectedId;
+          const partsHtml = build3dModelParts(item, bw, bh, bz).join("");
+          const showLabel = item.shape !== "wall" || isSel;
+          const labelZ = bz + 8;
           return `
-            <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--h:${bz}px;">
-              <div class="fp-3d-face fp-3d-front"></div>
-              <div class="fp-3d-face fp-3d-back"></div>
-              <div class="fp-3d-face fp-3d-right"></div>
-              <div class="fp-3d-face fp-3d-left"></div>
-              <div class="fp-3d-face fp-3d-top">${escapeHtml(item.name)}</div>
+            <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;">
+              <div class="fp-3d-sel-ring"></div>
+              ${partsHtml}
+              ${showLabel ? `<span class="fp-3d-label">${escapeHtml(item.name)}</span>` : ""}
             </div>
           `;
         }).join("");
@@ -1015,6 +1224,7 @@
     computeFloorMetrics,
     createStarterLayout,
     findSmartSnap,
+    build3dModelParts,
     mount,
     activate
   };

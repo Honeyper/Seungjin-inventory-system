@@ -51,3 +51,55 @@ test("현장 도면은 450x450mm 격자 계산, 기계·구조 애셋, 스마트
   assert.equal(snapped.snapX, 5850);
   assert.equal(snapped.snapY, 4950);
 });
+
+test("3D 모드에서 실크/박/자동 인쇄기와 UV·열풍 건조기·랙·사무실이 다중 파츠 입체 형상으로 렌더링된다", () => {
+  const sandbox = { window: null };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(fpJs, sandbox);
+
+  const api = sandbox.SeungjinFloorPlan;
+  assert.equal(typeof api.build3dModelParts, "function");
+
+  // 실크 인쇄기: 하부 본체 + 베드 + 기둥 + 스크린 암 + 조작 패널
+  const silkParts = api.build3dModelParts({ type: "silk_printer", color: "#2563eb" }, 96, 64, 48);
+  assert.ok(Array.isArray(silkParts) && silkParts.length >= 5, "silk_printer should render composite silhouette parts");
+
+  // 박 인쇄기: 하부 캐비닛 + 프레스 본체 + 상부 헤드 + 금박 스풀(foil)
+  const foilParts = api.build3dModelParts({ type: "foil_printer", color: "#1d4ed8" }, 96, 64, 52);
+  assert.ok(foilParts.length >= 5, "foil_printer should render composite silhouette parts");
+  assert.match(foilParts.join(""), /data-tone="foil"/);
+
+  // 자동 인쇄기: 롱 바디 + 컨베이어 벨트 + 멀티 헤드 + 상태등(lamp)
+  const autoParts = api.build3dModelParts({ type: "auto_printer", color: "#0284c7" }, 160, 64, 56);
+  assert.ok(autoParts.length >= 7, "auto_printer should render multi-station silhouette parts");
+  assert.match(autoParts.join(""), /data-tone="belt"/);
+  assert.match(autoParts.join(""), /data-tone="lamp"/);
+
+  // UV 건조기: 다리 + 긴 컨베이어 벨트 + UV 발광구(uv-glow) + 중앙 후드 + 배기구
+  const uvParts = api.build3dModelParts({ type: "uv_dryer", color: "#7c3aed" }, 160, 56, 44);
+  assert.ok(uvParts.length >= 7, "uv_dryer should render tunnel hood and belt parts");
+  assert.match(uvParts.join(""), /data-tone="uv-glow"/);
+  assert.match(uvParts.join(""), /data-tone="belt"/);
+
+  // 90도 회전(세로형) 시 벨트 방향이 belt-v 로 전환된다
+  const uvVerticalParts = api.build3dModelParts({ type: "uv_dryer", color: "#7c3aed" }, 56, 160, 44);
+  assert.match(uvVerticalParts.join(""), /data-tone="belt-v"/);
+  assert.match(uvVerticalParts.join(""), /data-tone="uv-glow"/);
+
+  // 열풍 건조기, 보관 랙, 사무실(개방형 벽체)
+  const hotParts = api.build3dModelParts({ type: "hot_dryer", color: "#ea580c" }, 130, 56, 52);
+  assert.ok(hotParts.length >= 5);
+  assert.match(hotParts.join(""), /data-tone="steel"/);
+
+  const rackParts = api.build3dModelParts({ type: "storage_rack", color: "#059669" }, 128, 48, 60);
+  assert.ok(rackParts.length >= 8);
+  assert.match(rackParts.join(""), /data-tone="box"/);
+
+  const officeParts = api.build3dModelParts({ type: "office", color: "#0f766e" }, 192, 160, 72);
+  assert.ok(officeParts.length >= 4);
+
+  const entranceParts = api.build3dModelParts({ type: "entrance", shape: "entry", color: "#2563eb" }, 72, 18, 66);
+  assert.equal(entranceParts.length, 4);
+  assert.match(entranceParts.join(""), /data-tone="floor-zone"/);
+});
