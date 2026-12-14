@@ -31,11 +31,26 @@
       }
     }
 
+    function isAutofilled(input) {
+      if (!input || typeof input.matches !== "function") return false;
+      try {
+        if (input.matches(":-webkit-autofill")) return true;
+      } catch (_) {
+        // Ignore unsupported pseudo-class
+      }
+      try {
+        if (input.matches(":autofill")) return true;
+      } catch (_) {
+        // Ignore unsupported pseudo-class
+      }
+      return false;
+    }
+
     function sync() {
       fields.forEach((field, index) => {
         const input = inputs[index];
         if (!field || !input) return;
-        const hasValue = Boolean(input.value);
+        const hasValue = Boolean(input.value) || isAutofilled(input);
         field.classList.toggle("is-up", field.classList.contains("is-f") || hasValue);
       });
     }
@@ -82,6 +97,16 @@
           clearMessage();
         }
         sync();
+      });
+      input.addEventListener("change", () => {
+        sync();
+      });
+      input.addEventListener("animationstart", (event) => {
+        if (event?.animationName === "u403-autofill-start") {
+          fields[index]?.classList.add("is-up");
+        } else if (event?.animationName === "u403-autofill-cancel") {
+          sync();
+        }
       });
     });
 
@@ -231,6 +256,10 @@
     }
 
     global.addEventListener("resize", measureButtonWidth);
+    global.addEventListener("load", () => {
+      measureButtonWidth();
+      sync();
+    });
     global.addEventListener("pageshow", () => {
       measureButtonWidth();
       sync();
@@ -243,6 +272,10 @@
     } else {
       measureButtonWidth();
       sync();
+    }
+    if (typeof global.setTimeout === "function") {
+      global.setTimeout(sync, 120);
+      global.setTimeout(sync, 450);
     }
 
     return {

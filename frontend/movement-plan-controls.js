@@ -25,6 +25,20 @@
   }
 
   function createCalendar(trigger, onSelect) {
+    if (root.SeungjinDatePickerU431?.createDialogCalendar) {
+      const u431Dialog = root.SeungjinDatePickerU431.createDialogCalendar(trigger, onSelect, {
+        ariaLabel: "계획 날짜 선택"
+      });
+      return {
+        setDate(date) {
+          u431Dialog.setDate(date);
+          const label = formatDate(date);
+          trigger.querySelector("[data-date-label]").textContent = label;
+          trigger.setAttribute("aria-label", `계획 날짜 ${label}`);
+        }
+      };
+    }
+
     const dialog = document.createElement("dialog");
     dialog.id = `${trigger.id}Calendar`;
     dialog.className = "movement-calendar";

@@ -16,6 +16,12 @@ test("PC와 모바일 로그인 화면이 Lucian #403 구조와 기존 폼 ID·�
   assert.match(u403Css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(u403Css, /\.u403 \.u403-f\.is-shake/);
   assert.match(u403Css, /\.u403 \.u403-go\.is-busy,\s*\.u403 \.u403-go\.is-ok/);
+  // White UI mood default + autofill floating label rules
+  assert.match(pcHtml, /<html lang="ko" data-theme="light">/);
+  assert.match(mobileHtml, /<html lang="ko" data-theme="light">/);
+  assert.match(u403Css, /\.u403 \.u403-in:-webkit-autofill \+ label/);
+  assert.match(u403Css, /\.u403 \.u403-in:autofill \+ label/);
+  assert.match(u403Css, /@keyframes u403-autofill-start/);
 
   // PC login preserves existing IDs and #403 classes
   assert.match(pcHtml, /login-u403\.css\?v=/);
@@ -151,6 +157,19 @@ test("SeungjinLoginU403 컨트롤러가 라벨 플로팅, 눈 토글, 오류 흔
   assert.equal(accountField.classList.contains("is-f"), true);
   assert.equal(accountField.classList.contains("is-up"), true);
   accountInput.dispatch("blur");
+  assert.equal(accountField.classList.contains("is-up"), false);
+
+  // Autofill animationstart & :-webkit-autofill pseudo-class float label immediately
+  accountInput.value = "";
+  accountInput.dispatch("blur");
+  assert.equal(accountField.classList.contains("is-up"), false);
+  accountInput.dispatch("animationstart", { animationName: "u403-autofill-start" });
+  assert.equal(accountField.classList.contains("is-up"), true);
+  accountInput.matches = (sel) => sel === ":-webkit-autofill";
+  accountInput.dispatch("blur");
+  assert.equal(accountField.classList.contains("is-up"), true);
+  accountInput.matches = () => false;
+  accountInput.dispatch("animationstart", { animationName: "u403-autofill-cancel" });
   assert.equal(accountField.classList.contains("is-up"), false);
 
   // Typing keeps label floating
