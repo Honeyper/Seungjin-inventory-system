@@ -216,3 +216,35 @@ test("현장 도면은 양방향 회전 시 실제 치수와 중심을 유지하
   assert.equal(rotated(large, 45, 3600, 3600), null);
   assert.throws(() => normalizeFloorPlanLayout({ cols: 8, rows: 8, items: [{ ...large, angle: 45 }] }), /초과/);
 });
+
+test("문은 방의 네 벽과 회전한 가벽에 독립 배치되고 3D 개구부는 문 위치에만 생긴다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, snapDoor, doorOpenings, build3dModelParts } = sandbox.SeungjinFloorPlan;
+  const door = { ...ASSET_CATALOG.find((a) => a.type === "swing_door"), id: "door", angle: 0 };
+  const room = { shape: "room", type: "office", x: 900, y: 900, w: 4500, h: 3600, angle: 0 };
+  const parts = (doors) => build3dModelParts(room, 180, 144, 64, doors);
+  assert.equal(parts([]).length, 5);
+  assert.match(parts([]).at(1), /width:180px/);
+  const doors = [];
+  for (const [cx, cy, angle, side] of [[1800,4500,0,"bottom"],[1800,900,180,"top"],[900,1800,90,"left"],[5400,1800,270,"right"]]) {
+    const position = snapDoor(door, [room], cx, cy, 9000, 9000);
+    assert.equal(position.angle, angle);
+    const stored = normalizeFloorPlanLayout({ cols: 20, rows: 20, items: [{ ...door, ...position }] }).items[0];
+    assert.equal(stored.type, "swing_door");
+    const [cut] = doorOpenings(room, [stored]);
+    assert.equal(cut.side, side);
+    assert.ok(Math.abs(cut.from - (angle % 180 ? 0.125 : 0.1)) < 1e-6);
+    doors.push(stored);
+  }
+  assert.equal(parts(doors).length, 9);
+  assert.equal(parts(doors.slice(1)).length, 8);
+  assert.equal(snapDoor(door, [room], 3000, 2700, 9000, 9000), null);
+  for (const angle of [0, 35, 90, 180]) {
+    const wall = { shape: "wall", x: 1200, y: 900, w: 150, h: 3600, angle };
+    const box = sandbox.SeungjinFloorPlan.footprint(wall);
+    const position = snapDoor(door, [wall], wall.x + box.w / 2, wall.y + box.h / 2, 9000, 9000);
+    assert.equal(doorOpenings(wall, [{ ...door, ...position }]).length, 1);
+    assert.equal(build3dModelParts(wall, 6, 144, 62, [{ ...door, ...position }]).length, 2);
+  }
+});

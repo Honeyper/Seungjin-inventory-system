@@ -26,10 +26,11 @@
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 1800, h: 900, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
     // 공간 · 구조 (#105 도면 스타일)
     { type: "office", category: "structure", name: "사무실", w: 4500, h: 3600, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
+    { type: "swing_door", category: "structure", name: "문", w: 900, h: 900, z: 2100, color: "#475569", shape: "entry" },
     { type: "partition", category: "structure", name: "가벽", w: 2700, h: 150, z: 2400, color: "#475569", shape: "wall", icon: "ti-wall" },
     { type: "storage_rack", category: "structure", name: "보관 구역 / 랙", w: 2700, h: 1350, z: 2200, color: "#0D9488", shape: "zone", icon: "ti-packages" },
     { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 3600, h: 2700, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
-    { type: "entrance", category: "structure", name: "입구 / 출입문", w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
+    { type: "entrance", category: "structure", name: "입구 표시", w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
     { type: "pillar", category: "structure", name: "기둥", w: 450, h: 450, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
     // 설비 · 기타
     { type: "pallet", category: "utility", name: "파레트 / 적재대", w: 1350, h: 1350, z: 1200, color: "#D97706", shape: "zone", icon: "ti-box" },
@@ -39,7 +40,8 @@
 
   const ASSET_ICONS = {
     machine: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V4h8v2M8 14h8"/></svg>',
-    room: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M13 20a6 6 0 0 1 6-6"/></svg>',
+    room: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/></svg>',
+    swing_door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 20h3A16 16 0 0 1 20 4v16h3"/></svg>',
     wall: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="1"/><path d="M9 9v6M15 9v6"/></svg>',
     zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/></svg>',
     entry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5h10v14M12 12h7m-3-3 3 3-3 3"/></svg>',
@@ -61,7 +63,7 @@
       + `</div>`;
   }
 
-  function build3dModelParts(item, bw, bh, bz) {
+  function build3dModelParts(item, bw, bh, bz, doors = []) {
     const c = item.color || "#2563EB";
     const isVert = bh > bw;
     const parts = [];
@@ -204,15 +206,36 @@
       return parts;
     }
 
-    if (item.type === "office" || item.shape === "room") {
-      // Open-top cutaway room perimeter walls (4 thin walls + subtle floor)
-      const t = 5;
-      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: 2, tone: "steel" });
-      add({ x: 0, y: 0, w: bw, h: t, z0: 0, zh: bz, color: c });
-      add({ x: 0, y: 0, w: t, h: bh, z0: 0, zh: bz, color: c });
-      add({ x: bw - t, y: 0, w: t, h: bh, z0: 0, zh: bz, color: c });
-      // Front wall with doorway opening on right
-      add({ x: 0, y: bh - t, w: bw * 0.68, h: t, z0: 0, zh: bz, color: c });
+    if (item.type === "swing_door") {
+      add({ x: 0, y: bh - 2, w: bw, h: 3, zh: 2, tone: "floor-zone" });
+      add({ x: bw - 2, y: 0, w: 2, h: bh, zh: bz, tone: "door-leaf" });
+      add({ x: 0, y: bh - 2, w: 2, h: 3, zh: bz });
+      add({ x: 0, y: bh - 2, w: bw, h: 3, z0: bz, zh: 2 });
+      return parts;
+    }
+
+    if (item.type === "office" || item.shape === "room" || item.shape === "wall") {
+      const partition = item.shape === "wall";
+      if (!partition) add({ x: 0, y: 0, w: bw, h: bh, zh: 2, tone: "steel" });
+      const walls = partition ? [isVert ? "right" : "bottom"] : ["bottom", "top", "left", "right"];
+      const cuts = doorOpenings(item, doors);
+      walls.forEach((side) => {
+        const vertical = side === "left" || side === "right";
+        const length = vertical ? bh : bw;
+        const thickness = partition ? (vertical ? bw : bh) : Math.min(5, bw / 2, bh / 2);
+        const strip = (start, end) => {
+          if (end <= start) return;
+          const segment = { x: side === "right" ? bw - thickness : 0, y: side === "bottom" ? bh - thickness : 0 };
+          if (vertical) add({ ...segment, y: start, w: thickness, h: end - start, zh: bz });
+          else add({ ...segment, x: start, w: end - start, h: thickness, zh: bz });
+        };
+        let cursor = 0;
+        for (const gap of cuts.filter((gap) => gap.side === side).sort((a, b) => a.from - b.from)) {
+          strip(cursor, gap.from * length);
+          cursor = Math.max(cursor, gap.to * length);
+        }
+        strip(cursor, length);
+      });
       return parts;
     }
 
@@ -339,6 +362,78 @@
       left: (item.x + (box.w - item.w) / 2) * scale,
       top: (item.y + (box.h - item.h) / 2) * scale
     };
+  }
+
+  // Each wall has a midpoint, a unit vector along it and a normal toward the door swing.
+  function wallLines(item) {
+    if (item.shape !== "wall" && item.shape !== "room") return [];
+    const box = footprint(item);
+    const cx = item.x + box.w / 2, cy = item.y + box.h / 2;
+    const partition = item.shape === "wall";
+    const lines = [];
+    function line(side, turn, length, distance) {
+      const angle = degrees((item.angle || 0) + turn);
+      const rad = angle * Math.PI / 180;
+      const tx = Math.cos(rad), ty = Math.sin(rad);
+      lines.push({ side, length, angle, tx, ty, x: cx - ty * distance, y: cy + tx * distance });
+    }
+    if (partition) {
+      if (item.h > item.w) line("right", 90, item.h, 0);
+      else line("bottom", 0, item.w, 0);
+    } else if (item.shape === "room") {
+      line("bottom", 0, item.w, item.h / 2);
+      line("top", 180, item.w, item.h / 2);
+      line("left", 90, item.h, item.w / 2);
+      line("right", 270, item.h, item.w / 2);
+    }
+    return lines;
+  }
+
+  function snapDoor(door, hosts, cx, cy, floorW, floorH) {
+    let best = null, score = Infinity;
+    for (const host of hosts) {
+      for (const line of wallLines(host)) {
+        const { x, y, tx, ty, length } = line;
+        const limit = (length - door.w) / 2;
+        if (limit < 0) continue;
+        const along = (cx - x) * tx + (cy - y) * ty;
+        const inward = (cx - x) * ty - (cy - y) * tx;
+        const offset = clamp(along, -limit, limit);
+        const distance = Math.hypot(along - offset, inward);
+        if (distance > door.h / 2 + 240 || distance >= score) continue;
+        const flip = host.shape === "wall" && inward < 0;
+        const depth = (flip ? -1 : 1) * door.h / 2;
+        const angle = degrees(line.angle + (flip ? 180 : 0));
+        const box = footprint({ ...door, angle });
+        const left = Math.round(x + tx * offset + ty * depth - box.w / 2);
+        const top = Math.round(y + ty * offset - tx * depth - box.h / 2);
+        if (left < 0 || top < 0 || left + box.w > floorW || top + box.h > floorH) continue;
+        best = { x: left, y: top, angle };
+        score = distance;
+      }
+    }
+    return best;
+  }
+
+  // Derive openings from the current thresholds, including after a reload or undo.
+  function doorOpenings(host, doors) {
+    const cuts = [];
+    for (const line of wallLines(host)) {
+      for (const door of doors) {
+        if ((door.angle - line.angle) % 180 !== 0) continue;
+        const box = footprint(door);
+        const rad = door.angle * Math.PI / 180;
+        const dx = door.x + box.w / 2 - Math.sin(rad) * door.h / 2 - line.x;
+        const dy = door.y + box.h / 2 + Math.cos(rad) * door.h / 2 - line.y;
+        if (Math.abs(dx * line.ty - dy * line.tx) > 2) continue;
+        const sign = line.side === "top" || (line.side === "right" && host.shape !== "wall") ? -1 : 1;
+        const center = line.length / 2 + sign * (dx * line.tx + dy * line.ty);
+        if (center < door.w / 2 - 2 || center > line.length - door.w / 2 + 2) continue;
+        cuts.push({ side: line.side, from: Math.max(0, (center - door.w / 2) / line.length),
+          to: Math.min(1, (center + door.w / 2) / line.length) });
+      }
+    }
+    return cuts;
   }
 
   function sanitizeLayout(parsed) {
@@ -610,7 +705,7 @@
         <div class="fp-asset-grid">
           ${ASSET_CATALOG.filter((a) => a.category === group.key).map((asset) => `
             <button type="button" class="fp-asset-btn" data-fp-add="${asset.type}">
-              <span class="fp-asset-swatch" style="--sw:${asset.color}">${ASSET_ICONS[asset.shape] || ASSET_ICONS.machine}</span>
+              <span class="fp-asset-swatch" style="--sw:${asset.color}">${ASSET_ICONS[asset.type] || ASSET_ICONS[asset.shape] || ASSET_ICONS.machine}</span>
               <span class="fp-asset-meta">
                 <strong>${escapeHtml(asset.name)}</strong>
                 <small>${asset.w.toLocaleString()} × ${asset.h.toLocaleString()} mm</small>
@@ -714,6 +809,17 @@
       if (out) out.textContent = text;
     }
 
+    function thresholdWidth(door) {
+      let width = 0;
+      for (const host of layout.items) {
+        if (host.shape !== "room" && host.shape !== "wall") continue;
+        if (!doorOpenings(host, [door]).length) continue;
+        const thickness = host.shape === "room" ? 5 : Math.max(8, mmToPx(Math.min(host.w, host.h))) + 1;
+        width = Math.max(width, thickness);
+      }
+      return width;
+    }
+
     function renderViewport() {
       const vp = rootEl.querySelector("[data-fp-viewport]");
       if (!vp) return;
@@ -726,14 +832,15 @@
         const cell3d = 18;
         const w3d = layout.cols * cell3d;
         const h3d = layout.rows * cell3d;
+        const doors = layout.items.filter((item) => item.type === "swing_door");
         const boxesHtml = layout.items.map((item) => {
           const { left, top } = canvasPosition(item, cell3d);
           const bw = Math.max(4, (item.w / GRID_MM) * cell3d);
           const bh = Math.max(4, (item.h / GRID_MM) * cell3d);
           const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
           const isSel = item.id === selectedId;
-          const partsHtml = build3dModelParts(item, bw, bh, bz).join("");
-          const showLabel = item.shape !== "wall" || isSel;
+          const partsHtml = build3dModelParts(item, bw, bh, bz, doors).join("");
+          const showLabel = (item.shape !== "wall" && item.type !== "swing_door") || isSel;
           const labelZ = bz + 8;
           return `
             <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;--angle:${item.angle || 0}deg;transform:rotateZ(var(--angle));">
@@ -758,8 +865,10 @@
         const w = Math.max(8, mmToPx(item.w));
         const h = Math.max(8, mmToPx(item.h));
         const rad = (item.angle || 0) * Math.PI / 180;
-        const lockX = left + w / 2 + (w * Math.cos(rad) + h * Math.sin(rad)) / 2;
-        const lockY = top + h / 2 + (w * Math.sin(rad) - h * Math.cos(rad)) / 2;
+        // Leave the centre of small door symbols clear of touch hit targets.
+        const margin = item.type === "swing_door" ? 12 : 0;
+        const lockX = left + w / 2 + (w / 2 + margin) * Math.cos(rad) + (h / 2 + margin) * Math.sin(rad);
+        const lockY = top + h / 2 + (w / 2 + margin) * Math.sin(rad) - (h / 2 + margin) * Math.cos(rad);
         const isSel = item.id === selectedId;
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
         return `
@@ -768,13 +877,19 @@
             role="button"
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
-            data-shape="${escapeHtml(item.shape || "machine")}"
+            data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.locked ? ", 잠김" : ""}"
             style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};transform:rotate(${item.angle || 0}deg);"
           >
-            <span class="fp-item-name">${escapeHtml(item.name)}</span>
-            <span class="fp-item-dim">${dimLabel}</span>
+            ${item.type === "swing_door" ? `
+              <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 100H100" stroke="white" stroke-width="${thresholdWidth(item)}" vector-effect="non-scaling-stroke"/>
+                <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+              </svg>` : `
+              <span class="fp-item-name">${escapeHtml(item.name)}</span>
+              <span class="fp-item-dim">${dimLabel}</span>`}
             ${item.locked ? "" : `
               <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -943,11 +1058,28 @@
         shape: def.shape,
         note: ""
       };
+      const host = selectedItem();
+      if (type === "swing_door" && host) {
+        const line = wallLines(host)[0];
+        if (line) {
+          const occupied = doorOpenings(host, layout.items.filter((it) => it.type === "swing_door"));
+          const limit = (line.length - item.w) / 2;
+          for (let along = Math.max(0, limit - GRID_MM); along >= -limit; along -= GRID_MM) {
+            const center = line.length / 2 + along;
+            if (occupied.some((gap) => gap.side === line.side &&
+                center + item.w / 2 > gap.from * line.length && center - item.w / 2 < gap.to * line.length)) continue;
+            const door = snapDoor(item, [host], line.x + line.tx * along, line.y + line.ty * along, floorW, floorH);
+            if (door) Object.assign(item, door);
+            break;
+          }
+        }
+      }
       layout.items.push(item);
       selectedId = item.id;
       markDirty();
       renderAll();
-      setStatus(`${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm) 추가됨`);
+      setStatus(type === "swing_door" ? "문을 벽 가까이 끌면 벽선에 맞춰집니다. Alt를 누르면 자유롭게 이동합니다." :
+        `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm) 추가됨`);
     }
 
     function rotateSelected(angle) {
@@ -1344,12 +1476,30 @@
             Object.assign(item, next);
             el.style.width = `${Math.max(8, mmToPx(w))}px`;
             el.style.height = `${Math.max(8, mmToPx(h))}px`;
-            el.querySelector(".fp-item-dim").textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
+            const dim = el.querySelector(".fp-item-dim");
+            if (dim) dim.textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
             setStatus(`${item.name} 크기: ${w.toLocaleString()} × ${h.toLocaleString()} mm`);
           }
           const pos = canvasPosition(item, BASE_CELL_PX);
           el.style.left = `${pos.left}px`;
           el.style.top = `${pos.top}px`;
+          return;
+        }
+
+        if (item.type === "swing_door") {
+          const original = dragState.original;
+          const box = footprint(original);
+          const x = original.x + pxToMm(dxPx), y = original.y + pxToMm(dyPx);
+          const snap = !event.altKey && snapDoor(item, layout.items, x + box.w / 2, y + box.h / 2, floorW, floorH);
+          const stepPosition = (v) => gridSnap && !event.altKey ? snapValue(v, GRID_MM) : v;
+          Object.assign(item, snap || { x: stepPosition(x), y: stepPosition(y), angle: original.angle });
+          place(item, floorW, floorH);
+          const pos = canvasPosition(item, BASE_CELL_PX);
+          el.style.left = `${pos.left}px`;
+          el.style.top = `${pos.top}px`;
+          el.style.transform = `rotate(${item.angle}deg)`;
+          el.querySelector(".fp-door path").setAttribute("stroke-width", thresholdWidth(item));
+          setStatus(`${item.name} · ${item.angle}° · ${snap ? "벽선에 맞춤" : "이동 중"}`);
           return;
         }
 
@@ -1498,6 +1648,8 @@
     findSmartSnap,
     rotated,
     footprint,
+    snapDoor,
+    doorOpenings,
     build3dModelParts,
     mount,
     activate
