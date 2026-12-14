@@ -426,3 +426,32 @@ test("마우스 휠과 트랙패드 스크롤/핀치로 커서 중심 줌 인·�
   const panBack = computeZoomPan(pan, 2, 1, 200, -100);
   assert.deepEqual({ ...panBack }, { x: 0, y: 0 });
 });
+
+test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구역·인쇄기 기하와 정렬을 생성한다", () => {
+  const fp3dJs = fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8");
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fp3dJs, sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const { createStarterLayout, doorOpenings } = sandbox.SeungjinFloorPlan;
+
+  const layout = createStarterLayout();
+  layout.items.push(
+    { id: "fp-foil", type: "foil_printer", name: "박 인쇄기", x: 11250, y: 3600, w: 1350, h: 900, z: 1600, color: "#7C3AED", shape: "machine", note: "" },
+    { id: "fp-long-rack", type: "storage_rack", name: "보관 구역 B", x: 900, y: 7650, w: 10800, h: 900, z: 2200, color: "#0D9488", shape: "zone", note: "" }
+  );
+  const cam = createCamera(layout, 960, 600, { x: 0, y: 0, yaw: -40, tilt: 54 }, 0.85);
+  const scene = buildSceneGeometry(layout, cam, doorOpenings);
+
+  // Rich multi-part geometry + shadows + floor pads + pill labels
+  assert.ok(scene.primitives.length > 120, `expected rich 3D geometry primitives, got ${scene.primitives.length}`);
+  assert.ok(scene.shadows.length >= 10);
+  assert.ok(scene.floorPads.length >= 2);
+  assert.ok(scene.primitives.some((p) => p.glass), "office glass partition should exist");
+  assert.ok(scene.primitives.some((p) => p.tape), "taped cardboard boxes should exist");
+  assert.ok(scene.primitives.some((p) => p.kind === "cylinder"), "cylindrical exhaust / gold foil roll should exist");
+  // Primitives are strictly sorted back-to-front by sortKey
+  for (let i = 1; i < scene.primitives.length; i++) {
+    assert.ok(scene.primitives[i].sortKey >= scene.primitives[i - 1].sortKey - 1e-6);
+  }
+});

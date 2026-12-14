@@ -1,0 +1,1366 @@
+/* Seungjin Architectural Isometric 3D Floor Plan Renderer (Zero-Dependency HiDPI Canvas) */
+(function initSeungjinFloorPlan3D(global) {
+  const GRID_MM = 450;
+  const CELL_3D_PX = 18;
+  const MM_SCALE = CELL_3D_PX / GRID_MM;
+  const Z_SCALE = MM_SCALE * 0.86;
+  const PERSP = 2800;
+
+  // Directional studio sunlight vector (upper-front-left casting soft shadows to lower-right)
+  const LIGHT = normalize3(-0.46, -0.34, 0.82);
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function normalize3(x, y, z) {
+    const len = Math.hypot(x, y, z) || 1;
+    return [x / len, y / len, z / len];
+  }
+
+  function parseHex(hex) {
+    const clean = String(hex || "#64748b").replace("#", "").trim();
+    const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.slice(0, 6);
+    const n = parseInt(full, 16);
+    if (!Number.isFinite(n)) return [100, 116, 139];
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  function rgbStr(rgb, alpha = 1) {
+    return alpha >= 0.999
+      ? `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`
+      : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
+  }
+
+  function shadeColor(hex, factor, alpha = 1) {
+    const base = parseHex(hex);
+    let out;
+    if (factor >= 0) {
+      out = mixRgb(base, [255, 255, 255], clamp(factor, 0, 0.85));
+    } else {
+      // Cool architectural slate shadow tint
+      out = mixRgb(base, [26, 38, 56], clamp(-factor, 0, 0.78));
+    }
+    return rgbStr(out, alpha);
+  }
+
+  // Deterministic pseudo-random helper [0, 1) for realistic box/pallet variety without flickering
+  function seeded(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function createCamera(layout, vpWidth, vpHeight, view3d, zoom) {
+    const floorW = layout.cols * GRID_MM;
+    const floorH = layout.rows * GRID_MM;
+    const cxMm = floorW / 2;
+    const cyMm = floorH / 2;
+    const yawRad = ((Number(view3d?.yaw) || -40) * Math.PI) / 180;
+    const tiltRad = (clamp(Number(view3d?.tilt) || 54, 5, 85) * Math.PI) / 180;
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+    const cosT = Math.cos(tiltRad);
+    const sinT = Math.sin(tiltRad);
+    const panX = Number(view3d?.x) || 0;
+    const panY = Number(view3d?.y) || 0;
+    const sc = clamp(Number(zoom) || 1, 0.2, 4);
+    const ox = vpWidth / 2 + panX;
+    const oy = vpHeight / 2 + panY;
+
+    function toCam(wx, wy, wz) {
+      const lx = (wx - cxMm) * MM_SCALE;
+      const ly = (wy - cyMm) * MM_SCALE;
+      const lz = wz * Z_SCALE;
+      const rx = lx * cosY - ly * sinY;
+      const ry = lx * sinY + ly * cosY;
+      return { rx, ry, rz: lz };
+    }
+
+    function project(wx, wy, wz) {
+      const { rx, ry, rz } = toCam(wx, wy, wz);
+      const sx0 = rx;
+      const sy0 = ry * cosT - rz * sinT;
+      const depth = ry * sinT + rz * cosT;
+      const p = PERSP / Math.max(480, PERSP - depth * sc);
+      return {
+        x: ox + sx0 * sc * p,
+        y: oy + sy0 * sc * p,
+        depth,
+        ry,
+        rz,
+        p
+      };
+    }
+
+    function rotateNormal(nx, ny, nz) {
+      return [
+        nx * cosY - ny * sinY,
+        nx * sinY + ny * cosY,
+        nz
+      ];
+    }
+
+    return {
+      floorW,
+      floorH,
+      cxMm,
+      cyMm,
+      yawRad,
+      tiltRad,
+      cosY,
+      sinY,
+      cosT,
+      sinT,
+      zoom: sc,
+      ox,
+      oy,
+      toCam,
+      project,
+      rotateNormal
+    };
+  }
+
+  function makeItemTransform(item) {
+    const rad = ((Number(item.angle) || 0) * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    const boxW = Math.ceil(item.w * Math.abs(c) + item.h * Math.abs(s) - 1e-8);
+    const boxH = Math.ceil(item.w * Math.abs(s) + item.h * Math.abs(c) - 1e-8);
+    const centerX = item.x + boxW / 2;
+    const centerY = item.y + boxH / 2;
+    const halfW = item.w / 2;
+    const halfH = item.h / 2;
+
+    return {
+      c,
+      s,
+      centerX,
+      centerY,
+      toWorld(lx, ly, lz) {
+        const dx = lx - halfW;
+        const dy = ly - halfH;
+        return [
+          centerX + dx * c - dy * s,
+          centerY + dx * s + dy * c,
+          lz
+        ];
+      },
+      dirWorld(nx, ny, nz) {
+        return [nx * c - ny * s, nx * s + ny * c, nz];
+      }
+    };
+  }
+
+  // Face index definitions for a box with 8 corners (all wound so front-facing => screenCross2D > 0):
+  // 0:(x0,y0,z0) 1:(x1,y0,z0) 2:(x1,y1,z0) 3:(x0,y1,z0)
+  // 4:(x0,y0,z1) 5:(x1,y0,z1) 6:(x1,y1,z1) 7:(x0,y1,z1)
+  const BOX_FACES = [
+    { idx: [4, 5, 6, 7], n: [0, 0, 1], kind: "top" },
+    { idx: [7, 6, 2, 3], n: [0, 1, 0], kind: "front" },
+    { idx: [5, 4, 0, 1], n: [0, -1, 0], kind: "back" },
+    { idx: [6, 5, 1, 2], n: [1, 0, 0], kind: "right" },
+    { idx: [4, 7, 3, 0], n: [-1, 0, 0], kind: "left" }
+  ];
+
+  function screenCross2D(a, b, c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  }
+
+  function buildSceneGeometry(layout, camera, doorOpeningsFn) {
+    const primitives = [];
+    const shadows = [];
+    const floorPads = [];
+    const labelAnchors = [];
+    const doors = layout.items.filter((it) => it.type === "swing_door");
+
+    for (let itemIndex = 0; itemIndex < layout.items.length; itemIndex++) {
+      const item = layout.items[itemIndex];
+      const xf = makeItemTransform(item);
+      const w = Math.max(80, Number(item.w) || 900);
+      const h = Math.max(80, Number(item.h) || 900);
+      const z = Math.max(80, Number(item.z) || 1200);
+      const isVert = h > w * 1.05;
+      const itemColor = item.color || "#2563EB";
+
+      function pushBox(x0, y0, z0, bw, bh, bz, opts = {}) {
+        const x1 = x0 + Math.max(4, bw);
+        const y1 = y0 + Math.max(4, bh);
+        const z1 = z0 + Math.max(4, bz);
+        const cornersWorld = [
+          xf.toWorld(x0, y0, z0),
+          xf.toWorld(x1, y0, z0),
+          xf.toWorld(x1, y1, z0),
+          xf.toWorld(x0, y1, z0),
+          xf.toWorld(x0, y0, z1),
+          xf.toWorld(x1, y0, z1),
+          xf.toWorld(x1, y1, z1),
+          xf.toWorld(x0, y1, z1)
+        ];
+        const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
+        const midW = xf.toWorld((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        const camMid = camera.toCam(midW[0], midW[1], midW[2]);
+        const sortKey = camMid.ry + camMid.rz * 0.24 + (opts.depthBias || 0);
+
+        primitives.push({
+          kind: "box",
+          itemId: item.id,
+          pts,
+          xf,
+          color: opts.color || "#cbd5e1",
+          topColor: opts.topColor || null,
+          alpha: opts.alpha ?? 1,
+          stroke: opts.stroke ?? "rgba(42, 54, 72, 0.56)",
+          strokeWidth: opts.strokeWidth ?? 0.9,
+          tape: opts.tape || false,
+          wrap: opts.wrap || false,
+          window: opts.window || false,
+          glass: opts.glass || false,
+          glow: opts.glow || null,
+          layer: opts.layer ?? 1,
+          sortKey
+        });
+      }
+
+      function pushCylinder(cx, cy, z0, radius, length, axis = "z", opts = {}) {
+        const segs = 10;
+        const r = Math.max(12, radius);
+        const len = Math.max(12, length);
+        const ringA = [];
+        const ringB = [];
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const ca = Math.cos(a) * r;
+          const sa = Math.sin(a) * r;
+          if (axis === "z") {
+            ringA.push(xf.toWorld(cx + ca, cy + sa, z0));
+            ringB.push(xf.toWorld(cx + ca, cy + sa, z0 + len));
+          } else if (axis === "x") {
+            ringA.push(xf.toWorld(cx - len / 2, cy + ca, z0 + sa));
+            ringB.push(xf.toWorld(cx + len / 2, cy + ca, z0 + sa));
+          } else {
+            ringA.push(xf.toWorld(cx + ca, cy - len / 2, z0 + sa));
+            ringB.push(xf.toWorld(cx + ca, cy + len / 2, z0 + sa));
+          }
+        }
+        const pA = ringA.map((p) => camera.project(p[0], p[1], p[2]));
+        const pB = ringB.map((p) => camera.project(p[0], p[1], p[2]));
+        const midW = axis === "z"
+          ? xf.toWorld(cx, cy, z0 + len / 2)
+          : xf.toWorld(cx, cy, z0);
+        const camMid = camera.toCam(midW[0], midW[1], midW[2]);
+        primitives.push({
+          kind: "cylinder",
+          itemId: item.id,
+          pA,
+          pB,
+          axis,
+          color: opts.color || "#94a3b8",
+          stroke: opts.stroke ?? "rgba(42, 54, 72, 0.55)",
+          layer: opts.layer ?? 1,
+          sortKey: camMid.ry + camMid.rz * 0.24 + (opts.depthBias || 0)
+        });
+      }
+
+      function pushFloorQuad(x0, y0, bw, bh, opts = {}) {
+        const pts = [
+          xf.toWorld(x0, y0, opts.z ?? 4),
+          xf.toWorld(x0 + bw, y0, opts.z ?? 4),
+          xf.toWorld(x0 + bw, y0 + bh, opts.z ?? 4),
+          xf.toWorld(x0, y0 + bh, opts.z ?? 4)
+        ].map((p) => camera.project(p[0], p[1], p[2]));
+        floorPads.push({
+          itemId: item.id,
+          pts,
+          fill: opts.fill || "rgba(37,99,235,0.06)",
+          stroke: opts.stroke || null,
+          lineWidth: opts.lineWidth || 1.4,
+          dashed: !!opts.dashed
+        });
+      }
+
+      function pushShadowRect(x0, y0, bw, bh, heightMm, strength = 0.13) {
+        // Directional shadow projection on floor z = 1mm
+        const shiftX = heightMm * 0.44;
+        const shiftY = heightMm * 0.30;
+        const base = [
+          xf.toWorld(x0, y0, 1),
+          xf.toWorld(x0 + bw, y0, 1),
+          xf.toWorld(x0 + bw, y0 + bh, 1),
+          xf.toWorld(x0, y0 + bh, 1)
+        ];
+        const cast = base.map((p) => [p[0] + shiftX, p[1] + shiftY, 1]);
+        shadows.push({
+          basePts: base.map((p) => camera.project(p[0], p[1], p[2])),
+          castPts: cast.map((p) => camera.project(p[0], p[1], p[2])),
+          strength
+        });
+      }
+
+      function pushPalletStack(px, py, pz, pw, pd, stackH, seed) {
+        const deckH = 110;
+        // Wooden slatted pallet base
+        pushBox(px, py, pz, pw, pd, deckH, { color: "#b99262", topColor: "#c8a373", strokeWidth: 0.75 });
+        const wrapped = seeded(seed * 7.3) > 0.76;
+        const boxW = pw * 0.46;
+        const boxD = pd * 0.46;
+        const gapX = pw * 0.04;
+        const gapY = pd * 0.04;
+        const layers = stackH > 720 ? 2 : 1;
+        const boxH = (stackH - deckH) / layers;
+        if (wrapped) {
+          pushBox(px + pw * 0.04, py + pd * 0.04, pz + deckH, pw * 0.92, pd * 0.92, stackH - deckH, {
+            color: "#e6ecf2",
+            topColor: "#f6f8fb",
+            wrap: true,
+            strokeWidth: 0.7
+          });
+          return;
+        }
+        for (let lv = 0; lv < layers; lv++) {
+          const zBase = pz + deckH + lv * boxH;
+          for (let gx = 0; gx < 2; gx++) {
+            for (let gy = 0; gy < 2; gy++) {
+              const s = seeded(seed + lv * 13 + gx * 3 + gy * 5);
+              if (lv === layers - 1 && s < 0.14) continue;
+              const tone = s > 0.5 ? "#d2b086" : "#c8a477";
+              pushBox(
+                px + gapX + gx * (boxW + gapX * 0.6),
+                py + gapY + gy * (boxD + gapY * 0.6),
+                zBase,
+                boxW,
+                boxD,
+                boxH * 0.96,
+                { color: tone, topColor: "#dec09a", tape: true, strokeWidth: 0.68 }
+              );
+            }
+          }
+        }
+      }
+
+      function pushPalletJack(jx, jy, scaleMm = 1) {
+        const s = scaleMm;
+        // Twin bright yellow forks
+        pushBox(jx, jy, 35, 160 * s, 960 * s, 60, { color: "#f5b82e", topColor: "#fcd34d", strokeWidth: 0.7 });
+        pushBox(jx + 330 * s, jy, 35, 160 * s, 960 * s, 60, { color: "#f5b82e", topColor: "#fcd34d", strokeWidth: 0.7 });
+        // Rear hydraulic body
+        pushBox(jx - 10 * s, jy + 920 * s, 40, 510 * s, 260 * s, 320, { color: "#eab308", topColor: "#facc15", strokeWidth: 0.75 });
+        // Black hydraulic cylinder + steering handle
+        pushCylinder(jx + 245 * s, jy + 1040 * s, 280, 55 * s, 260, "z", { color: "#334155" });
+        pushBox(jx + 220 * s, jy + 1020 * s, 500, 50 * s, 50 * s, 680, { color: "#1e293b", strokeWidth: 0.7 });
+        pushBox(jx + 110 * s, jy + 1005 * s, 1140, 270 * s, 75 * s, 55, { color: "#1e293b", strokeWidth: 0.7 });
+      }
+
+      // ---- Model builders by asset type ----
+      let labelZ = z + 150;
+
+      if (item.type === "swing_door") {
+        // Architectural open door leaf + floor swing arc
+        const leafThick = 55;
+        pushFloorQuad(0, 0, w, h, { fill: "rgba(37,99,235,0.04)", stroke: "rgba(59,130,246,0.45)", lineWidth: 1, dashed: true });
+        pushBox(w - leafThick, 0, 0, leafThick, h, Math.min(z, 2150), {
+          color: "#d4b48c",
+          topColor: "#e6caa4",
+          strokeWidth: 0.85
+        });
+        pushShadowRect(w - leafThick, 0, leafThick, h, Math.min(z, 2150), 0.1);
+        continue;
+      }
+
+      if (item.type === "office" || item.shape === "room") {
+        const wallT = clamp(Math.min(w, h) * 0.042, 110, 170);
+        const wallH = clamp(z, 2200, 3200);
+        const openings = typeof doorOpeningsFn === "function" ? doorOpeningsFn(item, doors) : [];
+        const wallCol = "#e3e1da";
+        const wallTop = "#f3f2ee";
+
+        pushShadowRect(0, 0, w, h, wallH * 0.9, 0.14);
+        pushFloorQuad(wallT * 0.5, wallT * 0.5, w - wallT, h - wallT, { fill: "#eef1f5", stroke: "#cbd5e1", lineWidth: 1 });
+
+        function addWallSegments(side, totalLen, makeSeg) {
+          const cuts = openings.filter((o) => o.side === side).sort((a, b) => a.from - b.from);
+          let cursor = 0;
+          const spans = [];
+          for (const cut of cuts) {
+            if (cut.from > cursor + 0.01) spans.push([cursor, cut.from]);
+            cursor = Math.max(cursor, cut.to);
+          }
+          if (cursor < 0.99) spans.push([cursor, 1]);
+          if (!spans.length) spans.push([0, 1]);
+          for (const [a, b] of spans) makeSeg(a * totalLen, (b - a) * totalLen);
+        }
+
+        // Back wall (top) with exterior windows
+        addWallSegments("top", w, (start, len) => {
+          pushBox(start, 0, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop });
+          if (len > 1400) {
+            const winCount = len > 3200 ? 2 : 1;
+            const winW = Math.min(1150, (len - 700) / winCount - 260);
+            for (let i = 0; i < winCount; i++) {
+              const wx = start + (len / (winCount + 1)) * (i + 1) - winW / 2;
+              pushBox(wx, -8, wallH * 0.36, winW, wallT + 16, wallH * 0.44, {
+                color: "#c8def0",
+                topColor: "#e2effa",
+                alpha: 0.92,
+                window: true,
+                stroke: "#64748b",
+                strokeWidth: 0.9
+              });
+            }
+          }
+        });
+
+        // Left wall with window
+        addWallSegments("left", h, (start, len) => {
+          pushBox(0, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop });
+          if (len > 1800) {
+            const winL = Math.min(1100, len * 0.38);
+            pushBox(-8, start + (len - winL) / 2, wallH * 0.36, wallT + 16, winL, wallH * 0.44, {
+              color: "#c8def0",
+              topColor: "#e2effa",
+              alpha: 0.92,
+              window: true,
+              stroke: "#64748b",
+              strokeWidth: 0.9
+            });
+          }
+        });
+
+        // Right wall (solid plaster with interior whiteboard)
+        addWallSegments("right", h, (start, len) => {
+          pushBox(w - wallT, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop });
+        });
+
+        // Front wall (bottom): Modern architectural glass partition with aluminum mullions!
+        const frontCuts = openings.filter((o) => o.side === "bottom");
+        const glassH = wallH * 0.94;
+        if (frontCuts.length) {
+          addWallSegments("bottom", w, (start, len) => {
+            pushBox(start, h - wallT, 0, len, wallT, 120, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
+            pushBox(start, h - wallT * 0.72, 120, len, wallT * 0.42, glassH - 220, {
+              color: "#b7d4ec",
+              topColor: "#dcebfb",
+              alpha: 0.34,
+              glass: true,
+              stroke: "#64748b",
+              strokeWidth: 0.85,
+              layer: 2
+            });
+            pushBox(start, h - wallT, glassH - 100, len, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
+          });
+        } else {
+          // Mullioned glass front partition across the entire front facade
+          const panels = clamp(Math.round(w / 1050), 2, 6);
+          const panelW = (w - wallT * 2) / panels;
+          pushBox(wallT, h - wallT, 0, w - wallT * 2, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
+          pushBox(wallT, h - wallT, glassH - 100, w - wallT * 2, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
+          for (let i = 0; i <= panels; i++) {
+            pushBox(wallT + i * panelW - 32, h - wallT, 0, 64, wallT, glassH, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
+          }
+          for (let i = 0; i < panels; i++) {
+            pushBox(wallT + i * panelW + 32, h - wallT * 0.68, 100, panelW - 64, wallT * 0.36, glassH - 200, {
+              color: "#b7d4ec",
+              topColor: "#dcebfb",
+              alpha: 0.32,
+              glass: true,
+              stroke: "rgba(100,116,139,0.5)",
+              strokeWidth: 0.75,
+              layer: 2
+            });
+          }
+        }
+
+        // Interior Office Furniture (desks, monitors, ergonomic chairs, filing cabinet)
+        const innerW = w - wallT * 2;
+        const innerH = h - wallT * 2;
+        if (innerW >= 1800 && innerH >= 1600) {
+          // Filing cabinet against back-right corner
+          pushBox(w - wallT - 540, wallT + 140, 0, 460, 820, 1750, { color: "#cbd5e1", topColor: "#e2e8f0" });
+          // Whiteboard on right interior wall
+          pushBox(w - wallT - 45, wallT + innerH * 0.34, 1100, 35, Math.min(1300, innerH * 0.42), 820, { color: "#ffffff", stroke: "#94a3b8" });
+
+          const deskCols = innerW >= 3400 ? 2 : 1;
+          const deskW = Math.min(1320, (innerW - 920) / deskCols);
+          const deskD = Math.min(720, innerH * 0.28);
+          const deskY = wallT + innerH * 0.42 - deskD / 2;
+          for (let d = 0; d < deskCols; d++) {
+            const dx = wallT + 260 + d * (deskW + 180);
+            // Desk tabletop & side pedestals
+            pushBox(dx, deskY, 0, 90, deskD, 720, { color: "#94a3b8" });
+            pushBox(dx + deskW - 90, deskY, 0, 90, deskD, 720, { color: "#94a3b8" });
+            pushBox(dx, deskY, 700, deskW, deskD, 55, { color: "#e8ecf2", topColor: "#f8fafc" });
+            // Monitor + keyboard
+            pushBox(dx + deskW * 0.28, deskY + deskD * 0.25, 755, deskW * 0.42, 48, 340, { color: "#334155", topColor: "#475569" });
+            pushBox(dx + deskW * 0.32, deskY + deskD * 0.62, 755, deskW * 0.34, 120, 22, { color: "#475569" });
+            // Office chair in front of desk
+            const chX = dx + deskW * 0.32;
+            const chY = deskY + deskD + 90;
+            pushBox(chX + 110, chY + 110, 0, 180, 180, 420, { color: "#475569" });
+            pushBox(chX, chY, 420, 400, 380, 70, { color: "#334155", topColor: "#475569" });
+            pushBox(chX + 20, chY + 320, 480, 360, 70, 420, { color: "#334155", topColor: "#475569" });
+          }
+        }
+        labelZ = wallH + 130;
+      } else if (item.type === "silk_printer") {
+        pushShadowRect(0, 0, w, h, z, 0.14);
+        const bodyCol = itemColor;
+        const steel = "#cbd5e1";
+        // Heavy steel base cabinet + blue frame
+        pushBox(w * 0.08, h * 0.12, 0, w * 0.80, h * 0.76, z * 0.46, { color: "#dbe3ee", topColor: "#edf2f7" });
+        pushBox(w * 0.06, h * 0.10, z * 0.44, w * 0.84, h * 0.80, z * 0.09, { color: bodyCol });
+        // Flat printing bed + white print sheet
+        pushBox(w * 0.16, h * 0.26, z * 0.53, w * 0.56, h * 0.54, z * 0.06, { color: "#475569", topColor: "#64748b" });
+        pushBox(w * 0.24, h * 0.34, z * 0.59, w * 0.40, h * 0.38, 18, { color: "#ffffff", stroke: "#94a3b8" });
+        if (!isVert) {
+          // Rear upright gantry column + cantilevered screen frame + squeegee carriage
+          pushBox(w * 0.14, h * 0.06, z * 0.52, w * 0.62, h * 0.22, z * 0.48, { color: bodyCol });
+          pushBox(w * 0.18, h * 0.24, z * 0.72, w * 0.54, h * 0.48, z * 0.08, { color: "#94a3b8", topColor: "#e2e8f0" });
+          pushBox(w * 0.23, h * 0.29, z * 0.74, w * 0.44, h * 0.38, z * 0.05, { color: "#93c5fd", alpha: 0.7 });
+          pushBox(w * 0.34, h * 0.32, z * 0.80, w * 0.22, h * 0.26, z * 0.20, { color: bodyCol });
+          // Side HMI console
+          pushBox(w * 0.84, h * 0.20, z * 0.26, w * 0.14, h * 0.44, z * 0.46, { color: steel, topColor: "#f1f5f9" });
+          pushBox(w * 0.87, h * 0.26, z * 0.50, w * 0.10, h * 0.26, z * 0.16, { color: "#1e3a5f", glow: "#60a5fa" });
+        } else {
+          pushBox(w * 0.06, h * 0.14, z * 0.52, w * 0.24, h * 0.62, z * 0.48, { color: bodyCol });
+          pushBox(w * 0.26, h * 0.18, z * 0.72, w * 0.48, h * 0.54, z * 0.08, { color: "#94a3b8", topColor: "#e2e8f0" });
+          pushBox(w * 0.34, h * 0.34, z * 0.80, w * 0.26, h * 0.22, z * 0.20, { color: bodyCol });
+          pushBox(w * 0.20, h * 0.84, z * 0.26, w * 0.44, h * 0.14, z * 0.46, { color: steel, topColor: "#f1f5f9" });
+        }
+        labelZ = z + 140;
+      } else if (item.type === "uv_dryer") {
+        pushShadowRect(0, 0, w, h, z * 0.88, 0.14);
+        const legT = Math.max(70, Math.min(w, h) * 0.11);
+        const beltZ = z * 0.40;
+        // 4 sturdy steel support legs
+        [[0.07, 0.12], [0.85, 0.12], [0.07, 0.78], [0.85, 0.78]].forEach(([rx, ry]) => {
+          pushBox(w * rx, h * ry, 0, legT, legT, beltZ, { color: "#64748b" });
+        });
+        if (!isVert) {
+          // Conveyor frame & dark belt entering/exiting tunnel
+          pushBox(0, h * 0.14, beltZ, w, h * 0.72, z * 0.10, { color: "#94a3b8", topColor: "#cbd5e1" });
+          pushBox(w * 0.02, h * 0.22, beltZ + z * 0.09, w * 0.96, h * 0.56, 32, { color: "#334155", topColor: "#475569" });
+          // Central insulated white-silver UV hood + blue accent stripe
+          pushBox(w * 0.22, h * 0.10, beltZ + z * 0.06, w * 0.56, h * 0.80, z * 0.54, { color: "#dce4ee", topColor: "#f1f5f9" });
+          pushBox(w * 0.22, h * 0.08, beltZ + z * 0.16, w * 0.56, h * 0.84, z * 0.14, { color: "#4d78b8" });
+          // Glowing UV tunnel opening
+          pushBox(w * 0.19, h * 0.25, beltZ + z * 0.11, w * 0.05, h * 0.50, z * 0.18, { color: "#f59e0b", glow: "#fde68a" });
+          pushBox(w * 0.76, h * 0.25, beltZ + z * 0.11, w * 0.05, h * 0.50, z * 0.18, { color: "#818cf8", glow: "#c4b5fd" });
+          // Cylindrical exhaust chimney duct on top
+          pushCylinder(w * 0.50, h * 0.50, beltZ + z * 0.60, Math.min(w, h) * 0.16, z * 0.28, "z", { color: "#cbd5e1" });
+        } else {
+          pushBox(w * 0.14, 0, beltZ, w * 0.72, h, z * 0.10, { color: "#94a3b8", topColor: "#cbd5e1" });
+          pushBox(w * 0.22, h * 0.02, beltZ + z * 0.09, w * 0.56, h * 0.96, 32, { color: "#334155", topColor: "#475569" });
+          pushBox(w * 0.10, h * 0.22, beltZ + z * 0.06, w * 0.80, h * 0.56, z * 0.54, { color: "#dce4ee", topColor: "#f1f5f9" });
+          pushBox(w * 0.08, h * 0.22, beltZ + z * 0.16, w * 0.84, h * 0.56, z * 0.14, { color: "#4d78b8" });
+          pushBox(w * 0.25, h * 0.19, beltZ + z * 0.11, w * 0.50, h * 0.05, z * 0.18, { color: "#f59e0b", glow: "#fde68a" });
+          pushCylinder(w * 0.50, h * 0.50, beltZ + z * 0.60, Math.min(w, h) * 0.16, z * 0.28, "z", { color: "#cbd5e1" });
+        }
+        labelZ = z * 1.12 + 120;
+      } else if (item.type === "foil_printer") {
+        pushShadowRect(0, 0, w, h, z, 0.14);
+        const baseW = isVert ? w * 0.78 : w * 0.68;
+        const baseH = isVert ? h * 0.68 : h * 0.78;
+        // Heavy brushed steel base cabinet
+        pushBox(w * 0.08, h * 0.10, 0, baseW, baseH, z * 0.45, { color: "#cfd8e3", topColor: "#e6ecf2" });
+        // Stamping bed platen
+        pushBox(w * 0.14, h * 0.20, z * 0.45, baseW * 0.78, baseH * 0.64, z * 0.08, { color: "#475569" });
+        // C-frame upright press column + overhead press head
+        pushBox(w * 0.16, h * 0.08, z * 0.45, baseW * 0.64, baseH * 0.30, z * 0.55, { color: "#cbd5e1", topColor: "#f1f5f9" });
+        pushBox(w * 0.16, h * 0.22, z * 0.70, baseW * 0.64, baseH * 0.50, z * 0.26, { color: "#94a3b8", topColor: "#e2e8f0" });
+        // Shimmering metallic gold foil supply spool!
+        pushCylinder(w * 0.06, h * 0.38, z * 0.78, Math.min(w, h) * 0.18, Math.min(w, h) * 0.34, isVert ? "y" : "x", { color: "#e5b94c" });
+        // Gold foil ribbon bar across head
+        pushBox(w * 0.12, h * 0.34, z * 0.64, baseW * 0.72, baseH * 0.14, z * 0.07, { color: "#eab308", topColor: "#fde047" });
+        // Side worktable extension
+        if (!isVert) {
+          pushBox(w * 0.78, h * 0.18, 0, 55, 55, z * 0.44, { color: "#64748b" });
+          pushBox(w * 0.94, h * 0.18, 0, 55, 55, z * 0.44, { color: "#64748b" });
+          pushBox(w * 0.78, h * 0.74, 0, 55, 55, z * 0.44, { color: "#64748b" });
+          pushBox(w * 0.94, h * 0.74, 0, 55, 55, z * 0.44, { color: "#64748b" });
+          pushBox(w * 0.76, h * 0.16, z * 0.44, w * 0.23, h * 0.64, 55, { color: "#e2e8f0", topColor: "#f8fafc" });
+        }
+        labelZ = z + 140;
+      } else if (item.type === "auto_printer") {
+        pushShadowRect(0, 0, w, h, z, 0.14);
+        pushBox(0, 0, 0, w, h, z * 0.38, { color: "#d5dde8", topColor: "#ecf1f7" });
+        if (!isVert) {
+          pushBox(w * 0.03, h * 0.22, z * 0.38, w * 0.94, h * 0.56, z * 0.09, { color: "#334155", topColor: "#475569" });
+          [0.13, 0.41, 0.69].forEach((pos) => {
+            pushBox(w * pos, h * 0.09, z * 0.47, w * 0.19, h * 0.82, z * 0.45, { color: itemColor });
+          });
+          pushBox(w * 0.02, h * 0.74, z * 0.38, w * 0.16, h * 0.24, z * 0.48, { color: "#cbd5e1", topColor: "#f1f5f9" });
+          pushCylinder(w * 0.09, h * 0.85, z * 0.86, 48, z * 0.24, "z", { color: "#22c55e" });
+        } else {
+          pushBox(w * 0.22, h * 0.03, z * 0.38, w * 0.56, h * 0.94, z * 0.09, { color: "#334155", topColor: "#475569" });
+          [0.13, 0.41, 0.69].forEach((pos) => {
+            pushBox(w * 0.09, h * pos, z * 0.47, w * 0.82, h * 0.19, z * 0.45, { color: itemColor });
+          });
+          pushCylinder(w * 0.85, h * 0.09, z * 0.86, 48, z * 0.24, "z", { color: "#22c55e" });
+        }
+        labelZ = z * 1.12 + 220;
+      } else if (item.type === "heat_dryer") {
+        pushShadowRect(0, 0, w, h, z, 0.14);
+        pushBox(w * 0.05, h * 0.05, 0, w * 0.90, h * 0.90, z * 0.82, { color: "#e5ddd1", topColor: "#f4efe8" });
+        pushBox(w * 0.10, h * 0.91, z * 0.12, w * 0.38, 45, z * 0.60, { color: itemColor });
+        pushBox(w * 0.52, h * 0.91, z * 0.12, w * 0.38, 45, z * 0.60, { color: itemColor });
+        pushCylinder(w * 0.30, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
+        pushCylinder(w * 0.70, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
+        labelZ = z * 1.12 + 200;
+      } else if (item.type === "workbench") {
+        const tableH = clamp(z, 760, 1050);
+        const gantryH = tableH + 680;
+        const leg = 65;
+        pushShadowRect(0, 0, w, h, gantryH * 0.72, 0.13);
+        // 4 dark steel legs
+        [[0.04, 0.06], [0.92, 0.06], [0.04, 0.86], [0.92, 0.86]].forEach(([rx, ry]) => {
+          pushBox(w * rx, h * ry, 0, leg, leg, tableH, { color: "#475569" });
+        });
+        // Lower shelf + boxes underneath
+        pushBox(w * 0.04, h * 0.08, tableH * 0.24, w * 0.92, h * 0.84, 38, { color: "#94a3b8" });
+        pushBox(w * 0.12, h * 0.18, tableH * 0.28, w * 0.26, h * 0.54, tableH * 0.42, { color: "#caa579", topColor: "#d9b990", tape: true });
+        pushBox(w * 0.44, h * 0.22, tableH * 0.28, w * 0.24, h * 0.48, tableH * 0.36, { color: "#d4b48c", topColor: "#e2c6a2", tape: true });
+        // Warm wood tabletop
+        pushBox(0, 0, tableH, w, h, 65, { color: "#cfb089", topColor: "#dfc39f" });
+        // Overhead packing gantry uprights & top shelf with shipping cartons
+        pushBox(w * 0.05, h * 0.08, tableH + 65, leg * 0.85, leg * 0.85, 620, { color: "#475569" });
+        pushBox(w * 0.91, h * 0.08, tableH + 65, leg * 0.85, leg * 0.85, 620, { color: "#475569" });
+        pushBox(w * 0.04, h * 0.06, gantryH - 35, w * 0.92, h * 0.36, 45, { color: "#cbd5e1", topColor: "#e2e8f0" });
+        pushBox(w * 0.12, h * 0.08, gantryH + 10, w * 0.24, h * 0.30, 260, { color: "#d4b48c", topColor: "#e2c6a2", tape: true });
+        pushBox(w * 0.62, h * 0.10, gantryH + 10, w * 0.22, h * 0.28, 220, { color: "#c9a478", topColor: "#d9b990", tape: true });
+        labelZ = gantryH + 180;
+      } else if (item.type === "storage_rack") {
+        // Multi-bay industrial pallet racking automatically tiled along the longer axis!
+        const rackH = clamp(z, 1600, 3200);
+        pushShadowRect(0, 0, w, h, rackH * 0.82, 0.14);
+        const longLen = isVert ? h : w;
+        const shortLen = isVert ? w : h;
+        const bayCount = clamp(Math.round(longLen / 1550), 1, 18);
+        const bayLen = longLen / bayCount;
+        const postT = clamp(shortLen * 0.09, 55, 110);
+        const levels = [0.06, 0.37, 0.68];
+        const beamH = 75;
+        const uprightCol = "#4b6584";
+        const beamCol = "#d9822b";
+
+        for (let b = 0; b <= bayCount; b++) {
+          const along = b * bayLen - (b === bayCount ? postT : 0);
+          if (!isVert) {
+            pushBox(along, 0, 0, postT, postT, rackH, { color: uprightCol, strokeWidth: 0.7 });
+            pushBox(along, h - postT, 0, postT, postT, rackH, { color: uprightCol, strokeWidth: 0.7 });
+          } else {
+            pushBox(0, along, 0, postT, postT, rackH, { color: uprightCol, strokeWidth: 0.7 });
+            pushBox(w - postT, along, 0, postT, postT, rackH, { color: uprightCol, strokeWidth: 0.7 });
+          }
+        }
+
+        for (let b = 0; b < bayCount; b++) {
+          const along = b * bayLen;
+          const bayInner = bayLen - postT * 1.1;
+          for (let lv = 0; lv < levels.length; lv++) {
+            const lz = rackH * levels[lv];
+            // Orange/amber horizontal load beams (front & back)
+            if (!isVert) {
+              pushBox(along, 0, lz, bayLen, postT * 0.75, beamH, { color: beamCol, topColor: "#f0a450", strokeWidth: 0.65 });
+              pushBox(along, h - postT * 0.75, lz, bayLen, postT * 0.75, beamH, { color: beamCol, topColor: "#f0a450", strokeWidth: 0.65 });
+              // Wooden pallet + cardboard boxes on this shelf bay
+              const pCount = bayInner > 1300 ? 2 : 1;
+              const pW = (bayInner - 80 * (pCount + 1)) / pCount;
+              for (let p = 0; p < pCount; p++) {
+                const seed = itemIndex * 97 + b * 17 + lv * 7 + p * 3;
+                if (lv === 2 && seeded(seed * 1.9) < 0.12) continue;
+                pushPalletStack(
+                  along + postT * 0.55 + 80 + p * (pW + 80),
+                  postT * 0.6,
+                  lz + beamH,
+                  Math.max(260, pW),
+                  Math.max(220, h - postT * 1.2),
+                  rackH * 0.25,
+                  seed
+                );
+              }
+            } else {
+              pushBox(0, along, lz, postT * 0.75, bayLen, beamH, { color: beamCol, topColor: "#f0a450", strokeWidth: 0.65 });
+              pushBox(w - postT * 0.75, along, lz, postT * 0.75, bayLen, beamH, { color: beamCol, topColor: "#f0a450", strokeWidth: 0.65 });
+              const pCount = bayInner > 1300 ? 2 : 1;
+              const pD = (bayInner - 80 * (pCount + 1)) / pCount;
+              for (let p = 0; p < pCount; p++) {
+                const seed = itemIndex * 97 + b * 17 + lv * 7 + p * 3;
+                if (lv === 2 && seeded(seed * 1.9) < 0.12) continue;
+                pushPalletStack(
+                  postT * 0.6,
+                  along + postT * 0.55 + 80 + p * (pD + 80),
+                  lz + beamH,
+                  Math.max(220, w - postT * 1.2),
+                  Math.max(260, pD),
+                  rackH * 0.25,
+                  seed
+                );
+              }
+            }
+          }
+        }
+        labelZ = rackH + 150;
+      } else if (item.type === "shipping_zone") {
+        // Crisp blue floor zone pad + stacked wooden pallets + yellow hand pallet jack!
+        pushFloorQuad(0, 0, w, h, { fill: "rgba(59, 130, 246, 0.06)", stroke: "#3b82f6", lineWidth: 2 });
+        const pW = clamp(Math.min(w, h) * 0.34, 720, 1120);
+        const pD = pW * 0.92;
+        const pad = Math.max(180, Math.min(w, h) * 0.08);
+        const palletSpots = [];
+        if (w >= pW * 2 + pad * 3 && h >= pD * 2 + pad * 3) {
+          palletSpots.push([pad, pad], [pad, h - pad - pD], [pad + pW + 180, pad]);
+          if (w >= pW * 3 + pad * 3) palletSpots.push([pad + pW + 180, h - pad - pD]);
+        } else {
+          palletSpots.push([pad, pad]);
+        }
+        palletSpots.forEach(([px, py], idx) => {
+          const stackH = idx === 2 ? 980 : 840;
+          pushShadowRect(px, py, pW, pD, stackH, 0.12);
+          pushPalletStack(px, py, 0, pW, pD, stackH, itemIndex * 31 + idx * 11 + (idx === 2 ? 4 : 0));
+        });
+        // Yellow hand pallet jack parked in the open corner of the shipping zone
+        if (w >= 1600 && h >= 1400) {
+          const jackScale = clamp(Math.min(w, h) / 2800, 0.72, 1.08);
+          const jx = w - pad - 560 * jackScale;
+          const jy = h - pad - 1180 * jackScale;
+          pushShadowRect(jx, jy, 500 * jackScale, 1100 * jackScale, 520, 0.09);
+          pushPalletJack(jx, jy, jackScale);
+        }
+        labelZ = 980;
+      } else if (item.type === "conveyor") {
+        const beltZ = clamp(z, 650, 1050);
+        pushShadowRect(0, 0, w, h, beltZ, 0.11);
+        const leg = 65;
+        if (!isVert) {
+          const legs = clamp(Math.round(w / 1200) + 1, 2, 8);
+          for (let i = 0; i < legs; i++) {
+            const lx = (w - leg) * (i / (legs - 1));
+            pushBox(lx, h * 0.08, 0, leg, leg, beltZ, { color: "#64748b" });
+            pushBox(lx, h * 0.92 - leg, 0, leg, leg, beltZ, { color: "#64748b" });
+          }
+          pushBox(0, 0, beltZ, w, h, 95, { color: "#94a3b8", topColor: "#cbd5e1" });
+          pushBox(20, h * 0.14, beltZ + 80, w - 40, h * 0.72, 32, { color: "#334155", topColor: "#475569" });
+        } else {
+          const legs = clamp(Math.round(h / 1200) + 1, 2, 8);
+          for (let i = 0; i < legs; i++) {
+            const ly = (h - leg) * (i / (legs - 1));
+            pushBox(w * 0.08, ly, 0, leg, leg, beltZ, { color: "#64748b" });
+            pushBox(w * 0.92 - leg, ly, 0, leg, leg, beltZ, { color: "#64748b" });
+          }
+          pushBox(0, 0, beltZ, w, h, 95, { color: "#94a3b8", topColor: "#cbd5e1" });
+          pushBox(w * 0.14, 20, beltZ + 80, w * 0.72, h - 40, 32, { color: "#334155", topColor: "#475569" });
+        }
+        labelZ = beltZ + 280;
+      } else if (item.type === "pallet") {
+        const stackH = clamp(z, 680, 1400);
+        pushShadowRect(0, 0, w, h, stackH, 0.12);
+        pushPalletStack(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, stackH, itemIndex * 19 + 2);
+        labelZ = stackH + 220;
+      } else if (item.type === "compressor") {
+        pushShadowRect(0, 0, w, h, z, 0.13);
+        pushBox(w * 0.08, h * 0.12, 0, w * 0.84, h * 0.76, z * 0.18, { color: "#475569" });
+        pushCylinder(w * 0.50, h * 0.50, z * 0.48, Math.min(w, h) * 0.30, Math.max(w, h) * 0.76, isVert ? "y" : "x", { color: itemColor });
+        pushBox(w * 0.32, h * 0.30, z * 0.72, w * 0.36, h * 0.36, z * 0.28, { color: "#334155", topColor: "#64748b" });
+        labelZ = z + 220;
+      } else if (item.type === "entrance" || item.shape === "entry") {
+        pushFloorQuad(0, 0, w, h, { fill: "rgba(37, 99, 235, 0.10)", stroke: "#2563eb", lineWidth: 1.5 });
+        const post = Math.max(120, Math.min(w, h) * 0.42);
+        const portalH = clamp(z, 2000, 2600);
+        if (!isVert) {
+          pushBox(0, (h - post) / 2, 0, post, post, portalH, { color: "#3b82f6" });
+          pushBox(w - post, (h - post) / 2, 0, post, post, portalH, { color: "#3b82f6" });
+          pushBox(0, (h - post) / 2, portalH - 130, w, post, 130, { color: "#2563eb", topColor: "#60a5fa" });
+        } else {
+          pushBox((w - post) / 2, 0, 0, post, post, portalH, { color: "#3b82f6" });
+          pushBox((w - post) / 2, h - post, 0, post, post, portalH, { color: "#3b82f6" });
+          pushBox((w - post) / 2, 0, portalH - 130, post, h, 130, { color: "#2563eb", topColor: "#60a5fa" });
+        }
+        labelZ = portalH + 220;
+      } else if (item.shape === "wall") {
+        const openings = typeof doorOpeningsFn === "function" ? doorOpeningsFn(item, doors) : [];
+        const wallH = clamp(z, 1800, 3000);
+        const cuts = openings.sort((a, b) => a.from - b.from);
+        let cursor = 0;
+        const spans = [];
+        for (const cut of cuts) {
+          if (cut.from > cursor + 0.01) spans.push([cursor, cut.from]);
+          cursor = Math.max(cursor, cut.to);
+        }
+        if (cursor < 0.99) spans.push([cursor, 1]);
+        if (!spans.length) spans.push([0, 1]);
+        for (const [a, b] of spans) {
+          if (isVert) {
+            pushBox(0, a * h, 0, w, (b - a) * h, wallH, { color: "#dfe3e8", topColor: "#f1f3f6" });
+            pushShadowRect(0, a * h, w, (b - a) * h, wallH * 0.75, 0.11);
+          } else {
+            pushBox(a * w, 0, 0, (b - a) * w, h, wallH, { color: "#dfe3e8", topColor: "#f1f3f6" });
+            pushShadowRect(a * w, 0, (b - a) * w, h, wallH * 0.75, 0.11);
+          }
+        }
+        labelZ = wallH + 200;
+      } else if (item.shape === "pillar") {
+        const pilH = clamp(z, 2200, 3400);
+        pushShadowRect(0, 0, w, h, pilH * 0.8, 0.13);
+        pushBox(0, 0, 0, w, h, 140, { color: "#94a3b8" });
+        pushBox(w * 0.08, h * 0.08, 140, w * 0.84, h * 0.84, pilH - 140, { color: "#cbd5e1", topColor: "#e2e8f0" });
+        labelZ = pilH + 220;
+      } else if (item.shape === "zone") {
+        pushFloorQuad(0, 0, w, h, {
+          fill: shadeColor(itemColor, 0.82, 0.35),
+          stroke: itemColor,
+          lineWidth: 1.8,
+          dashed: true
+        });
+        labelZ = 240;
+      } else {
+        // Generic industrial machine fallback
+        pushShadowRect(0, 0, w, h, z, 0.13);
+        pushBox(0, 0, 0, w, h, z, { color: itemColor });
+        labelZ = z + 220;
+      }
+
+      const anchorWorld = xf.toWorld(w / 2, h / 2, labelZ);
+      const anchorPt = camera.project(anchorWorld[0], anchorWorld[1], anchorWorld[2]);
+      const floorCorners = [
+        xf.toWorld(0, 0, 4),
+        xf.toWorld(w, 0, 4),
+        xf.toWorld(w, h, 4),
+        xf.toWorld(0, h, 4)
+      ].map((p) => camera.project(p[0], p[1], p[2]));
+
+      labelAnchors.push({
+        item,
+        x: anchorPt.x,
+        y: anchorPt.y,
+        depth: anchorPt.depth,
+        floorCorners
+      });
+    }
+
+    // Back-to-front painter's sort (layer first only for front glass walls relative to same depth,
+    // actually sorting primarily by depth keeps glass walls behind foreground objects cleanly!)
+    primitives.sort((a, b) => (a.sortKey - b.sortKey) || (a.layer - b.layer));
+
+    return { primitives, shadows, floorPads, labelAnchors };
+  }
+
+  function drawFloorSlab(ctx, layout, camera) {
+    const fw = camera.floorW;
+    const fh = camera.floorH;
+    const slabH = 190;
+    const topPts = [
+      camera.project(0, 0, 0),
+      camera.project(fw, 0, 0),
+      camera.project(fw, fh, 0),
+      camera.project(0, fh, 0)
+    ];
+    const botPts = [
+      camera.project(0, 0, -slabH),
+      camera.project(fw, 0, -slabH),
+      camera.project(fw, fh, -slabH),
+      camera.project(0, fh, -slabH)
+    ];
+
+    // Soft studio drop shadow underneath raised floor slab
+    ctx.save();
+    ctx.shadowColor = "rgba(30, 50, 82, 0.18)";
+    ctx.shadowBlur = 28 * clamp(camera.zoom, 0.5, 1.5);
+    ctx.shadowOffsetX = 6;
+    ctx.shadowOffsetY = 14;
+    ctx.beginPath();
+    ctx.moveTo(botPts[0].x, botPts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(botPts[i].x, botPts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fill();
+    ctx.restore();
+
+    // Raised slab bevel side edges (only visible front-facing edges via signed screen cross product)
+    const edges = [
+      { a: 1, b: 0, n: [0, -1, 0] },
+      { a: 2, b: 1, n: [1, 0, 0] },
+      { a: 3, b: 2, n: [0, 1, 0] },
+      { a: 0, b: 3, n: [-1, 0, 0] }
+    ];
+    for (const e of edges) {
+      const p0 = topPts[e.a];
+      const p1 = topPts[e.b];
+      const p2 = botPts[e.b];
+      const p3 = botPts[e.a];
+      if (screenCross2D(p0, p1, p2) <= 0) continue;
+      const rn = camera.rotateNormal(e.n[0], e.n[1], 0);
+      const lit = rn[0] * LIGHT[0] + rn[1] * LIGHT[1];
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fillStyle = lit > 0 ? "#dde4ee" : "#cbd5e1";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.52)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Main bright warm-white studio floor surface
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(topPts[0].x, topPts[0].y, topPts[2].x, topPts[2].y);
+    grad.addColorStop(0, "#fafbfc");
+    grad.addColorStop(1, "#f1f4f8");
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Architectural 450mm floor grid lines
+    ctx.save();
+    ctx.clip();
+    const step = layout.cols > 50 || layout.rows > 50 ? 2 : 1;
+    ctx.beginPath();
+    for (let c = step; c < layout.cols; c += step) {
+      const xMm = c * GRID_MM;
+      const a = camera.project(xMm, 0, 0);
+      const b = camera.project(xMm, fh, 0);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (let r = step; r < layout.rows; r += step) {
+      const yMm = r * GRID_MM;
+      const a = camera.project(0, yMm, 0);
+      const b = camera.project(fw, yMm, 0);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
+    ctx.lineWidth = clamp(0.75 * camera.zoom, 0.5, 1);
+    ctx.stroke();
+
+    // Subtle 5-cell major grid lines
+    ctx.beginPath();
+    for (let c = 5; c < layout.cols; c += 5) {
+      const xMm = c * GRID_MM;
+      const a = camera.project(xMm, 0, 0);
+      const b = camera.project(xMm, fh, 0);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (let r = 5; r < layout.rows; r += 5) {
+      const yMm = r * GRID_MM;
+      const a = camera.project(0, yMm, 0);
+      const b = camera.project(fw, yMm, 0);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.20)";
+    ctx.lineWidth = clamp(0.95 * camera.zoom, 0.6, 1.2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Crisp architectural outer perimeter border
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+    ctx.closePath();
+    ctx.strokeStyle = "#526075";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  function drawBoxPrimitive(ctx, prim, camera) {
+    const pts = prim.pts;
+    const lw = clamp(prim.strokeWidth * camera.zoom, 0.55, 1.35);
+
+    for (const face of BOX_FACES) {
+      const p0 = pts[face.idx[0]];
+      const p1 = pts[face.idx[1]];
+      const p2 = pts[face.idx[2]];
+      const p3 = pts[face.idx[3]];
+      // Screen-space back-face culling (all outward faces wound with positive cross product)
+      const area = screenCross2D(p0, p1, p2);
+      if (area <= 0) continue;
+
+      const worldN = prim.xf.dirWorld(face.n[0], face.n[1], face.n[2]);
+      const camN = camera.rotateNormal(worldN[0], worldN[1], worldN[2]);
+      const dot = camN[0] * LIGHT[0] + camN[1] * LIGHT[1] + camN[2] * LIGHT[2];
+
+      let fill;
+      if (face.kind === "top" && prim.topColor) {
+        fill = shadeColor(prim.topColor, 0.04, prim.alpha);
+      } else {
+        const shade = face.kind === "top" ? 0.14 : (dot * 0.22 - 0.04);
+        fill = shadeColor(prim.color, shade, prim.alpha);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      if (prim.glow) {
+        ctx.fillStyle = prim.glow;
+        ctx.globalAlpha = 0.55;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // Cardboard box packing tape line across top face
+      if (prim.tape && face.kind === "top") {
+        const mx0 = (p0.x + p3.x) / 2;
+        const my0 = (p0.y + p3.y) / 2;
+        const mx1 = (p1.x + p2.x) / 2;
+        const my1 = (p1.y + p2.y) / 2;
+        ctx.beginPath();
+        ctx.moveTo(mx0, my0);
+        ctx.lineTo(mx1, my1);
+        ctx.strokeStyle = "rgba(246, 232, 206, 0.85)";
+        ctx.lineWidth = clamp(2.1 * camera.zoom, 1, 3.2);
+        ctx.stroke();
+      }
+
+      // Frosted glass diagonal specular sheen
+      if ((prim.glass || prim.window) && face.kind !== "top") {
+        ctx.beginPath();
+        ctx.moveTo(p0.x + (p1.x - p0.x) * 0.25, p0.y + (p1.y - p0.y) * 0.25);
+        ctx.lineTo(p3.x + (p2.x - p3.x) * 0.55, p3.y + (p2.y - p3.y) * 0.55);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.lineWidth = clamp(2 * camera.zoom, 1, 3);
+        ctx.stroke();
+      }
+
+      // Crisp architectural ink outline
+      if (prim.stroke) {
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.closePath();
+        ctx.strokeStyle = prim.stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawCylinderPrimitive(ctx, prim, camera) {
+    const { pA, pB } = prim;
+    const n = pA.length;
+    const lw = clamp(0.8 * camera.zoom, 0.5, 1.2);
+    // Draw side quads sorted back-to-front
+    const quads = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const d = (pA[i].depth + pA[j].depth + pB[i].depth + pB[j].depth) * 0.25;
+      quads.push({ i, j, d });
+    }
+    quads.sort((a, b) => a.d - b.d);
+    for (const q of quads) {
+      const shade = Math.cos((q.i / n) * Math.PI * 2) * 0.20;
+      ctx.beginPath();
+      ctx.moveTo(pA[q.i].x, pA[q.i].y);
+      ctx.lineTo(pA[q.j].x, pA[q.j].y);
+      ctx.lineTo(pB[q.j].x, pB[q.j].y);
+      ctx.lineTo(pB[q.i].x, pB[q.i].y);
+      ctx.closePath();
+      ctx.fillStyle = shadeColor(prim.color, shade, 1);
+      ctx.fill();
+    }
+    // End cap closest to camera
+    const avgA = pA.reduce((s, p) => s + p.depth, 0) / n;
+    const avgB = pB.reduce((s, p) => s + p.depth, 0) / n;
+    const cap = avgB >= avgA ? pB : pA;
+    ctx.beginPath();
+    ctx.moveTo(cap[0].x, cap[0].y);
+    for (let i = 1; i < n; i++) ctx.lineTo(cap[i].x, cap[i].y);
+    ctx.closePath();
+    ctx.fillStyle = shadeColor(prim.color, 0.16, 1);
+    ctx.fill();
+    ctx.strokeStyle = prim.stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  function drawPillLabel(ctx, anchor, isSelected, stemToY = null) {
+    const text = (anchor.item.locked ? "🔒 " : "") + anchor.item.name;
+    ctx.save();
+    ctx.font = '700 10.5px "Pretendard Variable", Pretendard, "Noto Sans KR", -apple-system, sans-serif';
+    const textW = ctx.measureText(text).width;
+    const padX = 7;
+    const pillW = textW + padX * 2;
+    const pillH = 19;
+    const x = Math.round(anchor.x - pillW / 2);
+    const y = Math.round(anchor.y - pillH / 2);
+    const r = 9.5;
+
+    if (stemToY !== null && Math.abs(stemToY - anchor.y) > 16) {
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y + (stemToY > anchor.y ? pillH / 2 : -pillH / 2));
+      ctx.lineTo(anchor.x, stemToY);
+      ctx.strokeStyle = isSelected ? "rgba(37, 99, 235, 0.45)" : "rgba(51, 65, 85, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    ctx.shadowColor = isSelected ? "rgba(37, 99, 235, 0.26)" : "rgba(15, 34, 64, 0.16)";
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 2;
+
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + pillW - r, y);
+    ctx.quadraticCurveTo(x + pillW, y, x + pillW, y + r);
+    ctx.lineTo(x + pillW, y + pillH - r);
+    ctx.quadraticCurveTo(x + pillW, y + pillH, x + pillW - r, y + pillH);
+    ctx.lineTo(x + r, y + pillH);
+    ctx.quadraticCurveTo(x, y + pillH, x, y + pillH - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    ctx.fillStyle = isSelected ? "#eff6ff" : "rgba(255, 255, 255, 0.96)";
+    ctx.fill();
+
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = isSelected ? "#2563eb" : "rgba(15, 34, 64, 0.16)";
+    ctx.lineWidth = isSelected ? 1.5 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = isSelected ? "#1d4ed8" : "#0f172a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, anchor.x, anchor.y + 0.5);
+    ctx.restore();
+
+    return { x, y, w: pillW, h: pillH };
+  }
+
+  function pointInQuad(px, py, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i].x, yi = pts[i].y;
+      const xj = pts[j].x, yj = pts[j].y;
+      const intersect = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function createRenderer(canvasEl) {
+    let lastHitBoxes = [];
+    let lastScreenMap = new Map();
+
+    function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
+      if (!canvasEl) return;
+      const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      const cssW = Math.max(320, Math.round(canvasEl.clientWidth || canvasEl.parentElement?.clientWidth || 900));
+      const cssH = Math.max(320, Math.round(canvasEl.clientHeight || canvasEl.parentElement?.clientHeight || 580));
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      if (canvasEl.width !== targetW || canvasEl.height !== targetH) {
+        canvasEl.width = targetW;
+        canvasEl.height = targetH;
+      }
+
+      const ctx = canvasEl.getContext("2d");
+      if (!ctx) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Clean bright architectural studio backdrop
+      const bg = ctx.createRadialGradient(cssW * 0.5, cssH * 0.42, 40, cssW * 0.5, cssH * 0.5, Math.max(cssW, cssH) * 0.72);
+      bg.addColorStop(0, "#ffffff");
+      bg.addColorStop(0.68, "#f5f8fc");
+      bg.addColorStop(1, "#eaeff6");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      const camera = createCamera(layout, cssW, cssH, view3d, zoom);
+      canvasEl.dataset.viewYaw = `${Number(view3d?.yaw || 0).toFixed(1)}`;
+      canvasEl.dataset.viewTilt = `${Number(view3d?.tilt || 54).toFixed(1)}`;
+      canvasEl.dataset.zoom = `${Number(zoom || 1).toFixed(3)}`;
+
+      // 1. Raised architectural floor slab + grid
+      drawFloorSlab(ctx, layout, camera);
+
+      // 2. Build all 3D models
+      const { primitives, shadows, floorPads, labelAnchors } = buildSceneGeometry(layout, camera, doorOpenings);
+
+      // 3. Soft directional ground shadows (feathered two-pass studio projection)
+      for (const sh of shadows) {
+        ctx.beginPath();
+        ctx.moveTo(sh.castPts[0].x, sh.castPts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(sh.castPts[i].x, sh.castPts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(30, 50, 82, ${(sh.strength * 0.72).toFixed(3)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo((sh.basePts[0].x + sh.castPts[0].x) * 0.5, (sh.basePts[0].y + sh.castPts[0].y) * 0.5);
+        for (let i = 1; i < 4; i++) {
+          ctx.lineTo((sh.basePts[i].x + sh.castPts[i].x) * 0.5, (sh.basePts[i].y + sh.castPts[i].y) * 0.5);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(25, 42, 70, ${(sh.strength * 0.55).toFixed(3)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(sh.basePts[0].x, sh.basePts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(sh.basePts[i].x, sh.basePts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(25, 42, 70, 0.12)";
+        ctx.fill();
+      }
+
+      // 4. Floor pads & selection halos
+      for (const pad of floorPads) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pad.pts[i].x, pad.pts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = pad.fill;
+        ctx.fill();
+        if (pad.stroke) {
+          if (pad.dashed) ctx.setLineDash([5, 3]);
+          ctx.strokeStyle = pad.stroke;
+          ctx.lineWidth = pad.lineWidth;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      for (const anchor of labelAnchors) {
+        if (!selectedIds?.has(anchor.item.id)) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(anchor.floorCorners[0].x, anchor.floorCorners[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(anchor.floorCorners[i].x, anchor.floorCorners[i].y);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
+        ctx.fill();
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. All 3D primitives back-to-front + track screen bounding boxes per item for hit-testing
+      const boundsById = new Map();
+      function expandBounds(id, pts, depth) {
+        let b = boundsById.get(id);
+        if (!b) {
+          b = { id, minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, maxDepth: -Infinity };
+          boundsById.set(id, b);
+        }
+        for (const p of pts) {
+          if (p.x < b.minX) b.minX = p.x;
+          if (p.y < b.minY) b.minY = p.y;
+          if (p.x > b.maxX) b.maxX = p.x;
+          if (p.y > b.maxY) b.maxY = p.y;
+        }
+        if (depth > b.maxDepth) b.maxDepth = depth;
+      }
+
+      for (const prim of primitives) {
+        if (prim.kind === "box") {
+          drawBoxPrimitive(ctx, prim, camera);
+          expandBounds(prim.itemId, prim.pts, prim.sortKey);
+        } else if (prim.kind === "cylinder") {
+          drawCylinderPrimitive(ctx, prim, camera);
+          expandBounds(prim.itemId, prim.pA, prim.sortKey);
+          expandBounds(prim.itemId, prim.pB, prim.sortKey);
+        }
+      }
+
+      // 6. Crisp floating white pill labels (gentle de-overlap so adjacent labels stay readable)
+      const visibleLabels = labelAnchors
+        .filter((a) => (a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id))
+        .sort((a, b) => a.depth - b.depth);
+
+      const placedPills = [];
+      const offsets = [0, -19, 17, -36];
+      for (const anchor of visibleLabels) {
+        const isSel = !!selectedIds?.has(anchor.item.id);
+        let drawY = anchor.y;
+        for (const dy of offsets) {
+          const candY = anchor.y + dy;
+          const hit = placedPills.find((p) => Math.abs(p.cx - anchor.x) < 54 && Math.abs(p.cy - candY) < 19);
+          if (!hit) {
+            drawY = candY;
+            break;
+          }
+          drawY = candY;
+        }
+        const rect = drawPillLabel(ctx, { ...anchor, y: drawY }, isSel, anchor.y);
+        placedPills.push({ cx: anchor.x, cy: drawY, rect, id: anchor.item.id });
+      }
+
+      // Save hit boxes (front-to-back) and screen rects for click selection & verification
+      lastHitBoxes = labelAnchors
+        .map((a) => {
+          const box = boundsById.get(a.item.id);
+          return {
+            id: a.item.id,
+            type: a.item.type,
+            floorCorners: a.floorCorners,
+            box,
+            depth: box ? box.maxDepth : a.depth
+          };
+        })
+        .sort((a, b) => b.depth - a.depth);
+
+      lastScreenMap = new Map();
+      for (const h of lastHitBoxes) {
+        if (h.box) {
+          lastScreenMap.set(h.id, {
+            id: h.id,
+            type: h.type,
+            x: Number(h.box.minX.toFixed(1)),
+            y: Number(h.box.minY.toFixed(1)),
+            width: Number((h.box.maxX - h.box.minX).toFixed(1)),
+            height: Number((h.box.maxY - h.box.minY).toFixed(1))
+          });
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function hitTest(localX, localY) {
+      for (const h of lastHitBoxes) {
+        if (pointInQuad(localX, localY, h.floorCorners)) return h.id;
+        if (h.box && localX >= h.box.minX - 4 && localX <= h.box.maxX + 4 && localY >= h.box.minY - 4 && localY <= h.box.maxY + 4) {
+          return h.id;
+        }
+      }
+      return null;
+    }
+
+    return {
+      render,
+      hitTest,
+      getScreenBounds: (id) => lastScreenMap.get(id) || null,
+      getAllScreenBounds: () => [...lastScreenMap.values()]
+    };
+  }
+
+  global.SeungjinFloorPlan3D = {
+    createCamera,
+    buildSceneGeometry,
+    createRenderer
+  };
+})(typeof window !== "undefined" ? window : globalThis);

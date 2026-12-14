@@ -36,6 +36,8 @@
     const availH = Math.max(160, vpH - 104);
 
     if (mode === "3d") {
+      const availW3d = Math.max(180, vpW - 56);
+      const availH3d = Math.max(180, vpH - 56);
       const cell3d = 18;
       const w3d = Math.max(1, cols) * cell3d;
       const h3d = Math.max(1, rows) * cell3d;
@@ -43,9 +45,9 @@
       const tiltRad = ((Number(view3d?.tilt) || 54) * Math.PI) / 180;
       const cosY = Math.abs(Math.cos(yawRad));
       const sinY = Math.abs(Math.sin(yawRad));
-      const projW = w3d * cosY + h3d * sinY + 48;
-      const projH = (w3d * sinY + h3d * cosY) * Math.max(0.25, Math.cos(tiltRad)) + 130;
-      const raw = Math.min(availW / projW, availH / projH, 1.15);
+      const projW = w3d * cosY + h3d * sinY + 24;
+      const projH = (w3d * sinY + h3d * cosY) * Math.max(0.25, Math.cos(tiltRad)) + 84;
+      const raw = Math.min(availW3d / projW, availH3d / projH, 1.15);
       return clamp(Math.floor(raw * 100) / 100, 0.25, 1.15);
     }
 
@@ -994,6 +996,7 @@
     let hasUnsavedChanges = false;
     let layout = sanitizeLayout(createStarterLayout());
     let editCount = 0;
+    let renderer3d = null;
 
     function markDirty() {
       editCount++;
@@ -1648,7 +1651,22 @@
       return `${move} perspective(1400px) scale(${zoom}) rotateX(${view3d.tilt}deg) rotateZ(${view3d.yaw}deg)`;
     }
 
+    function render3dCanvas() {
+      if (!renderer3d) return;
+      renderer3d.render({
+        layout,
+        view3d,
+        zoom,
+        selectedIds,
+        doorOpenings
+      });
+    }
+
     function updateView() {
+      if (mode === "3d" && renderer3d) {
+        render3dCanvas();
+        return;
+      }
       const scene = rootEl.querySelector(".fp-board-wrap, .fp-3d-scene");
       if (!scene) return;
       scene.style.transform = viewTransform();
@@ -1684,6 +1702,17 @@
       const heightPx = layout.rows * BASE_CELL_PX;
 
       if (mode === "3d") {
+        if (global.SeungjinFloorPlan3D?.createRenderer) {
+          let canvas = vp.querySelector("[data-fp-3d-canvas]");
+          if (!canvas) {
+            vp.innerHTML = '<canvas class="fp-3d-canvas" data-fp-3d-canvas aria-label="3D 현장 도면"></canvas>';
+            canvas = vp.querySelector("[data-fp-3d-canvas]");
+            renderer3d = canvas ? global.SeungjinFloorPlan3D.createRenderer(canvas) : null;
+          }
+          render3dCanvas();
+          return;
+        }
+        renderer3d = null;
         const cell3d = 18;
         const w3d = layout.cols * cell3d;
         const h3d = layout.rows * cell3d;
@@ -1716,6 +1745,7 @@
         return;
       }
 
+      renderer3d = null;
       const itemsHtml = layout.items.map((item) => {
         const { left, top } = canvasPosition(item, BASE_CELL_PX);
         const w = Math.max(8, mmToPx(item.w));
@@ -2255,11 +2285,18 @@
           const prevZoom = zoom;
           const nextZoom = computeWheelZoom(prevZoom, dy, { ctrlKey: event.ctrlKey, metaKey: event.metaKey });
           if (nextZoom !== prevZoom) {
-            const rect = scene.getBoundingClientRect();
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-            const offsetX = (event.clientX - centerX) / cssScale;
-            const offsetY = (event.clientY - centerY) / cssScale;
+            let offsetX;
+            let offsetY;
+            if (mode === "3d" && renderer3d) {
+              offsetX = (event.clientX - (frame.left + frame.width / 2)) / cssScale - view.x;
+              offsetY = (event.clientY - (frame.top + frame.height / 2)) / cssScale - view.y;
+            } else {
+              const rect = scene.getBoundingClientRect();
+              const centerX = rect.left + rect.width / 2;
+              const centerY = rect.top + rect.height / 2;
+              offsetX = (event.clientX - centerX) / cssScale;
+              offsetY = (event.clientY - centerY) / cssScale;
+            }
             const nextPan = computeZoomPan(view, prevZoom, nextZoom, offsetX, offsetY);
             view.x = nextPan.x;
             view.y = nextPan.y;
@@ -2486,6 +2523,21 @@
             markDirty();
             renderAll();
             setStatus(`선택 항목 ${picked.length}개를 ${nextLock ? "모두 잠갔습니다" : "잠금 해제했습니다"}.`);
+          }
+          return;
+        }
+
+        const canvas3d = event.target.closest("[data-fp-3d-canvas]");
+        if (canvas3d && renderer3d) {
+          const rect = canvas3d.getBoundingClientRect();
+          const hitId = renderer3d.hitTest(event.clientX - rect.left, event.clientY - rect.top);
+          if (hitId) {
+            if (event.shiftKey) toggleSelection(hitId);
+            else setSelection([hitId]);
+            renderAll();
+          } else if (selectedIds.size) {
+            clearSelection();
+            renderAll();
           }
           return;
         }
@@ -2923,6 +2975,7 @@
           lastVpW = w;
           lastVpH = h;
           if (!userAdjustedZoom) applyFitZoom({ resetPan: false, clearManual: false });
+          else if (mode === "3d" && renderer3d) render3dCanvas();
         });
         ro.observe(vp);
       }
@@ -2940,7 +2993,8 @@
       reload: () => loadFromServer({ planKey: currentPlanKey, force: true }),
       save: (opts) => saveToServer(opts),
       print: () => printFloorPlan(),
-      getLayout: () => layout
+      getLayout: () => layout,
+      get3dBounds: (id) => (id ? renderer3d?.getScreenBounds?.(id) || null : renderer3d?.getAllScreenBounds?.() || [])
     };
     rootEl.__fpApi = api;
     return api;
