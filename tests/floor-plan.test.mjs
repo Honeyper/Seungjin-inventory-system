@@ -437,19 +437,32 @@ test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구�
 
   const layout = createStarterLayout();
   layout.items.push(
-    { id: "fp-foil", type: "foil_printer", name: "박 인쇄기", x: 11250, y: 3600, w: 1350, h: 900, z: 1600, color: "#7C3AED", shape: "machine", note: "" },
-    { id: "fp-long-rack", type: "storage_rack", name: "보관 구역 B", x: 900, y: 7650, w: 10800, h: 900, z: 2200, color: "#0D9488", shape: "zone", note: "" }
+    { id: "fp-foil", type: "foil_printer", name: "박 인쇄기 1", x: 11250, y: 3600, w: 1350, h: 900, z: 1600, color: "#D4A646", shape: "machine", note: "" },
+    { id: "fp-flame", type: "flame_treater", name: "화염 처리기 1", x: 5400, y: 4500, w: 2700, h: 900, z: 1400, color: "#5C8A6E", shape: "machine", note: "" },
+    { id: "fp-auto", type: "auto_printer", name: "자동 인쇄기 1", x: 450, y: 7650, w: 2250, h: 1350, z: 1800, color: "#1D4ED8", shape: "machine", note: "" },
+    { id: "fp-pal-empty", type: "pallet", name: "파레트", x: 3150, y: 7650, w: 1350, h: 1350, z: 180, color: "#475569", shape: "zone", note: "" },
+    { id: "fp-pal-stack", type: "stacked_pallet", name: "적재 파레트 (6층)", x: 4950, y: 7650, w: 1350, h: 1350, z: 1650, color: "#D97706", shape: "zone", note: "" },
+    { id: "fp-long-rack", type: "storage_rack", name: "보관 구역 B", x: 6750, y: 8100, w: 7200, h: 900, z: 2200, color: "#0D9488", shape: "zone", note: "" }
   );
   const cam = createCamera(layout, 960, 600, { x: 0, y: 0, yaw: -40, tilt: 54 }, 0.85);
   const scene = buildSceneGeometry(layout, cam, doorOpenings);
 
   // Rich multi-part geometry + shadows + floor pads + pill labels
-  assert.ok(scene.primitives.length > 120, `expected rich 3D geometry primitives, got ${scene.primitives.length}`);
-  assert.ok(scene.shadows.length >= 10);
+  assert.ok(scene.primitives.length > 250, `expected rich 3D geometry primitives, got ${scene.primitives.length}`);
+  assert.ok(scene.shadows.length >= 14);
   assert.ok(scene.floorPads.length >= 2);
   assert.ok(scene.primitives.some((p) => p.glass), "office glass partition should exist");
   assert.ok(scene.primitives.some((p) => p.tape), "taped cardboard boxes should exist");
+  assert.ok(scene.primitives.some((p) => p.waffle), "dark molded plastic pallet waffle deck should exist");
+  assert.ok(scene.primitives.some((p) => p.vent), "UV dryer ventilated doors should exist");
+  assert.ok(scene.primitives.some((p) => p.warning), "UV dryer warning decal should exist");
   assert.ok(scene.primitives.some((p) => p.kind === "cylinder"), "cylindrical exhaust / gold foil roll should exist");
+  assert.ok(scene.primitives.some((p) => p.kind === "tube" && p.corrugated), "corrugated exhaust ducts should exist");
+  assert.ok(scene.primitives.some((p) => p.kind === "wheel" && p.spokes >= 4), "handwheel & rotary dial should exist");
+  // ASSET_CATALOG includes new flame_treater & stacked_pallet
+  const types = sandbox.SeungjinFloorPlan.ASSET_CATALOG.map((a) => a.type);
+  assert.ok(types.includes("flame_treater"));
+  assert.ok(types.includes("stacked_pallet"));
   // Primitives are strictly sorted back-to-front by sortKey
   for (let i = 1; i < scene.primitives.length; i++) {
     assert.ok(scene.primitives[i].sortKey >= scene.primitives[i - 1].sortKey - 1e-6);

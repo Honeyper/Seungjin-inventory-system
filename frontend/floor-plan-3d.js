@@ -224,8 +224,136 @@
           window: opts.window || false,
           glass: opts.glass || false,
           glow: opts.glow || null,
+          waffle: opts.waffle || false,
+          vent: opts.vent || false,
+          warning: opts.warning || false,
           layer: opts.layer ?? 1,
           sortKey
+        });
+      }
+
+      function pushTube(localPts, radiusMm, color, opts = {}) {
+        if (!Array.isArray(localPts) || localPts.length < 2) return;
+        const pts = localPts.map(([lx, ly, lz]) => {
+          const wp = xf.toWorld(lx, ly, lz);
+          return camera.project(wp[0], wp[1], wp[2]);
+        });
+        let sumRy = 0;
+        let sumRz = 0;
+        for (const p of pts) {
+          sumRy += p.ry;
+          sumRz += p.rz;
+        }
+        const sortKey = sumRy / pts.length + (sumRz / pts.length) * 0.24 + (opts.depthBias || 0);
+        primitives.push({
+          kind: "tube",
+          itemId: item.id,
+          pts,
+          radiusPx: Math.max(1.2, radiusMm * MM_SCALE),
+          color: color || "#94a3b8",
+          corrugated: !!opts.corrugated,
+          outline: opts.outline !== false,
+          layer: opts.layer ?? 1,
+          sortKey
+        });
+      }
+
+      function pushCoil(startLocal, endLocal, turns, coilRadiusMm, tubeRadiusMm, color, opts = {}) {
+        const steps = Math.max(18, turns * 8);
+        const [x0, y0, z0] = startLocal;
+        const [x1, y1, z1] = endLocal;
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const tx = dx / len, ty = dy / len, tz = dz / len;
+        // Orthonormal basis perpendicular to coil axis
+        const up = Math.abs(tz) < 0.85 ? [0, 0, 1] : [1, 0, 0];
+        const ux = ty * up[2] - tz * up[1];
+        const uy = tz * up[0] - tx * up[2];
+        const uz = tx * up[1] - ty * up[0];
+        const uLen = Math.hypot(ux, uy, uz) || 1;
+        const nx = ux / uLen, ny = uy / uLen, nz = uz / uLen;
+        const bx = ty * nz - tz * ny;
+        const by = tz * nx - tx * nz;
+        const bz = tx * ny - ty * nx;
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const ang = t * turns * Math.PI * 2;
+          const sag = Math.sin(t * Math.PI) * (opts.sag || 0);
+          const ca = Math.cos(ang) * coilRadiusMm;
+          const sa = Math.sin(ang) * coilRadiusMm;
+          pts.push([
+            x0 + dx * t + nx * ca + bx * sa,
+            y0 + dy * t + ny * ca + by * sa,
+            z0 + dz * t + nz * ca + bz * sa + sag
+          ]);
+        }
+        pushTube(pts, tubeRadiusMm, color, { outline: true, depthBias: opts.depthBias || 1 });
+      }
+
+      function pushWheel(cx, cy, cz, radiusMm, axis = "z", color = "#334155", opts = {}) {
+        const segs = 16;
+        const pts = [];
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const ca = Math.cos(a) * radiusMm;
+          const sa = Math.sin(a) * radiusMm;
+          if (axis === "z") pts.push([cx + ca, cy + sa, cz]);
+          else if (axis === "x") pts.push([cx, cy + ca, cz + sa]);
+          else pts.push([cx + ca, cy, cz + sa]);
+        }
+        const screenPts = pts.map(([lx, ly, lz]) => {
+          const wp = xf.toWorld(lx, ly, lz);
+          return camera.project(wp[0], wp[1], wp[2]);
+        });
+        const centerW = xf.toWorld(cx, cy, cz);
+        const centerP = camera.project(centerW[0], centerW[1], centerW[2]);
+        const camMid = camera.toCam(centerW[0], centerW[1], centerW[2]);
+        primitives.push({
+          kind: "wheel",
+          itemId: item.id,
+          pts: screenPts,
+          center: centerP,
+          color,
+          fill: opts.fill || null,
+          spokes: opts.spokes || 0,
+          rimPx: Math.max(1.5, (opts.rimMm || 28) * MM_SCALE),
+          layer: opts.layer ?? 1,
+          sortKey: camMid.ry + camMid.rz * 0.24 + (opts.depthBias || 0)
+        });
+      }
+
+      function pushPlasticPallet(px, py, pz, pw, pd, deckH = 165) {
+        // Dark charcoal injection-molded plastic pallet with forklift entry pockets & top waffle deck
+        const footW = pw * 0.16;
+        const footD = pd * 0.16;
+        const baseH = deckH * 0.62;
+        const topH = deckH * 0.38;
+        // 9 molded support blocks (3x3 grid leaving clear forklift entry pockets on all 4 sides)
+        const xs = [px, px + (pw - footW) / 2, px + pw - footW];
+        const ys = [py, py + (pd - footD) / 2, py + pd - footD];
+        for (const bx of xs) {
+          for (const by of ys) {
+            pushBox(bx, by, pz, footW, footD, baseH, {
+              color: "#2b313a",
+              topColor: "#38404b",
+              stroke: "rgba(18, 22, 28, 0.72)",
+              strokeWidth: 0.75
+            });
+          }
+        }
+        // Bottom perimeter runners connecting the blocks
+        pushBox(px, py, pz, pw, footD * 0.85, baseH * 0.26, { color: "#252a32", strokeWidth: 0.65 });
+        pushBox(px, py + pd - footD * 0.85, pz, pw, footD * 0.85, baseH * 0.26, { color: "#252a32", strokeWidth: 0.65 });
+        // Molded top waffle grid deck
+        pushBox(px, py, pz + baseH, pw, pd, topH, {
+          color: "#3d4550",
+          topColor: "#4b5461",
+          waffle: true,
+          stroke: "rgba(20, 24, 30, 0.75)",
+          strokeWidth: 0.85
         });
       }
 
@@ -305,9 +433,9 @@
       }
 
       function pushPalletStack(px, py, pz, pw, pd, stackH, seed) {
-        const deckH = 110;
-        // Wooden slatted pallet base
-        pushBox(px, py, pz, pw, pd, deckH, { color: "#b99262", topColor: "#c8a373", strokeWidth: 0.75 });
+        const deckH = 120;
+        // Seungjin dark charcoal molded plastic pallet base
+        pushPlasticPallet(px, py, pz, pw, pd, deckH);
         const wrapped = seeded(seed * 7.3) > 0.76;
         const boxW = pw * 0.46;
         const boxD = pd * 0.46;
@@ -509,103 +637,312 @@
         }
         labelZ = wallH + 130;
       } else if (item.type === "silk_printer") {
-        pushShadowRect(0, 0, w, h, z, 0.14);
-        const bodyCol = itemColor;
-        const steel = "#cbd5e1";
-        // Heavy steel base cabinet + blue frame
-        pushBox(w * 0.08, h * 0.12, 0, w * 0.80, h * 0.76, z * 0.46, { color: "#dbe3ee", topColor: "#edf2f7" });
-        pushBox(w * 0.06, h * 0.10, z * 0.44, w * 0.84, h * 0.80, z * 0.09, { color: bodyCol });
-        // Flat printing bed + white print sheet
-        pushBox(w * 0.16, h * 0.26, z * 0.53, w * 0.56, h * 0.54, z * 0.06, { color: "#475569", topColor: "#64748b" });
-        pushBox(w * 0.24, h * 0.34, z * 0.59, w * 0.40, h * 0.38, 18, { color: "#ffffff", stroke: "#94a3b8" });
-        if (!isVert) {
-          // Rear upright gantry column + cantilevered screen frame + squeegee carriage
-          pushBox(w * 0.14, h * 0.06, z * 0.52, w * 0.62, h * 0.22, z * 0.48, { color: bodyCol });
-          pushBox(w * 0.18, h * 0.24, z * 0.72, w * 0.54, h * 0.48, z * 0.08, { color: "#94a3b8", topColor: "#e2e8f0" });
-          pushBox(w * 0.23, h * 0.29, z * 0.74, w * 0.44, h * 0.38, z * 0.05, { color: "#93c5fd", alpha: 0.7 });
-          pushBox(w * 0.34, h * 0.32, z * 0.80, w * 0.22, h * 0.26, z * 0.20, { color: bodyCol });
-          // Side HMI console
-          pushBox(w * 0.84, h * 0.20, z * 0.26, w * 0.14, h * 0.44, z * 0.46, { color: steel, topColor: "#f1f5f9" });
-          pushBox(w * 0.87, h * 0.26, z * 0.50, w * 0.10, h * 0.26, z * 0.16, { color: "#1e3a5f", glow: "#60a5fa" });
-        } else {
-          pushBox(w * 0.06, h * 0.14, z * 0.52, w * 0.24, h * 0.62, z * 0.48, { color: bodyCol });
-          pushBox(w * 0.26, h * 0.18, z * 0.72, w * 0.48, h * 0.54, z * 0.08, { color: "#94a3b8", topColor: "#e2e8f0" });
-          pushBox(w * 0.34, h * 0.34, z * 0.80, w * 0.26, h * 0.22, z * 0.20, { color: bodyCol });
-          pushBox(w * 0.20, h * 0.84, z * 0.26, w * 0.44, h * 0.14, z * 0.46, { color: steel, topColor: "#f1f5f9" });
-        }
-        labelZ = z + 140;
-      } else if (item.type === "uv_dryer") {
-        pushShadowRect(0, 0, w, h, z * 0.88, 0.14);
-        const legT = Math.max(70, Math.min(w, h) * 0.11);
-        const beltZ = z * 0.40;
-        // 4 sturdy steel support legs
-        [[0.07, 0.12], [0.85, 0.12], [0.07, 0.78], [0.85, 0.78]].forEach(([rx, ry]) => {
-          pushBox(w * rx, h * ry, 0, legT, legT, beltZ, { color: "#64748b" });
+        // Seungjin Silk Screen Printer: lime-green + teal-blue cabinet, overhead arched green light gantry, red coiled hose, rose-red silk screen
+        const lime = "#8ac960";
+        const limeTop = "#a3da7c";
+        const teal = "#3b829c";
+        const steel = "#cfd6df";
+        const gantryH = z * 1.44;
+        pushShadowRect(0, 0, w, h, gantryH * 0.85, 0.14);
+
+        // 4 red swivel casters & leveling pads
+        [[0.10, 0.14], [0.84, 0.14], [0.10, 0.80], [0.84, 0.80]].forEach(([rx, ry]) => {
+          pushBox(w * rx, h * ry, 0, 70, 70, 85, { color: "#b93b44", strokeWidth: 0.7 });
         });
+
+        // Main lower lime-green & teal-blue body cabinet
+        pushBox(w * 0.08, h * 0.12, 85, w * 0.44, h * 0.72, z * 0.62, { color: lime, topColor: limeTop });
+        pushBox(w * 0.24, h * 0.14, 85, w * 0.42, h * 0.70, z * 0.56, { color: teal, topColor: "#4f97b2" });
+        // Front-right lime-green control pedestal + sloped instrument panel
+        pushBox(w * 0.56, h * 0.44, 85, w * 0.34, h * 0.42, z * 0.38, { color: lime, topColor: limeTop });
+        pushBox(w * 0.58, h * 0.50, z * 0.44, w * 0.28, h * 0.30, z * 0.10, { color: "#475569", topColor: "#cbd5e1" });
+        pushBox(w * 0.64, h * 0.58, z * 0.53, w * 0.12, h * 0.10, 20, { color: "#1e293b", glow: "#ef4444" });
+        pushBox(w * 0.79, h * 0.64, z * 0.53, 45, 45, 22, { color: "#16a34a" });
+
+        // Top twin horizontal linear guide rail deck with teal-blue end covers
+        pushBox(w * 0.08, h * 0.10, z * 0.70, w * 0.76, h * 0.24, z * 0.12, { color: steel, topColor: "#e8edf3" });
+        pushBox(w * 0.12, h * 0.08, z * 0.78, w * 0.22, h * 0.26, z * 0.08, { color: "#4da3b8", topColor: "#72bfd1" });
+        pushBox(w * 0.62, h * 0.08, z * 0.78, w * 0.20, h * 0.26, z * 0.08, { color: "#4da3b8", topColor: "#72bfd1" });
+
+        // Front cantilevered aluminum screen frame with signature rose-red silk screen mesh!
+        pushBox(w * 0.30, h * 0.36, z * 0.58, w * 0.46, h * 0.42, z * 0.05, { color: "#b8c2cf", topColor: "#e2e8f0" });
+        pushBox(w * 0.35, h * 0.41, z * 0.61, w * 0.36, h * 0.32, 24, { color: "#d6606b", topColor: "#e37b85" });
+        // Vertical squeegee slide head + blue squeegee blade + rotary bottle jig below
+        pushBox(w * 0.48, h * 0.34, z * 0.63, w * 0.12, h * 0.14, z * 0.36, { color: "#94a3b8", topColor: "#e2e8f0" });
+        pushBox(w * 0.45, h * 0.50, z * 0.63, w * 0.14, h * 0.10, z * 0.12, { color: "#2563eb" });
+        pushBox(w * 0.34, h * 0.74, z * 0.32, w * 0.24, h * 0.22, z * 0.10, { color: "#b8c2cf" });
+
+        // Signature tall lime-green arched overhead light gantry bar + white fluorescent tube fixture
+        pushTube([
+          [w * 0.12, h * 0.28, z * 0.72],
+          [w * 0.12, h * 0.28, gantryH],
+          [w * 0.12, h * 0.72, gantryH],
+          [w * 0.84, h * 0.72, gantryH],
+          [w * 0.84, h * 0.28, gantryH],
+          [w * 0.84, h * 0.28, z * 0.72]
+        ], 30, lime, { depthBias: 3 });
+        pushBox(w * 0.18, h * 0.66, gantryH - 70, w * 0.60, h * 0.13, 65, {
+          color: "#e2e8f0",
+          topColor: "#ffffff",
+          glow: "#ffffff",
+          depthBias: 4
+        });
+
+        // Signature red coiled pneumatic air hose arching from left side to squeegee head!
+        pushCoil([w * 0.16, h * 0.24, z * 0.74], [w * 0.34, h * 0.26, z * 1.24], 9, 34, 9, "#c94048", { depthBias: 3 });
+        pushTube([
+          [w * 0.34, h * 0.26, z * 1.24],
+          [w * 0.48, h * 0.32, z * 1.32],
+          [w * 0.54, h * 0.40, z * 0.98]
+        ], 12, "#c94048", { depthBias: 3 });
+
+        labelZ = gantryH + 120;
+      } else if (item.type === "flame_treater") {
+        // Seungjin Flame Treater: sage-green cabinet, dark angled gauge console, long rounded-end silver slat conveyor with bottle spindles & brass burner towers
+        const sage = "#679176";
+        const sageTop = "#7da88d";
+        const beltZ = z * 0.62;
+        pushShadowRect(0, 0, w, h, z * 0.95, 0.14);
+
         if (!isVert) {
-          // Conveyor frame & dark belt entering/exiting tunnel
-          pushBox(0, h * 0.14, beltZ, w, h * 0.72, z * 0.10, { color: "#94a3b8", topColor: "#cbd5e1" });
-          pushBox(w * 0.02, h * 0.22, beltZ + z * 0.09, w * 0.96, h * 0.56, 32, { color: "#334155", topColor: "#475569" });
-          // Central insulated white-silver UV hood + blue accent stripe
-          pushBox(w * 0.22, h * 0.10, beltZ + z * 0.06, w * 0.56, h * 0.80, z * 0.54, { color: "#dce4ee", topColor: "#f1f5f9" });
-          pushBox(w * 0.22, h * 0.08, beltZ + z * 0.16, w * 0.56, h * 0.84, z * 0.14, { color: "#4d78b8" });
-          // Glowing UV tunnel opening
-          pushBox(w * 0.19, h * 0.25, beltZ + z * 0.11, w * 0.05, h * 0.50, z * 0.18, { color: "#f59e0b", glow: "#fde68a" });
-          pushBox(w * 0.76, h * 0.25, beltZ + z * 0.11, w * 0.05, h * 0.50, z * 0.18, { color: "#818cf8", glow: "#c4b5fd" });
-          // Cylindrical exhaust chimney duct on top
-          pushCylinder(w * 0.50, h * 0.50, beltZ + z * 0.60, Math.min(w, h) * 0.16, z * 0.28, "z", { color: "#cbd5e1" });
+          // Casters & feet under cabinet
+          [[0.16, 0.18], [0.80, 0.18], [0.16, 0.78], [0.80, 0.78]].forEach(([rx, ry]) => {
+            pushBox(w * rx, h * ry, 0, 68, 68, 80, { color: "#334155" });
+          });
+          // Central sage-green cabinet base + left air-filter regulator
+          pushBox(w * 0.14, h * 0.16, 80, w * 0.72, h * 0.68, beltZ - 80, { color: sage, topColor: sageTop });
+          pushCylinder(w * 0.11, h * 0.68, 120, 42, 220, "z", { color: "#94a3b8" });
+          // Sloped dark-charcoal front control console with twin white pressure gauges & colored buttons
+          pushBox(w * 0.30, h * 0.78, beltZ * 0.48, w * 0.42, h * 0.18, beltZ * 0.36, { color: "#3b424c", topColor: "#4b5563" });
+          pushBox(w * 0.34, h * 0.94, beltZ * 0.60, 70, 26, 70, { color: "#f8fafc", stroke: "#1e293b" });
+          pushBox(w * 0.42, h * 0.94, beltZ * 0.60, 70, 26, 70, { color: "#f8fafc", stroke: "#1e293b" });
+          pushBox(w * 0.56, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#22c55e" });
+          pushBox(w * 0.61, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#eab308" });
+          pushBox(w * 0.66, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#ef4444" });
+
+          // Long overhanging brushed-silver slat conveyor with rounded drum ends
+          pushBox(w * 0.04, h * 0.14, beltZ, w * 0.92, h * 0.72, z * 0.16, { color: "#c2cad4", topColor: "#dde3ea" });
+          pushCylinder(w * 0.04, h * 0.50, beltZ + z * 0.08, z * 0.08, h * 0.72, "y", { color: "#b6c0cc" });
+          pushCylinder(w * 0.96, h * 0.50, beltZ + z * 0.08, z * 0.08, h * 0.72, "y", { color: "#b6c0cc" });
+          // Upright cylindrical bottle spindles along the slatted conveyor
+          const spindleCount = clamp(Math.round(w / 340), 4, 9);
+          for (let i = 0; i < spindleCount; i++) {
+            const sx = w * (0.10 + (0.80 * i) / (spindleCount - 1));
+            pushCylinder(sx, h * 0.50, beltZ + z * 0.16, 34, z * 0.15, "z", { color: i % 2 === 0 ? "#a98e68" : "#cbd5e1" });
+          }
+          // Twin tall upright brass/tan flame-burner tower brackets + horizontal stainless burner pipes
+          [0.34, 0.58].forEach((rx) => {
+            pushBox(w * rx, h * 0.18, beltZ + z * 0.16, 75, 95, z * 0.50, { color: "#9c825a", topColor: "#b89c72" });
+            pushTube([
+              [w * rx + 35, h * 0.24, beltZ + z * 0.34],
+              [w * rx + 35, h * 0.68, beltZ + z * 0.30]
+            ], 20, "#cbd5e1", { depthBias: 2 });
+            pushBox(w * rx + 10, h * 0.64, beltZ + z * 0.25, 55, 65, 55, { color: "#d4a44a" });
+          });
+          // Thin gas supply hose from console up to burner valve
+          pushTube([
+            [w * 0.52, h * 0.82, beltZ * 0.80],
+            [w * 0.52, h * 0.74, beltZ + z * 0.20],
+            [w * 0.36, h * 0.68, beltZ + z * 0.28]
+          ], 11, "#b45353", { depthBias: 2 });
         } else {
-          pushBox(w * 0.14, 0, beltZ, w * 0.72, h, z * 0.10, { color: "#94a3b8", topColor: "#cbd5e1" });
-          pushBox(w * 0.22, h * 0.02, beltZ + z * 0.09, w * 0.56, h * 0.96, 32, { color: "#334155", topColor: "#475569" });
-          pushBox(w * 0.10, h * 0.22, beltZ + z * 0.06, w * 0.80, h * 0.56, z * 0.54, { color: "#dce4ee", topColor: "#f1f5f9" });
-          pushBox(w * 0.08, h * 0.22, beltZ + z * 0.16, w * 0.84, h * 0.56, z * 0.14, { color: "#4d78b8" });
-          pushBox(w * 0.25, h * 0.19, beltZ + z * 0.11, w * 0.50, h * 0.05, z * 0.18, { color: "#f59e0b", glow: "#fde68a" });
-          pushCylinder(w * 0.50, h * 0.50, beltZ + z * 0.60, Math.min(w, h) * 0.16, z * 0.28, "z", { color: "#cbd5e1" });
+          pushBox(w * 0.16, h * 0.14, 80, w * 0.68, h * 0.72, beltZ - 80, { color: sage, topColor: sageTop });
+          pushBox(w * 0.14, h * 0.04, beltZ, w * 0.72, h * 0.92, z * 0.16, { color: "#c2cad4", topColor: "#dde3ea" });
+          [0.34, 0.58].forEach((ry) => {
+            pushBox(w * 0.18, h * ry, beltZ + z * 0.16, 95, 75, z * 0.50, { color: "#9c825a", topColor: "#b89c72" });
+          });
         }
-        labelZ = z * 1.12 + 120;
+        labelZ = beltZ + z * 0.72 + 120;
+      } else if (item.type === "uv_dryer") {
+        // Seungjin UV Dryer: warm cream industrial body, lower double vent doors, dark infeed belt with bottle pins, left control tower, central chamber + prominent S-curve silver exhaust duct
+        const cream = "#e6dfcb";
+        const creamTop = "#f4efe2";
+        const beltZ = z * 0.50;
+        const hoodTop = beltZ + z * 0.52;
+        pushShadowRect(0, 0, w, h, hoodTop * 0.92, 0.14);
+
+        if (!isVert) {
+          // Slender cream end legs on leveling pads
+          [[0.04, 0.16], [0.04, 0.78], [0.92, 0.16], [0.92, 0.78]].forEach(([rx, ry]) => {
+            pushBox(w * rx, h * ry, 0, 62, 62, beltZ, { color: cream, topColor: creamTop });
+          });
+          // Central lower cream cabinet on casters with twin circular perforated vent doors!
+          pushBox(w * 0.26, h * 0.16, 75, w * 0.44, h * 0.68, beltZ - 75, {
+            color: cream,
+            topColor: creamTop,
+            vent: true
+          });
+          [[0.29, 0.20], [0.66, 0.20], [0.29, 0.74], [0.66, 0.74]].forEach(([rx, ry]) => {
+            pushBox(w * rx, h * ry, 0, 60, 60, 75, { color: "#334155" });
+          });
+
+          // Full-length cream conveyor trough + dark-slate belt
+          pushBox(0, h * 0.14, beltZ, w, h * 0.72, z * 0.14, { color: cream, topColor: creamTop });
+          pushBox(w * 0.02, h * 0.22, beltZ + z * 0.12, w * 0.96, h * 0.56, 30, { color: "#525b68", topColor: "#6b7482" });
+          // Rows of upright metallic bottle-holder pins along the left infeed conveyor!
+          for (let col = 0; col < 5; col++) {
+            const px = w * (0.05 + col * 0.042);
+            for (let row = 0; row < 2; row++) {
+              const py = h * (0.34 + row * 0.28);
+              pushCylinder(px, py, beltZ + z * 0.15, 16, z * 0.09, "z", { color: "#94a3b8" });
+            }
+          }
+
+          // Elevated left cream control tower + dark recessed instrument panel + top pressure gauge
+          pushBox(w * 0.25, h * 0.14, beltZ + z * 0.10, w * 0.15, h * 0.72, z * 0.62, { color: cream, topColor: creamTop });
+          pushBox(w * 0.27, h * 0.84, beltZ + z * 0.30, w * 0.11, 36, z * 0.34, { color: "#2d3540", topColor: "#475569" });
+          pushBox(w * 0.29, h * 0.87, beltZ + z * 0.44, 52, 16, 65, { color: "#f8fafc" });
+          pushBox(w * 0.33, h * 0.87, beltZ + z * 0.44, 52, 16, 65, { color: "#f8fafc" });
+          pushBox(w * 0.29, h * 0.87, beltZ + z * 0.34, 34, 16, 34, { color: "#ef4444" });
+          pushBox(w * 0.33, h * 0.87, beltZ + z * 0.34, 34, 16, 34, { color: "#22c55e" });
+          pushCylinder(w * 0.36, h * 0.72, beltZ + z * 0.72, 42, 55, "z", { color: "#cbd5e1" });
+
+          // Central cream UV curing chamber hood with yellow warning triangle decal
+          pushBox(w * 0.41, h * 0.14, beltZ + z * 0.10, w * 0.30, h * 0.72, z * 0.46, {
+            color: cream,
+            topColor: creamTop,
+            warning: true
+          });
+          // Right outfeed sub-hood + small articulated inspection desk lamp
+          pushBox(w * 0.71, h * 0.18, beltZ + z * 0.10, w * 0.10, h * 0.64, z * 0.30, { color: cream, topColor: creamTop });
+          pushTube([
+            [w * 0.78, h * 0.32, beltZ + z * 0.40],
+            [w * 0.79, h * 0.32, beltZ + z * 0.56],
+            [w * 0.75, h * 0.36, beltZ + z * 0.58]
+          ], 14, "#94a3b8", { depthBias: 2 });
+
+          // Prominent top blower housing + curved corrugated silver S-duct rising up!
+          pushBox(w * 0.58, h * 0.38, hoodTop, w * 0.08, h * 0.24, z * 0.18, { color: "#9aa5b4", topColor: "#cbd5e1" });
+          pushTube([
+            [w * 0.52, h * 0.52, hoodTop],
+            [w * 0.52, h * 0.52, hoodTop + z * 0.14],
+            [w * 0.61, h * 0.50, hoodTop + z * 0.14],
+            [w * 0.62, h * 0.48, hoodTop + z * 0.44],
+            [w * 0.56, h * 0.40, hoodTop + z * 0.66],
+            [w * 0.52, h * 0.30, hoodTop + z * 0.88]
+          ], Math.min(w, h) * 0.11, "#bfc8d4", { corrugated: true, depthBias: 3 });
+        } else {
+          pushBox(w * 0.16, h * 0.26, 75, w * 0.68, h * 0.44, beltZ - 75, { color: cream, topColor: creamTop, vent: true });
+          pushBox(w * 0.14, 0, beltZ, w * 0.72, h, z * 0.14, { color: cream, topColor: creamTop });
+          pushBox(w * 0.22, h * 0.02, beltZ + z * 0.12, w * 0.56, h * 0.96, 30, { color: "#525b68", topColor: "#6b7482" });
+          pushBox(w * 0.14, h * 0.25, beltZ + z * 0.10, w * 0.72, h * 0.15, z * 0.62, { color: cream, topColor: creamTop });
+          pushBox(w * 0.14, h * 0.41, beltZ + z * 0.10, w * 0.72, h * 0.30, z * 0.46, { color: cream, topColor: creamTop, warning: true });
+          pushTube([
+            [w * 0.50, h * 0.54, hoodTop],
+            [w * 0.50, h * 0.54, hoodTop + z * 0.25],
+            [w * 0.46, h * 0.48, hoodTop + z * 0.75]
+          ], Math.min(w, h) * 0.11, "#bfc8d4", { corrugated: true, depthBias: 3 });
+        }
+        labelZ = hoodTop + z * 0.56;
       } else if (item.type === "foil_printer") {
-        pushShadowRect(0, 0, w, h, z, 0.14);
-        const baseW = isVert ? w * 0.78 : w * 0.68;
-        const baseH = isVert ? h * 0.68 : h * 0.78;
-        // Heavy brushed steel base cabinet
-        pushBox(w * 0.08, h * 0.10, 0, baseW, baseH, z * 0.45, { color: "#cfd8e3", topColor: "#e6ecf2" });
-        // Stamping bed platen
-        pushBox(w * 0.14, h * 0.20, z * 0.45, baseW * 0.78, baseH * 0.64, z * 0.08, { color: "#475569" });
-        // C-frame upright press column + overhead press head
-        pushBox(w * 0.16, h * 0.08, z * 0.45, baseW * 0.64, baseH * 0.30, z * 0.55, { color: "#cbd5e1", topColor: "#f1f5f9" });
-        pushBox(w * 0.16, h * 0.22, z * 0.70, baseW * 0.64, baseH * 0.50, z * 0.26, { color: "#94a3b8", topColor: "#e2e8f0" });
-        // Shimmering metallic gold foil supply spool!
-        pushCylinder(w * 0.06, h * 0.38, z * 0.78, Math.min(w, h) * 0.18, Math.min(w, h) * 0.34, isVert ? "y" : "x", { color: "#e5b94c" });
-        // Gold foil ribbon bar across head
-        pushBox(w * 0.12, h * 0.34, z * 0.64, baseW * 0.72, baseH * 0.14, z * 0.07, { color: "#eab308", topColor: "#fde047" });
-        // Side worktable extension
-        if (!isVert) {
-          pushBox(w * 0.78, h * 0.18, 0, 55, 55, z * 0.44, { color: "#64748b" });
-          pushBox(w * 0.94, h * 0.18, 0, 55, 55, z * 0.44, { color: "#64748b" });
-          pushBox(w * 0.78, h * 0.74, 0, 55, 55, z * 0.44, { color: "#64748b" });
-          pushBox(w * 0.94, h * 0.74, 0, 55, 55, z * 0.44, { color: "#64748b" });
-          pushBox(w * 0.76, h * 0.16, z * 0.44, w * 0.23, h * 0.64, 55, { color: "#e2e8f0", topColor: "#f8fafc" });
-        }
-        labelZ = z + 140;
+        // Seungjin Hot-Foil Stamping Press: open cream tubular 4-leg stand, silver sliding bed, vertical cream column + black handwheel, blue LCD head, twin gold foil rolls + diagonal gold ribbon, silver flex duct & yellow coil
+        const cream = "#e5dec9";
+        const creamTop = "#f3eee0";
+        const tableZ = z * 0.44;
+        const colTop = z * 1.06;
+        const leg = 58;
+        pushShadowRect(0, 0, w, h, colTop * 0.9, 0.14);
+
+        // Open 4-leg cream tubular frame workbench + lower perimeter crossbars + feet/casters
+        [[0.06, 0.08], [0.88, 0.08], [0.06, 0.84], [0.88, 0.84]].forEach(([rx, ry]) => {
+          pushBox(w * rx, h * ry, 0, leg, leg, tableZ, { color: cream, topColor: creamTop });
+        });
+        pushBox(w * 0.06, h * 0.08, tableZ * 0.22, w * 0.86, 48, 48, { color: cream });
+        pushBox(w * 0.06, h * 0.84, tableZ * 0.22, w * 0.86, 48, 48, { color: cream });
+        pushBox(w * 0.06, h * 0.08, tableZ * 0.22, 48, h * 0.80, 48, { color: cream });
+        pushBox(w * 0.88, h * 0.08, tableZ * 0.22, 48, h * 0.80, 48, { color: cream });
+        // Flat cream tabletop
+        pushBox(w * 0.02, h * 0.04, tableZ, w * 0.96, h * 0.92, 55, { color: cream, topColor: creamTop });
+
+        // Brushed-silver sliding worktable + dark central clamping jig
+        pushBox(w * 0.20, h * 0.34, tableZ + 55, w * 0.60, h * 0.44, 52, { color: "#cbd5e1", topColor: "#e8eef5" });
+        pushBox(w * 0.38, h * 0.46, tableZ + 107, w * 0.24, h * 0.20, 120, { color: "#334155", topColor: "#475569" });
+
+        // Upright cream vertical press column + black spoked top handwheel!
+        pushBox(w * 0.42, h * 0.12, tableZ + 55, w * 0.22, h * 0.22, colTop - tableZ - 55, { color: cream, topColor: creamTop });
+        pushCylinder(w * 0.53, h * 0.23, colTop, 28, 125, "z", { color: "#475569" });
+        pushWheel(w * 0.53, h * 0.23, colTop + 120, Math.min(w, h) * 0.19, "z", "#262d36", { spokes: 4, rimMm: 26, depthBias: 3 });
+
+        // Front control head box with bright blue backlit LCD display + copper stamping platen
+        pushBox(w * 0.34, h * 0.32, tableZ + z * 0.26, w * 0.28, h * 0.28, z * 0.28, { color: "#ebe6d8", topColor: "#f8f6ef" });
+        pushBox(w * 0.38, h * 0.59, tableZ + z * 0.38, w * 0.16, 20, z * 0.10, { color: "#2563eb", glow: "#60a5fa" });
+        pushBox(w * 0.39, h * 0.40, tableZ + z * 0.18, w * 0.18, h * 0.18, z * 0.08, { color: "#b87a52", topColor: "#d4946a" });
+
+        // Left & right metallic gold foil supply/rewind rolls + continuous diagonal gold foil ribbon!
+        pushCylinder(w * 0.16, h * 0.42, tableZ + z * 0.42, Math.min(w, h) * 0.09, Math.min(w, h) * 0.16, "y", { color: "#c9a857" });
+        pushCylinder(w * 0.80, h * 0.42, tableZ + z * 0.34, Math.min(w, h) * 0.14, Math.min(w, h) * 0.24, "y", { color: "#e3b94f" });
+        pushTube([
+          [w * 0.16, h * 0.44, tableZ + z * 0.40],
+          [w * 0.24, h * 0.52, tableZ + z * 0.22],
+          [w * 0.48, h * 0.50, tableZ + z * 0.18],
+          [w * 0.72, h * 0.46, tableZ + z * 0.32],
+          [w * 0.80, h * 0.42, tableZ + z * 0.36]
+        ], 18, "#dfb347", { depthBias: 3 });
+
+        // Corrugated silver rear conduit + yellow coiled pneumatic hose rising from back of column
+        pushTube([
+          [w * 0.64, h * 0.18, colTop - 110],
+          [w * 0.76, h * 0.16, colTop - 60],
+          [w * 0.82, h * 0.14, colTop + 260]
+        ], 36, "#b8c2cf", { corrugated: true, depthBias: 2 });
+        pushCoil([w * 0.64, h * 0.20, colTop - 160], [w * 0.90, h * 0.12, colTop + 240], 8, 28, 9, "#d9a326", { depthBias: 2 });
+
+        labelZ = colTop + 200;
       } else if (item.type === "auto_printer") {
-        pushShadowRect(0, 0, w, h, z, 0.14);
-        pushBox(0, 0, 0, w, h, z * 0.38, { color: "#d5dde8", topColor: "#ecf1f7" });
-        if (!isVert) {
-          pushBox(w * 0.03, h * 0.22, z * 0.38, w * 0.94, h * 0.56, z * 0.09, { color: "#334155", topColor: "#475569" });
-          [0.13, 0.41, 0.69].forEach((pos) => {
-            pushBox(w * pos, h * 0.09, z * 0.47, w * 0.19, h * 0.82, z * 0.45, { color: itemColor });
-          });
-          pushBox(w * 0.02, h * 0.74, z * 0.38, w * 0.16, h * 0.24, z * 0.48, { color: "#cbd5e1", topColor: "#f1f5f9" });
-          pushCylinder(w * 0.09, h * 0.85, z * 0.86, 48, z * 0.24, "z", { color: "#22c55e" });
-        } else {
-          pushBox(w * 0.22, h * 0.03, z * 0.38, w * 0.56, h * 0.94, z * 0.09, { color: "#334155", topColor: "#475569" });
-          [0.13, 0.41, 0.69].forEach((pos) => {
-            pushBox(w * 0.09, h * pos, z * 0.47, w * 0.82, h * 0.19, z * 0.45, { color: itemColor });
-          });
-          pushCylinder(w * 0.85, h * 0.09, z * 0.86, 48, z * 0.24, "z", { color: "#22c55e" });
-        }
-        labelZ = z * 1.12 + 220;
-      } else if (item.type === "heat_dryer") {
+        // Seungjin Automatic Rotary Printer: cream cabinet, bright lime-green overhead gantry, rotary index dial wheel, swinging cream control box, tall silver exhaust duct, right infeed chute & front green outfeed belt + twin dome lamps
+        const cream = "#e8e1cd";
+        const creamTop = "#f5f0e2";
+        const lime = "#84c05c";
+        const limeTop = "#9dd677";
+        const cabH = z * 0.62;
+        pushShadowRect(0, 0, w, h, z * 1.1, 0.14);
+
+        // Main cream boxy machine enclosure on leveling feet
+        pushBox(w * 0.08, h * 0.12, 65, w * 0.66, h * 0.66, cabH, { color: cream, topColor: creamTop });
+        // Rear taller cream enclosure housing
+        pushBox(w * 0.18, h * 0.08, cabH + 65, w * 0.42, h * 0.22, z * 0.34, { color: cream, topColor: creamTop });
+        // Central metallic circular rotary indexing dial wheel
+        pushWheel(w * 0.44, h * 0.48, cabH * 0.78, Math.min(w, h) * 0.24, "y", "#94a3b8", { fill: "#cbd5e1", spokes: 6, rimMm: 30, depthBias: 2 });
+
+        // Signature bright lime-green overhead print gantry + red coiled air hose!
+        pushBox(w * 0.16, h * 0.22, cabH + 65, w * 0.50, h * 0.16, z * 0.16, { color: lime, topColor: limeTop });
+        pushBox(w * 0.34, h * 0.24, cabH + z * 0.18, w * 0.14, h * 0.24, z * 0.24, { color: "#cbd5e1", topColor: "#eef2f6" });
+        pushCoil([w * 0.24, h * 0.22, cabH + z * 0.16], [w * 0.28, h * 0.26, cabH + z * 0.46], 7, 28, 9, "#c94048", { depthBias: 3 });
+
+        // Swinging top-right cream control box with colored pilot lamps
+        pushTube([
+          [w * 0.56, h * 0.20, cabH + z * 0.36],
+          [w * 0.66, h * 0.26, cabH + z * 0.42],
+          [w * 0.68, h * 0.36, cabH + z * 0.36]
+        ], 26, cream, { depthBias: 3 });
+        pushBox(w * 0.60, h * 0.32, cabH + z * 0.16, w * 0.18, h * 0.18, z * 0.22, { color: cream, topColor: creamTop, depthBias: 3 });
+        pushBox(w * 0.63, h * 0.49, cabH + z * 0.28, 36, 18, 36, { color: "#22c55e", depthBias: 4 });
+        pushBox(w * 0.68, h * 0.49, cabH + z * 0.28, 36, 18, 36, { color: "#ef4444", depthBias: 4 });
+        pushBox(w * 0.73, h * 0.49, cabH + z * 0.28, 36, 18, 36, { color: "#eab308", depthBias: 4 });
+
+        // Back-left tall corrugated silver exhaust blower & vertical flue pipe
+        pushCylinder(w * 0.14, h * 0.24, cabH * 0.72, 95, 110, "y", { color: "#475569" });
+        pushTube([
+          [w * 0.14, h * 0.22, cabH * 0.78],
+          [w * 0.14, h * 0.20, z * 1.44]
+        ], 68, "#bfc8d4", { corrugated: true, depthBias: 2 });
+
+        // Right-side angled silver gravity infeed chute
+        pushTube([
+          [w * 0.96, h * 0.32, cabH * 0.92],
+          [w * 0.76, h * 0.54, cabH * 0.60],
+          [w * 0.62, h * 0.58, cabH * 0.46]
+        ], 52, "#c6cfd9", { depthBias: 2 });
+
+        // Front-bottom protruding forest-green outfeed conveyor + twin domed silver inspection lamps
+        pushBox(w * 0.34, h * 0.76, 120, w * 0.14, h * 0.24, 90, { color: "#3d7a57", topColor: "#50946d" });
+        pushBox(w * 0.34, h * 0.94, 0, 42, 42, 140, { color: "#94a3b8" });
+        pushBox(w * 0.44, h * 0.94, 0, 42, 42, 140, { color: "#94a3b8" });
+        pushCylinder(w * 0.30, h * 0.80, 260, 68, 52, "z", { color: "#cbd5e1" });
+        pushCylinder(w * 0.52, h * 0.82, 260, 68, 52, "z", { color: "#cbd5e1" });
+
+        labelZ = z * 1.15 + 140;
+      } else if (item.type === "hot_dryer" || item.type === "heat_dryer") {
         pushShadowRect(0, 0, w, h, z, 0.14);
         pushBox(w * 0.05, h * 0.05, 0, w * 0.90, h * 0.90, z * 0.82, { color: "#e5ddd1", topColor: "#f4efe8" });
         pushBox(w * 0.10, h * 0.91, z * 0.12, w * 0.38, 45, z * 0.60, { color: itemColor });
@@ -758,11 +1095,43 @@
           pushBox(w * 0.14, 20, beltZ + 80, w * 0.72, h - 40, 32, { color: "#334155", topColor: "#475569" });
         }
         labelZ = beltZ + 280;
-      } else if (item.type === "pallet") {
-        const stackH = clamp(z, 680, 1400);
-        pushShadowRect(0, 0, w, h, stackH, 0.12);
-        pushPalletStack(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, stackH, itemIndex * 19 + 2);
-        labelZ = stackH + 220;
+      } else if (item.type === "pallet" || item.type === "stacked_pallet") {
+        // Dark charcoal injection-molded plastic pallet (empty when type=pallet & z<450, else 6-tier 2x3 taped kraft box stack!)
+        const isStacked = item.type === "stacked_pallet" || z >= 450;
+        const deckH = 180;
+        if (!isStacked) {
+          pushShadowRect(0, 0, w, h, deckH * 1.2, 0.12);
+          pushPlasticPallet(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, deckH);
+          labelZ = deckH + 180;
+        } else {
+          const stackH = clamp(z, 900, 2100);
+          pushShadowRect(0, 0, w, h, stackH, 0.14);
+          pushPlasticPallet(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, deckH);
+          const tiers = item.type === "stacked_pallet" ? 6 : clamp(Math.round((stackH - deckH) / 240), 2, 6);
+          const tierH = (stackH - deckH) / tiers;
+          const innerW = w * 0.88;
+          const innerH = h * 0.88;
+          const boxW = innerW / 2 - 14;
+          const boxD = innerH / 3 - 14;
+          for (let lv = 0; lv < tiers; lv++) {
+            const zBase = deckH + lv * tierH;
+            for (let gx = 0; gx < 2; gx++) {
+              for (let gy = 0; gy < 3; gy++) {
+                const tone = (lv + gx + gy) % 2 === 0 ? "#d3b085" : "#cca67a";
+                pushBox(
+                  w * 0.06 + gx * (boxW + 18),
+                  h * 0.06 + gy * (boxD + 16),
+                  zBase,
+                  boxW,
+                  boxD,
+                  tierH * 0.95,
+                  { color: tone, topColor: "#e1c29a", tape: true, strokeWidth: 0.72 }
+                );
+              }
+            }
+          }
+          labelZ = stackH + 150;
+        }
       } else if (item.type === "compressor") {
         pushShadowRect(0, 0, w, h, z, 0.13);
         pushBox(w * 0.08, h * 0.12, 0, w * 0.84, h * 0.76, z * 0.18, { color: "#475569" });
@@ -1030,6 +1399,63 @@
         ctx.stroke();
       }
 
+      // Molded plastic pallet top waffle grid
+      if (prim.waffle && face.kind === "top") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(18, 22, 28, 0.55)";
+        ctx.lineWidth = clamp(0.85 * camera.zoom, 0.5, 1.1);
+        for (let k = 1; k <= 5; k++) {
+          const t = k / 6;
+          ctx.beginPath();
+          ctx.moveTo(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t);
+          ctx.lineTo(p3.x + (p2.x - p3.x) * t, p3.y + (p2.y - p3.y) * t);
+          ctx.moveTo(p0.x + (p3.x - p0.x) * t, p0.y + (p3.y - p0.y) * t);
+          ctx.lineTo(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // UV dryer cabinet circular perforated ventilation grilles on front face
+      if (prim.vent && (face.kind === "front" || face.kind === "right")) {
+        const cx = (p0.x + p1.x + p2.x + p3.x) / 4;
+        const cy = (p0.y + p1.y + p2.y + p3.y) / 4;
+        const spanX = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        const spanY = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+        const rad = Math.min(spanX * 0.14, spanY * 0.28);
+        if (rad > 3) {
+          ctx.save();
+          ctx.fillStyle = "rgba(42, 52, 66, 0.55)";
+          [-0.22, 0.22].forEach((off) => {
+            const gx = cx + (p1.x - p0.x) * off;
+            const gy = cy + (p1.y - p0.y) * off;
+            ctx.beginPath();
+            ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        }
+      }
+
+      // Yellow warning triangle decal on UV curing chamber
+      if (prim.warning && (face.kind === "front" || face.kind === "right")) {
+        const wx = p0.x + (p1.x - p0.x) * 0.80 + (p3.x - p0.x) * 0.28;
+        const wy = p0.y + (p1.y - p0.y) * 0.80 + (p3.y - p0.y) * 0.28;
+        const s = clamp(5.5 * camera.zoom, 3, 8);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(wx, wy - s);
+        ctx.lineTo(wx + s * 0.9, wy + s * 0.7);
+        ctx.lineTo(wx - s * 0.9, wy + s * 0.7);
+        ctx.closePath();
+        ctx.fillStyle = "#facc15";
+        ctx.fill();
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Frosted glass diagonal specular sheen
       if ((prim.glass || prim.window) && face.kind !== "top") {
         ctx.beginPath();
@@ -1094,6 +1520,93 @@
     ctx.stroke();
   }
 
+  function drawTubePrimitive(ctx, prim, camera) {
+    const pts = prim.pts;
+    if (pts.length < 2) return;
+    const width = clamp(prim.radiusPx * 2 * camera.zoom, 1.5, 22);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Outer architectural ink outline
+    if (prim.outline) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.strokeStyle = "rgba(38, 48, 64, 0.72)";
+      ctx.lineWidth = width + clamp(1.6 * camera.zoom, 1, 2.2);
+      ctx.stroke();
+    }
+
+    // Core shaded tube body
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.strokeStyle = prim.color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+
+    // Subtle specular highlight along top edge of tube
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y - width * 0.14);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y - width * 0.14);
+    ctx.strokeStyle = shadeColor(prim.color, 0.34, 0.75);
+    ctx.lineWidth = Math.max(0.8, width * 0.32);
+    ctx.stroke();
+
+    // Corrugated silver duct rings
+    if (prim.corrugated && width >= 4) {
+      ctx.strokeStyle = "rgba(42, 54, 72, 0.45)";
+      ctx.lineWidth = clamp(1 * camera.zoom, 0.65, 1.4);
+      for (let i = 1; i < pts.length; i++) {
+        const ax = pts[i - 1].x, ay = pts[i - 1].y;
+        const bx = pts[i].x, by = pts[i].y;
+        const segLen = Math.hypot(bx - ax, by - ay);
+        const rings = Math.max(1, Math.floor(segLen / Math.max(3.5, width * 0.42)));
+        const nx = -(by - ay) / (segLen || 1);
+        const ny = (bx - ax) / (segLen || 1);
+        for (let r = 1; r <= rings; r++) {
+          const t = r / (rings + 1);
+          const rx = ax + (bx - ax) * t;
+          const ry = ay + (by - ay) * t;
+          ctx.beginPath();
+          ctx.moveTo(rx - nx * width * 0.46, ry - ny * width * 0.46);
+          ctx.lineTo(rx + nx * width * 0.46, ry + ny * width * 0.46);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawWheelPrimitive(ctx, prim, camera) {
+    const pts = prim.pts;
+    if (pts.length < 3) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    if (prim.fill) {
+      ctx.fillStyle = prim.fill;
+      ctx.fill();
+    }
+    ctx.strokeStyle = prim.color;
+    ctx.lineWidth = clamp(prim.rimPx * camera.zoom, 1.4, 5);
+    ctx.stroke();
+    if (prim.spokes > 0) {
+      ctx.lineWidth = clamp(prim.rimPx * 0.65 * camera.zoom, 1, 3);
+      for (let s = 0; s < prim.spokes; s++) {
+        const idx = Math.floor((s / prim.spokes) * (pts.length - 1));
+        ctx.beginPath();
+        ctx.moveTo(prim.center.x, prim.center.y);
+        ctx.lineTo(pts[idx].x, pts[idx].y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawPillLabel(ctx, anchor, isSelected, stemToY = null) {
     const text = (anchor.item.locked ? "🔒 " : "") + anchor.item.name;
     ctx.save();
@@ -1106,13 +1619,19 @@
     const y = Math.round(anchor.y - pillH / 2);
     const r = 9.5;
 
-    if (stemToY !== null && Math.abs(stemToY - anchor.y) > 16) {
+    if (stemToY !== null && Math.abs(stemToY - anchor.y) > 8) {
+      const startY = anchor.y + (stemToY > anchor.y ? pillH / 2 : -pillH / 2);
       ctx.beginPath();
-      ctx.moveTo(anchor.x, anchor.y + (stemToY > anchor.y ? pillH / 2 : -pillH / 2));
+      ctx.moveTo(anchor.x, startY);
       ctx.lineTo(anchor.x, stemToY);
-      ctx.strokeStyle = isSelected ? "rgba(37, 99, 235, 0.45)" : "rgba(51, 65, 85, 0.28)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = isSelected ? "rgba(37, 99, 235, 0.55)" : "rgba(100, 116, 139, 0.55)";
+      ctx.lineWidth = 1.1;
       ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(anchor.x, stemToY, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? "#2563eb" : "#64748b";
+      ctx.fill();
     }
 
     ctx.shadowColor = isSelected ? "rgba(37, 99, 235, 0.26)" : "rgba(15, 34, 64, 0.16)";
@@ -1283,22 +1802,28 @@
           drawCylinderPrimitive(ctx, prim, camera);
           expandBounds(prim.itemId, prim.pA, prim.sortKey);
           expandBounds(prim.itemId, prim.pB, prim.sortKey);
+        } else if (prim.kind === "tube") {
+          drawTubePrimitive(ctx, prim, camera);
+          expandBounds(prim.itemId, prim.pts, prim.sortKey);
+        } else if (prim.kind === "wheel") {
+          drawWheelPrimitive(ctx, prim, camera);
+          expandBounds(prim.itemId, prim.pts, prim.sortKey);
         }
       }
 
-      // 6. Crisp floating white pill labels (gentle de-overlap so adjacent labels stay readable)
+      // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
       const visibleLabels = labelAnchors
         .filter((a) => (a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id))
         .sort((a, b) => a.depth - b.depth);
 
       const placedPills = [];
-      const offsets = [0, -19, 17, -36];
+      const offsets = [-22, -40, 18, -56];
       for (const anchor of visibleLabels) {
         const isSel = !!selectedIds?.has(anchor.item.id);
-        let drawY = anchor.y;
+        let drawY = anchor.y - 22;
         for (const dy of offsets) {
           const candY = anchor.y + dy;
-          const hit = placedPills.find((p) => Math.abs(p.cx - anchor.x) < 54 && Math.abs(p.cy - candY) < 19);
+          const hit = placedPills.find((p) => Math.abs(p.cx - anchor.x) < 56 && Math.abs(p.cy - candY) < 20);
           if (!hit) {
             drawY = candY;
             break;

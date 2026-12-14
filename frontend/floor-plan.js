@@ -432,9 +432,10 @@
 
   const ASSET_CATALOG = [
     // 인쇄 · 생산 기계
-    { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 1350, h: 900, z: 1500, color: "#2563EB", shape: "machine", icon: "ti-printer" },
-    { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 1350, h: 900, z: 1600, color: "#7C3AED", shape: "machine", icon: "ti-sparkles" },
+    { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 1350, h: 900, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
+    { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 1350, h: 900, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
     { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 2250, h: 1350, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
+    { type: "flame_treater", category: "machine", name: "화염 처리기", w: 2700, h: 900, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 2700, h: 900, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 2250, h: 1350, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
     { type: "conveyor", category: "machine", name: "컨베이어", w: 2700, h: 450, z: 900, color: "#475569", shape: "machine", icon: "ti-arrows-right" },
@@ -448,7 +449,8 @@
     { type: "entrance", category: "structure", name: "입구 표시", w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
     { type: "pillar", category: "structure", name: "기둥", w: 450, h: 450, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
     // 설비 · 기타
-    { type: "pallet", category: "utility", name: "파레트 / 적재대", w: 1350, h: 1350, z: 1200, color: "#D97706", shape: "zone", icon: "ti-box" },
+    { type: "pallet", category: "utility", name: "파레트", w: 1350, h: 1350, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
+    { type: "stacked_pallet", category: "utility", name: "적재 파레트 (6층)", w: 1350, h: 1350, z: 1650, color: "#D97706", shape: "zone", icon: "ti-box" },
     { type: "compressor", category: "utility", name: "컴프레셔 / 집진기", w: 900, h: 900, z: 1300, color: "#DC2626", shape: "machine", icon: "ti-wind" },
     { type: "custom_zone", category: "utility", name: "자유 구역", w: 2250, h: 1800, z: 1200, color: "#7C3AED", shape: "room", icon: "ti-layout" }
   ];
