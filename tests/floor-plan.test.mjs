@@ -180,10 +180,39 @@ test("현장 도면은 2공장·간단 문구와 localStorage 저장을 제거�
   assert.equal(conflict, null);
 
   assert.equal(loaded.layout.items[0].locked, false);
+  assert.equal(loaded.layout.items[0].angle, 0);
+  layout1.items[0].angle = 315;
   layout1.items[0].locked = true;
   // Valid update with matching baseRevision succeeds
   const saved2 = await saveFloorPlan(fakeDb, { planKey: "main", baseRevision: rev1, revision: rev2, layout: layout1 }, "강경모");
   assert.equal(saved2.revision, rev2);
   assert.equal((await readFloorPlan(fakeDb, "main")).layout.items[0].locked, true);
+  assert.equal((await readFloorPlan(fakeDb, "main")).layout.items[0].angle, 315);
   assert.equal(saved2.updatedBy, "강경모");
+});
+
+test("현장 도면은 양방향 회전 시 실제 치수와 중심을 유지하고 서버와 같은 경계를 적용한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { rotated, footprint } = sandbox.SeungjinFloorPlan;
+  const item = { id: "fp-machine", type: "printer", name: "설비", x: 1000, y: 1000, w: 1350, h: 900 };
+  const turn = rotated(item, -90, 3600, 3600);
+  assert.equal(turn.angle, 270);
+  assert.equal(turn.w, 1350);
+  assert.equal(turn.h, 900);
+  assert.equal(turn.x, 1225);
+  assert.equal(turn.y, 775);
+  assert.equal(footprint(turn).w, 900);
+  assert.equal(footprint(turn).h, 1350);
+  assert.equal(rotated(turn, 360, 3600, 3600).x, item.x);
+  for (const angle of [0, 30, 45, 90, 135, 180, 270, 315, 359]) {
+    const edge = rotated({ ...item, x: 2250, y: 2700 }, angle, 3600, 3600);
+    const box = footprint(edge);
+    assert.ok(edge.x + box.w <= 3600 && edge.y + box.h <= 3600);
+    const saved = normalizeFloorPlanLayout({ cols: 8, rows: 8, items: [edge] }).items[0];
+    for (const key of ["angle", "x", "y", "w", "h"]) assert.equal(saved[key], edge[key]);
+  }
+  const large = { ...item, w: 3500, h: 3500 };
+  assert.equal(rotated(large, 45, 3600, 3600), null);
+  assert.throws(() => normalizeFloorPlanLayout({ cols: 8, rows: 8, items: [{ ...large, angle: 45 }] }), /초과/);
 });

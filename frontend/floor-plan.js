@@ -303,6 +303,44 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  function degrees(value) {
+    return ((Math.round(Number(value) || 0) % 360) + 360) % 360 || 0;
+  }
+
+  // x and y locate the rotated footprint. w and h remain the physical dimensions.
+  function footprint({ x, y, w, h, angle = 0 }) {
+    const rad = angle * Math.PI / 180;
+    const c = Math.abs(Math.cos(rad));
+    const s = Math.abs(Math.sin(rad));
+    return { x, y, w: Math.ceil(w * c + h * s - 1e-8), h: Math.ceil(w * s + h * c - 1e-8) };
+  }
+
+  function place(item, floorW, floorH) {
+    const box = footprint(item);
+    if (box.w > floorW || box.h > floorH) return false;
+    item.x = clamp(Math.round(item.x), 0, floorW - box.w);
+    item.y = clamp(Math.round(item.y), 0, floorH - box.h);
+    return true;
+  }
+
+  function rotated(item, angle, floorW, floorH) {
+    const before = footprint(item);
+    const result = { ...item, angle: degrees(angle) };
+    const after = footprint(result);
+    result.x += Math.floor(before.w / 2) - Math.floor(after.w / 2);
+    result.y += Math.floor(before.h / 2) - Math.floor(after.h / 2);
+    return place(result, floorW, floorH) ? result : null;
+  }
+
+  function canvasPosition(item, cell) {
+    const box = footprint(item);
+    const scale = cell / GRID_MM;
+    return {
+      left: (item.x + (box.w - item.w) / 2) * scale,
+      top: (item.y + (box.h - item.h) / 2) * scale
+    };
+  }
+
   function sanitizeLayout(parsed) {
     const cols = clamp(Math.round(Number(parsed?.cols) || 32), 8, 80);
     const rows = clamp(Math.round(Number(parsed?.rows) || 22), 8, 80);
@@ -313,22 +351,23 @@
       cols,
       rows,
       items: rawItems.map((item, index) => {
-        const w = clamp(Math.round(Number(item?.w) || 900), FINE_STEP_MM, floorW);
-        const h = clamp(Math.round(Number(item?.h) || 900), FINE_STEP_MM, floorH);
-        return {
+        const next = {
           id: String(item?.id || `fp-item-${index + 1}`),
           type: String(item?.type || "silk_printer"),
           name: String(item?.name || "설비"),
-          x: clamp(Math.round(Number(item?.x) || 0), 0, Math.max(0, floorW - w)),
-          y: clamp(Math.round(Number(item?.y) || 0), 0, Math.max(0, floorH - h)),
-          w,
-          h,
+          x: Number(item?.x) || 0,
+          y: Number(item?.y) || 0,
+          angle: degrees(item?.angle),
+          w: clamp(Math.round(Number(item?.w) || 900), FINE_STEP_MM, 80000),
+          h: clamp(Math.round(Number(item?.h) || 900), FINE_STEP_MM, 80000),
           z: clamp(Math.round(Number(item?.z) || 1500), 100, 6000),
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
           note: String(item?.note || ""),
           locked: item?.locked === true
         };
+        if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
+        return next;
       })
     };
   }
@@ -438,7 +477,7 @@
     let isLoadingServer = false;
     let isSavingServer = false;
     let hasUnsavedChanges = false;
-    let layout = createStarterLayout();
+    let layout = sanitizeLayout(createStarterLayout());
     let editCount = 0;
 
     function markDirty() {
@@ -481,7 +520,7 @@
           lastSavedBy = "";
           lastSavedAt = null;
           if (force) {
-            layout = createStarterLayout();
+            layout = sanitizeLayout(createStarterLayout());
             hasUnsavedChanges = false;
             selectedId = null;
             history = [];
@@ -627,7 +666,8 @@
               <div class="fp-viewport" data-fp-viewport></div>
               <div class="fp-help-strip">
                 <span><kbd>드래그</kbd> 위치 이동</span>
-                <span><kbd>모서리 드래그</kbd> 크기 조절</span>
+                <span><kbd>왼쪽 위 ↻</kbd> 회전 (<kbd>Shift</kbd> 15°씩)</span>
+                <span><kbd>오른쪽 아래</kbd> 크기 조절</span>
                 <span><kbd>방향키</kbd> 450mm 이동 (<kbd>Shift</kbd> 150mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
                 <span><kbd>Enter</kbd> 중앙 정렬</span>
@@ -687,8 +727,7 @@
         const w3d = layout.cols * cell3d;
         const h3d = layout.rows * cell3d;
         const boxesHtml = layout.items.map((item) => {
-          const left = (item.x / GRID_MM) * cell3d;
-          const top = (item.y / GRID_MM) * cell3d;
+          const { left, top } = canvasPosition(item, cell3d);
           const bw = Math.max(4, (item.w / GRID_MM) * cell3d);
           const bh = Math.max(4, (item.h / GRID_MM) * cell3d);
           const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
@@ -697,7 +736,7 @@
           const showLabel = item.shape !== "wall" || isSel;
           const labelZ = bz + 8;
           return `
-            <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;">
+            <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;--angle:${item.angle || 0}deg;transform:rotateZ(var(--angle));">
               <div class="fp-3d-sel-ring"></div>
               ${partsHtml}
               ${showLabel ? `<span class="fp-3d-label">${item.locked ? lockIcon(true) : ""}${escapeHtml(item.name)}</span>` : ""}
@@ -715,10 +754,12 @@
       }
 
       const itemsHtml = layout.items.map((item) => {
-        const left = mmToPx(item.x);
-        const top = mmToPx(item.y);
+        const { left, top } = canvasPosition(item, BASE_CELL_PX);
         const w = Math.max(8, mmToPx(item.w));
         const h = Math.max(8, mmToPx(item.h));
+        const rad = (item.angle || 0) * Math.PI / 180;
+        const lockX = left + w / 2 + (w * Math.cos(rad) + h * Math.sin(rad)) / 2;
+        const lockY = top + h / 2 + (w * Math.sin(rad) - h * Math.cos(rad)) / 2;
         const isSel = item.id === selectedId;
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
         return `
@@ -729,14 +770,20 @@
             data-fp-id="${escapeHtml(item.id)}"
             data-shape="${escapeHtml(item.shape || "machine")}"
             aria-pressed="${isSel}"
-            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};"
+            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.locked ? ", 잠김" : ""}"
+            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};transform:rotate(${item.angle || 0}deg);"
           >
             <span class="fp-item-name">${escapeHtml(item.name)}</span>
             <span class="fp-item-dim">${dimLabel}</span>
-            ${item.locked ? "" : `<span class="fp-resize-handle" data-fp-resize="${escapeHtml(item.id)}" title="크기 조절"></span>`}
+            ${item.locked ? "" : `
+              <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/>
+                </svg>
+              </span>
+              <span class="fp-resize-handle" data-fp-resize="${escapeHtml(item.id)}" title="크기 조절"></span>`}
           </div>
-          ${lockButton(item, `left:${left + w}px;top:${top}px`)}
+          ${lockButton(item, `left:${lockX}px;top:${lockY}px`)}
         `;
       }).join("");
 
@@ -829,7 +876,7 @@
             <input id="fpItemZ" class="fp-input" type="number" min="100" max="6000" step="100" value="${item.z}" data-fp-prop="z" />
           </div>
         </div>
-        <div class="fp-grid-2">
+        <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemX">X 위치 (mm)</label>
             <input id="fpItemX" class="fp-input" type="number" min="0" step="150" value="${item.x}" data-fp-prop="x" />
@@ -837,6 +884,10 @@
           <div class="fp-form-group">
             <label for="fpItemY">Y 위치 (mm)</label>
             <input id="fpItemY" class="fp-input" type="number" min="0" step="150" value="${item.y}" data-fp-prop="y" />
+          </div>
+          <div class="fp-form-group">
+            <label for="fpItemAngle">회전 (°)</label>
+            <input id="fpItemAngle" class="fp-input" type="number" step="1" value="${item.angle || 0}" data-fp-prop="angle" />
           </div>
         </div>
         <div class="fp-form-group">
@@ -884,8 +935,9 @@
         name: existingCount ? `${def.name} ${existingCount + 1}` : def.name,
         x: clamp(cx, 0, Math.max(0, floorW - def.w)),
         y: clamp(cy, 0, Math.max(0, floorH - def.h)),
-        w: def.w,
-        h: def.h,
+        w: Math.min(def.w, floorW),
+        h: Math.min(def.h, floorH),
+        angle: 0,
         z: def.z,
         color: def.color,
         shape: def.shape,
@@ -898,21 +950,29 @@
       setStatus(`${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm) 추가됨`);
     }
 
-    function rotateSelected() {
+    function rotateSelected(angle) {
       const item = selectedItem();
       if (!item || item.locked) return;
-      pushHistory();
-      const floorW = layout.cols * GRID_MM;
-      const floorH = layout.rows * GRID_MM;
-      const nextW = item.h;
-      const nextH = item.w;
-      item.w = nextW;
-      item.h = nextH;
-      item.x = clamp(item.x, 0, Math.max(0, floorW - item.w));
-      item.y = clamp(item.y, 0, Math.max(0, floorH - item.h));
-      markDirty();
+      const next = rotated(item, angle ?? (item.angle || 0) + 90, layout.cols * GRID_MM, layout.rows * GRID_MM);
+      if (next && next.angle !== (item.angle || 0)) {
+        pushHistory();
+        Object.assign(item, next);
+        markDirty();
+      }
       renderAll();
-      setStatus(`${item.name} 90° 회전 (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`);
+      setStatus(next ? `${item.name} · ${next.angle}°` : "해당 각도에서는 애셋이 도면보다 큽니다.");
+    }
+
+    function changeSize(item, key, value) {
+      const next = { ...item, [key]: Math.max(FINE_STEP_MM, value) };
+      if (place(next, layout.cols * GRID_MM, layout.rows * GRID_MM)) {
+        pushHistory();
+        Object.assign(item, next);
+        markDirty();
+      } else {
+        setStatus("애셋이 도면보다 큽니다. 치수나 회전 각도를 조정하세요.");
+      }
+      renderAll();
     }
 
     function duplicateSelected() {
@@ -925,9 +985,10 @@
         ...item,
         id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: `${item.name} 복사`,
-        x: clamp(item.x + GRID_MM, 0, Math.max(0, floorW - item.w)),
-        y: clamp(item.y + GRID_MM, 0, Math.max(0, floorH - item.h))
+        x: item.x + GRID_MM,
+        y: item.y + GRID_MM
       };
+      place(copy, floorW, floorH);
       layout.items.push(copy);
       selectedId = copy.id;
       markDirty();
@@ -952,8 +1013,10 @@
       pushHistory();
       const floorW = layout.cols * GRID_MM;
       const floorH = layout.rows * GRID_MM;
-      item.x = snapValue(Math.max(0, (floorW - item.w) / 2), gridSnap ? GRID_MM : FINE_STEP_MM);
-      item.y = snapValue(Math.max(0, (floorH - item.h) / 2), gridSnap ? GRID_MM : FINE_STEP_MM);
+      const box = footprint(item);
+      item.x = snapValue((floorW - box.w) / 2, gridSnap ? GRID_MM : FINE_STEP_MM);
+      item.y = snapValue((floorH - box.h) / 2, gridSnap ? GRID_MM : FINE_STEP_MM);
+      place(item, floorW, floorH);
       markDirty();
       renderAll();
       setStatus(`${item.name} 중앙 정렬 (${item.x}mm, ${item.y}mm)`);
@@ -975,10 +1038,11 @@
 
     function bindEvents() {
       rootEl.addEventListener("click", (event) => {
+        if (dragState) return;
         const lock = event.target.closest("[data-fp-lock]");
         if (lock) {
           const item = layout.items.find((it) => it.id === lock.dataset.fpLock);
-          if (!item || dragState) return;
+          if (!item) return;
           const scope = lock.closest("[data-fp-inspector]") ? ".fp-inspector" : ".fp-canvas";
           pushHistory();
           selectedId = item.id;
@@ -1070,13 +1134,7 @@
           if (!item || item.locked) return;
           const [prop, deltaStr] = stepBtn.dataset.fpStep.split(":");
           const delta = Number(deltaStr);
-          pushHistory();
-          const floorLimit = prop === "w" ? layout.cols * GRID_MM : layout.rows * GRID_MM;
-          item[prop] = clamp(item[prop] + delta, FINE_STEP_MM, floorLimit);
-          item.x = clamp(item.x, 0, Math.max(0, layout.cols * GRID_MM - item.w));
-          item.y = clamp(item.y, 0, Math.max(0, layout.rows * GRID_MM - item.h));
-          markDirty();
-          renderAll();
+          changeSize(item, prop, item[prop] + delta);
           return;
         }
 
@@ -1143,22 +1201,20 @@
         if (floorInput) {
           const key = floorInput.dataset.fpFloor;
           const size = clamp(Math.round(Number(floorInput.value) || 20), 8, 80);
-          if (layout.items.some((it) => it.locked && (key === "cols" ? it.x + it.w : it.y + it.h) > size * GRID_MM)) {
-            floorInput.value = layout[key];
-            setStatus("잠긴 애셋이 도면 밖으로 나가도록 줄일 수 없습니다.");
-            return;
+          const floorW = (key === "cols" ? size : layout.cols) * GRID_MM;
+          const floorH = (key === "rows" ? size : layout.rows) * GRID_MM;
+          const items = layout.items.map((it) => ({ ...it }));
+          for (const it of items) {
+            const { x, y } = it;
+            if (!place(it, floorW, floorH) || (it.locked && (it.x !== x || it.y !== y))) {
+              floorInput.value = layout[key];
+              setStatus("애셋 크기나 잠긴 위치를 유지할 수 없습니다. 도면 크기를 확인하세요.");
+              return;
+            }
           }
           pushHistory();
           layout[key] = size;
-          const floorW = layout.cols * GRID_MM;
-          const floorH = layout.rows * GRID_MM;
-          layout.items.forEach((it) => {
-            if (it.locked) return;
-            it.w = Math.min(it.w, floorW);
-            it.h = Math.min(it.h, floorH);
-            it.x = clamp(it.x, 0, Math.max(0, floorW - it.w));
-            it.y = clamp(it.y, 0, Math.max(0, floorH - it.h));
-          });
+          layout.items = items;
           markDirty();
           renderAll();
           return;
@@ -1168,21 +1224,16 @@
         if (propInput) {
           const item = selectedItem();
           if (!item || item.locked) return;
-          pushHistory();
           const key = propInput.dataset.fpProp;
-          if (key === "name" || key === "note") {
-            item[key] = propInput.value.trim();
-          } else {
-            const num = Math.round(Number(propInput.value) || 0);
-            const floorW = layout.cols * GRID_MM;
-            const floorH = layout.rows * GRID_MM;
-            if (key === "w") item.w = clamp(num, FINE_STEP_MM, floorW);
-            else if (key === "h") item.h = clamp(num, FINE_STEP_MM, floorH);
-            else if (key === "z") item.z = clamp(num, 100, 6000);
-            else if (key === "x") item.x = clamp(num, 0, Math.max(0, floorW - item.w));
-            else if (key === "y") item.y = clamp(num, 0, Math.max(0, floorH - item.h));
-            item.x = clamp(item.x, 0, Math.max(0, floorW - item.w));
-            item.y = clamp(item.y, 0, Math.max(0, floorH - item.h));
+          const num = Math.round(Number(propInput.value) || 0);
+          if (key === "angle") return rotateSelected(num);
+          if (key === "w" || key === "h") return changeSize(item, key, num);
+          pushHistory();
+          if (key === "name" || key === "note") item[key] = propInput.value.trim();
+          else if (key === "z") item.z = clamp(num, 100, 6000);
+          else if (key === "x" || key === "y") {
+            item[key] = num;
+            place(item, layout.cols * GRID_MM, layout.rows * GRID_MM);
           }
           markDirty();
           renderAll();
@@ -1190,7 +1241,8 @@
       });
 
       rootEl.addEventListener("pointerdown", (event) => {
-        if (mode !== "2d") return;
+        if (mode !== "2d" || dragState || event.button !== 0) return;
+        const rotateHandle = event.target.closest("[data-fp-rotate]");
         const resizeHandle = event.target.closest("[data-fp-resize]");
         const itemEl = event.target.closest(".fp-item");
         if (!itemEl) return;
@@ -1210,10 +1262,20 @@
         }
 
         if (item.locked) return;
+        itemEl.focus({ preventScroll: true });
+        const rect = itemEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
         itemEl.setPointerCapture?.(event.pointerId);
+        if (rotateHandle) itemEl.classList.add("is-rotating");
         itemEl.classList.add("is-drag");
         dragState = {
-          mode: resizeHandle ? "resize" : "move",
+          mode: rotateHandle ? "rotate" : resizeHandle ? "resize" : "move",
+          pointerId: event.pointerId,
+          original: { ...item },
+          cx, cy,
+          startAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
+          scale: rootEl.querySelector("[data-fp-canvas]").getBoundingClientRect().width / (layout.cols * BASE_CELL_PX),
           id,
           itemEl,
           canvasEl: rootEl.querySelector("[data-fp-canvas]"),
@@ -1221,20 +1283,18 @@
           startClientY: event.clientY,
           origX: item.x,
           origY: item.y,
-          origW: item.w,
-          origH: item.h,
           moved: false,
           snapshot: JSON.stringify(layout)
         };
       });
 
       rootEl.addEventListener("pointermove", (event) => {
-        if (!dragState) return;
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
         const item = layout.items.find((i) => i.id === dragState.id);
         if (!item || item.locked || !dragState.canvasEl) return;
 
-        const dxPx = (event.clientX - dragState.startClientX) / zoom;
-        const dyPx = (event.clientY - dragState.startClientY) / zoom;
+        const dxPx = (event.clientX - dragState.startClientX) / dragState.scale;
+        const dyPx = (event.clientY - dragState.startClientY) / dragState.scale;
         if (!dragState.moved && (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2)) {
           dragState.moved = true;
         }
@@ -1244,37 +1304,73 @@
         const floorH = layout.rows * GRID_MM;
         const step = gridSnap ? GRID_MM : FINE_STEP_MM;
 
-        if (dragState.mode === "resize") {
-          const rawW = dragState.origW + pxToMm(dxPx);
-          const rawH = dragState.origH + pxToMm(dyPx);
-          item.w = clamp(snapValue(rawW, step), FINE_STEP_MM, floorW - item.x);
-          item.h = clamp(snapValue(rawH, step), FINE_STEP_MM, floorH - item.y);
-          dragState.itemEl.style.width = `${mmToPx(item.w)}px`;
-          dragState.itemEl.style.height = `${mmToPx(item.h)}px`;
-          const dimEl = dragState.itemEl.querySelector(".fp-item-dim");
-          if (dimEl) dimEl.textContent = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
-          setStatus(`${item.name} 크기: ${item.w.toLocaleString()} × ${item.h.toLocaleString()} mm`);
+        const el = dragState.itemEl;
+        if (dragState.mode === "rotate" || dragState.mode === "resize") {
+          const original = dragState.original;
+          if (dragState.mode === "rotate") {
+            const dx = event.clientX - dragState.cx;
+            const dy = event.clientY - dragState.cy;
+            if (Math.hypot(dx, dy) < 3) return;
+            const delta = (Math.atan2(dy, dx) - dragState.startAngle) * 180 / Math.PI;
+            let angle = (original.angle || 0) + delta;
+            if (event.shiftKey) angle = snapValue(angle, 15);
+            else if (Math.abs(angle - snapValue(angle, 90)) <= 3) angle = snapValue(angle, 90);
+            const next = rotated(original, angle, floorW, floorH);
+            if (!next) {
+              setStatus("해당 각도에서는 애셋이 도면보다 큽니다.");
+              return;
+            }
+            Object.assign(item, next);
+            el.style.transform = `rotate(${item.angle}deg)`;
+            const angleInput = rootEl.querySelector("#fpItemAngle");
+            if (angleInput) angleInput.value = item.angle;
+            setStatus(`${item.name} · ${item.angle}° · Shift로 15°씩 회전`);
+          } else {
+            // Project pointer motion onto the asset axes, keeping the opposite corner fixed.
+            const rad = (item.angle || 0) * Math.PI / 180;
+            const c = Math.cos(rad), s = Math.sin(rad);
+            let w = Math.max(FINE_STEP_MM, snapValue(original.w + pxToMm(c * dxPx + s * dyPx), step));
+            let h = Math.max(FINE_STEP_MM, snapValue(original.h + pxToMm(c * dyPx - s * dxPx), step));
+            if (!original.angle) {
+              w = Math.min(w, floorW - original.x);
+              h = Math.min(h, floorH - original.y);
+            }
+            const next = { ...original, w, h };
+            const before = footprint(original), after = footprint(next);
+            const dw = w - original.w, dh = h - original.h;
+            next.x += (before.w - after.w + c * dw - s * dh) / 2;
+            next.y += (before.h - after.h + s * dw + c * dh) / 2;
+            if (!place(next, floorW, floorH)) return;
+            Object.assign(item, next);
+            el.style.width = `${Math.max(8, mmToPx(w))}px`;
+            el.style.height = `${Math.max(8, mmToPx(h))}px`;
+            el.querySelector(".fp-item-dim").textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
+            setStatus(`${item.name} 크기: ${w.toLocaleString()} × ${h.toLocaleString()} mm`);
+          }
+          const pos = canvasPosition(item, BASE_CELL_PX);
+          el.style.left = `${pos.left}px`;
+          el.style.top = `${pos.top}px`;
           return;
         }
 
-        let nextX = clamp(dragState.origX + pxToMm(dxPx), 0, Math.max(0, floorW - item.w));
-        let nextY = clamp(dragState.origY + pxToMm(dyPx), 0, Math.max(0, floorH - item.h));
+        const box = footprint(item);
+        let nextX = clamp(dragState.origX + pxToMm(dxPx), 0, floorW - box.w);
+        let nextY = clamp(dragState.origY + pxToMm(dyPx), 0, floorH - box.h);
         let snapX = null;
         let snapY = null;
 
         if (alignGuides) {
-          const others = layout.items.filter((o) => o.id !== item.id);
-          const snapped = findSmartSnap({ x: nextX, y: nextY, w: item.w, h: item.h }, others, floorW, floorH, 180);
+          const others = layout.items.filter((o) => o.id !== item.id).map(footprint);
+          const snapped = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 180);
           if (snapped.snapX !== null) { nextX = snapped.x; snapX = snapped.snapX; }
           if (snapped.snapY !== null) { nextY = snapped.y; snapY = snapped.snapY; }
         }
-        if (snapX === null) nextX = clamp(snapValue(nextX, step), 0, Math.max(0, floorW - item.w));
-        if (snapY === null) nextY = clamp(snapValue(nextY, step), 0, Math.max(0, floorH - item.h));
-
-        item.x = nextX;
-        item.y = nextY;
-        dragState.itemEl.style.left = `${mmToPx(item.x)}px`;
-        dragState.itemEl.style.top = `${mmToPx(item.y)}px`;
+        item.x = snapX === null ? snapValue(nextX, step) : nextX;
+        item.y = snapY === null ? snapValue(nextY, step) : nextY;
+        place(item, floorW, floorH);
+        const pos = canvasPosition(item, BASE_CELL_PX);
+        el.style.left = `${pos.left}px`;
+        el.style.top = `${pos.top}px`;
 
         dragState.canvasEl.classList.toggle("snapx", snapX !== null);
         dragState.canvasEl.classList.toggle("snapy", snapY !== null);
@@ -1283,28 +1379,35 @@
         setStatus(`${item.name} 위치: X ${item.x.toLocaleString()}mm, Y ${item.y.toLocaleString()}mm${snapX !== null || snapY !== null ? " · 스냅 정렬" : ""}`);
       });
 
-      function finishDrag() {
-        if (!dragState) return;
+      function finishDrag(event) {
+        if (!dragState || (event.pointerId != null && event.pointerId !== dragState.pointerId)) return;
         const st = dragState;
         dragState = null;
-        st.itemEl?.classList.remove("is-drag");
-        st.canvasEl?.classList.remove("snapx", "snapy");
-        if (st.moved) {
-          const lock = st.itemEl.nextElementSibling;
-          lock.style.left = `${st.itemEl.offsetLeft + st.itemEl.offsetWidth}px`;
-          lock.style.top = st.itemEl.style.top;
+        st.itemEl.classList.remove("is-drag", "is-rotating");
+        st.canvasEl.classList.remove("snapx", "snapy");
+        if (!st.moved) return;
+        if (event.type === "pointercancel" || event.key === "Escape") {
+          layout = JSON.parse(st.snapshot);
+          setStatus("편집을 취소했습니다.");
+        } else if (JSON.stringify(layout) !== st.snapshot) {
           history.push(st.snapshot);
           if (history.length > 40) history.shift();
           markDirty();
-          updateToolbarState();
-          renderInspector();
+          if (st.mode === "rotate") setStatus(`${st.original.name} · ${selectedItem()?.angle || 0}° 회전`);
         }
+        renderAll();
+        rootEl.querySelector(`.fp-item[data-fp-id="${CSS.escape(st.id)}"]`)?.focus({ preventScroll: true });
       }
 
       rootEl.addEventListener("pointerup", finishDrag);
       rootEl.addEventListener("pointercancel", finishDrag);
+      rootEl.addEventListener("lostpointercapture", finishDrag);
 
       rootEl.addEventListener("keydown", (event) => {
+        if (dragState) {
+          if (event.key === "Escape") finishDrag(event);
+          return;
+        }
         if (event.target.matches("input, textarea, select, .fp-asset-list")) return;
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
           if (history.length) {
@@ -1333,8 +1436,9 @@
           const [dx, dy] = moves[event.key];
           const floorW = layout.cols * GRID_MM;
           const floorH = layout.rows * GRID_MM;
-          item.x = clamp(item.x + dx, 0, Math.max(0, floorW - item.w));
-          item.y = clamp(item.y + dy, 0, Math.max(0, floorH - item.h));
+          item.x += dx;
+          item.y += dy;
+          place(item, floorW, floorH);
           markDirty();
           renderAll();
           rootEl.querySelector(`.fp-item[data-fp-id="${item.id}"]`)?.focus({ preventScroll: true });
@@ -1392,6 +1496,8 @@
     computeFloorMetrics,
     createStarterLayout,
     findSmartSnap,
+    rotated,
+    footprint,
     build3dModelParts,
     mount,
     activate

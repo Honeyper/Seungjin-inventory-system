@@ -60,13 +60,21 @@ export function normalizeFloorPlanLayout(value) {
       : "#2563EB";
     const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 300) : "";
 
-    const w = clampNumber(raw.w, 150, floorW, "가로 길이");
-    const h = clampNumber(raw.h, 150, floorH, "세로 길이");
+    const angle = (clampNumber(raw.angle ?? 0, -360, 360, "회전 각도") + 360) % 360;
+    const w = clampNumber(raw.w, 150, angle ? 80000 : floorW, "가로 길이");
+    const h = clampNumber(raw.h, 150, angle ? 80000 : floorH, "세로 길이");
     const z = clampNumber(raw.z ?? 1500, 100, 6000, "높이");
-    const x = clampNumber(raw.x, 0, Math.max(0, floorW - w), "X 위치");
-    const y = clampNumber(raw.y, 0, Math.max(0, floorH - h), "Y 위치");
+    const rad = angle * Math.PI / 180;
+    const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+    const width = Math.ceil(w * c + h * s - 1e-8);
+    const height = Math.ceil(w * s + h * c - 1e-8);
+    if (width > floorW || height > floorH) {
+      throw new ValidationError("회전한 애셋이 도면 크기를 초과합니다.");
+    }
+    const x = clampNumber(raw.x, 0, floorW - width, "X 위치");
+    const y = clampNumber(raw.y, 0, floorH - height, "Y 위치");
 
-    return { id, type, name, x, y, w, h, z, color, shape, note, locked: raw.locked === true };
+    return { id, type, name, x, y, w, h, z, angle, color, shape, note, locked: raw.locked === true };
   });
 
   return { cols, rows, items };

@@ -649,6 +649,61 @@
   opacity: 0.65;
 }
 
+.fp-rotate-handle {
+  position: absolute;
+  top: -12px;
+  left: calc(-12px - var(--offset));
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ux-accent);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: var(--ux-accent);
+  box-shadow: 0 2px 6px #0f224028;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Keep the hover path connected for thin walls and narrow columns. */
+.fp-rotate-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--offset)) 0 0;
+}
+
+.fp-item:is(:hover, :focus-visible, .is-sel):not(.is-drag) .fp-rotate-handle,
+.fp-item.is-rotating .fp-rotate-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.fp-item.is-rotating, .fp-item.is-sel {
+  z-index: 5;
+}
+
+.fp-item.is-rotating .fp-rotate-handle,
+.fp-rotate-handle:hover {
+  color: white;
+  background: var(--ux-accent);
+}
+
+.fp-item.is-rotating .fp-resize-handle {
+  visibility: hidden;
+}
+
+@media (pointer: coarse) {
+  .fp-rotate-handle {
+    width: 28px;
+    height: 28px;
+    top: -17px;
+    left: calc(-17px - var(--offset));
+  }
+}
+
 /* Corner Resize Handle on selected item */
 .fp-resize-handle {
   position: absolute;
@@ -763,7 +818,7 @@
   font-weight: 750;
   line-height: 1.2;
   white-space: nowrap;
-  transform: translate(-50%, -50%) translateZ(var(--lbl-z, 26px));
+  transform: translate(-50%, -50%) translateZ(var(--lbl-z, 26px)) rotateZ(calc(-1 * var(--angle, 0deg)));
   pointer-events: none;
 }
 

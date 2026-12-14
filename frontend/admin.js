@@ -103,6 +103,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"현장 도면 애셋 회전", items:["애셋 왼쪽 위의 회전 손잡이를 드래그해 양방향으로 돌릴 수 있습니다. Shift를 누르면 15°씩 회전하고, 속성창에서 각도를 직접 입력할 수 있습니다."] },
   { date:"2026-12-14", title:"현장 도면 애셋 잠금", items:["애셋 오른쪽 위나 속성창의 자물쇠로 잠그거나 해제할 수 있습니다. 잠긴 애셋은 이동, 수정, 삭제가 차단되며 도면을 저장하면 잠금도 유지됩니다."] },
   { date:"2026-12-14", title:"현장 도면 애셋 목록 스크롤", items:["애셋 추가 패널을 도면 높이에 맞췄습니다. 제목을 고정하고 목록 안에서 스크롤할 수 있습니다."] },
   { date:"2026-12-14", title:"입고일 표시 위치 고정", items:["입고 목록을 정렬할 때 순위 변동 표시가 나타나거나 사라져도 날짜와 시간이 같은 위치에 표시됩니다."] },
