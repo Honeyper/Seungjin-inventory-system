@@ -1,0 +1,525 @@
+/* Lucian UX/UI Prompt #430 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#430 */
+.u430 {
+  color-scheme: light;
+  --ux-page: #f6f9fc;
+  --ux-surface: var(--white, #ffffff);
+  --ux-surface-2: #f4f7fb;
+  --ux-surface-3: #e7eef6;
+  --ux-ink: var(--ink, #172234);
+  --ux-ink-2: #526075;
+  --ux-ink-3: #8391a5;
+  --ux-line: rgba(15, 34, 64, 0.08);
+  --ux-line-2: rgba(15, 34, 64, 0.14);
+  --ux-accent: var(--accent, #2563eb);
+  --ux-accent-soft: rgba(37, 99, 235, 0.12);
+  --ux-accent-ink: #ffffff;
+  --ux-shadow: rgba(15, 42, 98, 0.1);
+  --ux-shadow-strong: rgba(15, 42, 98, 0.22);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .u430 {
+    color-scheme: dark;
+    --ux-page: #07080d;
+    --ux-surface: #13141c;
+    --ux-surface-2: #1a1b25;
+    --ux-surface-3: #252632;
+    --ux-ink: #f4f0e8;
+    --ux-ink-2: rgba(244, 240, 232, 0.68);
+    --ux-ink-3: rgba(244, 240, 232, 0.42);
+    --ux-line: rgba(255, 255, 255, 0.08);
+    --ux-line-2: rgba(255, 255, 255, 0.16);
+    --ux-accent: #7db4ff;
+    --ux-accent-soft: rgba(125, 180, 255, 0.16);
+    --ux-accent-ink: #0b0c12;
+    --ux-shadow: rgba(0, 0, 0, 0.45);
+    --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  }
+}
+
+:root[data-theme="dark"] .u430 {
+  color-scheme: dark;
+  --ux-page: #07080d;
+  --ux-surface: #13141c;
+  --ux-surface-2: #1a1b25;
+  --ux-surface-3: #252632;
+  --ux-ink: #f4f0e8;
+  --ux-ink-2: rgba(244, 240, 232, 0.68);
+  --ux-ink-3: rgba(244, 240, 232, 0.42);
+  --ux-line: rgba(255, 255, 255, 0.08);
+  --ux-line-2: rgba(255, 255, 255, 0.16);
+  --ux-accent: #7db4ff;
+  --ux-accent-soft: rgba(125, 180, 255, 0.16);
+  --ux-accent-ink: #0b0c12;
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+}
+
+/* Scoped base */
+.u430,
+.u430 *,
+.u430 *::before,
+.u430 *::after {
+  box-sizing: border-box;
+}
+
+.u430 {
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    sans-serif;
+  color: var(--ux-ink);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.u430) :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.u430) button {
+  cursor: pointer;
+}
+
+.u430 [hidden] {
+  display: none !important;
+}
+
+/* Compact inline trigger inside production plan table rows */
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 2px 7px 2px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 34, 64, 0.13);
+  color: #172234;
+  text-align: left;
+  transform: scale(var(--k, 1));
+  transition:
+    box-shadow 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.15s,
+    transform 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline:hover {
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.42);
+  background: #fbfdff;
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline:active {
+  --k: 0.96;
+  transition: transform 0.1s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline[aria-expanded="true"],
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px var(--accent, #2563eb),
+    0 0 0 4px rgba(37, 99, 235, 0.14);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline .u430-av-sm {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  background: var(--c, #cbd5e1);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline .u430-av-sm.is-empty {
+  color: #8391a5;
+  background: #edf2f8;
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: #172234;
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline.is-empty > span {
+  font-weight: 500;
+  color: #8391a5;
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline.is-new > span,
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline.is-new > .u430-av-sm {
+  animation: u430-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline .u430-chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #8391a5;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+#productionPlanView .production-plan-staff-trigger.u430-tr-inline[aria-expanded="true"] .u430-chev {
+  transform: rotate(180deg);
+  stroke: var(--accent, #2563eb);
+}
+
+@keyframes u430-swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Floating #430 combobox popover */
+.u430.u430-floating {
+  position: fixed;
+  z-index: 99999;
+  width: 288px;
+  max-width: calc(100vw - 20px);
+  pointer-events: none;
+}
+
+.u430.u430-floating.is-open {
+  pointer-events: auto;
+}
+
+.u430 .u430-pop {
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line-2),
+    0 22px 44px -18px var(--ux-shadow-strong);
+  transform-origin: 50% 0;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.94);
+  visibility: hidden;
+  transition:
+    opacity 0.15s var(--ux-ease),
+    transform 0.2s var(--ux-ease),
+    visibility 0s linear 0.2s;
+}
+
+.u430.is-above .u430-pop {
+  transform-origin: 50% 100%;
+  transform: translateY(10px) scale(0.94);
+}
+
+.u430.is-open .u430-pop {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition:
+    opacity 0.18s var(--ux-ease),
+    transform 0.55s cubic-bezier(0.28, 1.45, 0.5, 1),
+    visibility 0s;
+}
+
+:root[data-theme="dark"] .u430 .u430-pop {
+  background: var(--ux-surface-2);
+}
+
+/* Optional role title bar */
+.u430 .u430-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px 6px;
+}
+
+.u430 .u430-head strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  letter-spacing: -0.01em;
+}
+
+.u430 .u430-head small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ux-ink-3);
+}
+
+/* Search input (#430 .u430-s) */
+.u430 .u430-s {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--ux-surface-2);
+}
+
+:root[data-theme="dark"] .u430 .u430-s {
+  background: var(--ux-surface-3);
+}
+
+.u430 .u430-s svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--ux-ink-3);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.u430 .u430-q {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--ux-ink);
+}
+
+.u430 .u430-q::placeholder {
+  color: var(--ux-ink-3);
+  opacity: 1;
+}
+
+.u430 .u430-q:focus-visible {
+  outline: none;
+}
+
+/* Filter tabs (전체 / 직원 / 아웃소싱 / 타업체) */
+.u430 .u430-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 6px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--ux-surface-2);
+}
+
+.u430 .u430-tab {
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ux-ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition:
+    background-color 0.16s var(--ux-ease),
+    color 0.16s var(--ux-ease),
+    box-shadow 0.16s var(--ux-ease);
+}
+
+.u430 .u430-tab:hover:not([aria-pressed="true"]) {
+  color: var(--ux-ink);
+}
+
+.u430 .u430-tab[aria-pressed="true"] {
+  background: var(--ux-surface);
+  color: var(--ux-accent);
+  box-shadow: 0 1px 3px rgba(15, 34, 64, 0.08);
+}
+
+.u430 .u430-tab:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: -2px;
+}
+
+/* Listbox & staggered option rows (#430 .u430-lb / .u430-o) */
+.u430 .u430-lb {
+  position: relative;
+  max-height: min(260px, 44dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.u430 .u430-av {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--c, #2f8fe0);
+}
+
+.u430 .u430-o {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.u430.is-open .u430-o {
+  animation: u430-row 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation-delay: calc(var(--i, 0) * 32ms + 50ms);
+}
+
+@keyframes u430-row {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.u430 .u430-o.is-act {
+  background: color-mix(in srgb, var(--ux-ink) 6%, transparent);
+}
+
+.u430 .u430-o b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ux-ink);
+}
+
+.u430 .u430-o mark {
+  background: none;
+  color: var(--ux-accent);
+  font-weight: 750;
+}
+
+.u430 .u430-o small {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ux-ink-3);
+}
+
+.u430 .u430-ck {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--ux-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.2) rotate(-30deg);
+  transition:
+    opacity 0.15s,
+    transform 0.2s var(--ux-ease);
+}
+
+.u430 .u430-o[aria-selected="true"] .u430-ck {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.15s,
+    transform 0.55s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+.u430 .u430-no {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ux-ink-3);
+}
+
+/* Compact footer (미지정으로 변경 / 닫기) */
+.u430 .u430-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ux-line);
+}
+
+.u430 .u430-ft-btn {
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.u430 .u430-ft-btn:hover {
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+}
+
+.u430 .u430-ft-btn:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 1px;
+}
+
+.u430 .u430-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u430,
+  .u430 *,
+  .u430 *::before,
+  .u430 *::after,
+  #productionPlanView .production-plan-staff-trigger.u430-tr-inline,
+  #productionPlanView .production-plan-staff-trigger.u430-tr-inline * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

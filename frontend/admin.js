@@ -2128,6 +2128,13 @@ productionPlanStaffModal?.addEventListener("keydown", event => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 });
 productionPlanTableBody?.addEventListener("click", handleProductionPlanTableClick);
+productionPlanTableBody?.addEventListener("keydown", event => {
+  if (event.key !== "ArrowDown") return;
+  const staffButton = event.target.closest("[data-plan-staff-picker]");
+  if (!staffButton) return;
+  event.preventDefault();
+  openProductionPlanStaffPicker(staffButton);
+});
 document.addEventListener("click", collapseProductionPlanDetailsOutside);
 productionPlanTableBody?.addEventListener("contextmenu", openProductionPlanRowMenu);
 productionPlanTableBody?.addEventListener("pointerdown", prepareProductionPlanRowDrag);
@@ -3369,20 +3376,103 @@ async function loadProductionPlanStaff({force = false} = {}) {
 }
 
 function refreshProductionPlanStaffControls() {
+  const u430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430 : null;
   productionPlanTableBody?.querySelectorAll("[data-plan-staff-picker]").forEach(button => {
     const row = button.closest("[data-plan-row-id]");
+    const role = button.dataset.planStaffPicker;
     const job = state.productionPlanJobs.find(item => item.planRowId === row?.dataset.planRowId);
-    if (job) button.querySelector("span").textContent = getProductionPlanStaffLabel(job, button.dataset.planStaffPicker);
+    if (!job) return;
+    const labelText = getProductionPlanStaffLabel(job, role);
+    const nameSpan = button.querySelector("span");
+    if (nameSpan) nameSpan.textContent = labelText;
+    const name = job?.[role] || "";
+    const person = PRODUCTION_PLAN_STAFF[role]?.find(item => item.name === name);
+    const type = person?.type || job?.[role === "worker" ? "workerType" : "packagingWorkerType"] || "";
+    button.classList.toggle("is-empty", !name);
+    const av = button.querySelector(".u430-av-sm");
+    if (av) {
+      av.classList.toggle("is-empty", !name);
+      av.textContent = u430 ? u430.getAvatarInitial(name) : (name ? name.charAt(0) : "·");
+      av.style.setProperty("--c", u430 ? u430.getAvatarColor(name, type) : "#cbd5e1");
+    }
   });
   renderProductionPlanStaffPicker();
+}
+
+function getProductionPlanStaffPickerStatusText(count) {
+  return productionPlanStaffError
+    ? productionPlanStaffHasRoster ? "목록 갱신 실패 · 최근 목록" : "목록 불러오기 실패"
+    : !productionPlanStaffHasRoster ? "불러오는 중…"
+    : `${count}명${productionPlanStaffPromise ? " · 갱신 중…" : ""}`;
 }
 
 function openProductionPlanStaffPicker(button) {
   const row = button.closest("[data-plan-row-id]");
   const role = button.dataset.planStaffPicker;
   const job = state.productionPlanJobs.find(item => item.planRowId === row?.dataset.planRowId);
+  if (!job || !PRODUCTION_PLAN_STAFF[role]) return;
+
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430) {
+    if (pickerU430.isOpen() && pickerU430.getActiveTrigger() === button) {
+      closeProductionPlanStaffPicker();
+      return;
+    }
+    const planRowId = job.planRowId;
+    const storageKey = getProductionPlanStorageKey();
+    productionPlanStaffPicker = { planRowId, role, storageKey, query: "", filter: "all" };
+    const title = job.process === "박 인쇄" ? "박 작업자 선택" : `${role === "worker" ? "인쇄" : "포장"} 작업자 선택`;
+    pickerU430.open(button, {
+      getState() {
+        const currentPicker = productionPlanStaffPicker;
+        if (!currentPicker || currentPicker.storageKey !== getProductionPlanStorageKey()) return null;
+        const currentJob = state.productionPlanJobs.find(item => item.planRowId === currentPicker.planRowId);
+        if (!currentJob) return null;
+        const groups = getProductionPlanStaffPickerGroups();
+        const items = groups.flatMap(group => group.people.map(person => ({
+          name: person.name,
+          type: person.type,
+          label: person.label || group.label
+        })));
+        return {
+          title,
+          status: getProductionPlanStaffPickerStatusText(items.length),
+          filter: currentPicker.filter,
+          selectedName: currentJob[currentPicker.role] || "",
+          items,
+          emptyText: productionPlanStaffHasRoster ? "일치하는 작업자가 없어요" : "직원정보를 불러오는 중입니다…"
+        };
+      },
+      onQueryChange(nextQuery) {
+        if (productionPlanStaffPicker) productionPlanStaffPicker.query = nextQuery;
+      },
+      onFilterChange(nextFilter) {
+        if (productionPlanStaffPicker) productionPlanStaffPicker.filter = nextFilter;
+      },
+      onSelect(name, meta) {
+        selectProductionPlanStaff(name);
+        if (storageKey === getProductionPlanStorageKey()) {
+          const nextRow = Array.from(productionPlanTableBody?.querySelectorAll("[data-plan-row-id]") || [])
+            .find(item => item.dataset.planRowId === planRowId);
+          const nextBtn = nextRow?.querySelector(`[data-plan-staff-picker="${role}"]`);
+          if (nextBtn) {
+            nextBtn.classList.remove("is-new");
+            void nextBtn.offsetWidth;
+            nextBtn.classList.add("is-new");
+            if (meta?.restoreFocus) nextBtn.focus({ preventScroll: true });
+          }
+        }
+      },
+      onClose() {
+        productionPlanStaffPicker = null;
+      }
+    });
+    void loadProductionPlanStaff();
+    return;
+  }
+
   const modal = document.querySelector("#productionPlanStaffPickerModal");
-  if (!job || !PRODUCTION_PLAN_STAFF[role] || !modal) return;
+  if (!modal) return;
   productionPlanStaffPicker = {planRowId:job.planRowId,role,storageKey:getProductionPlanStorageKey(),query:"",filter:"all"};
   modal.querySelector("h2").textContent = job.process === "박 인쇄" ? "박 작업자 선택" : `${role === "worker" ? "인쇄" : "포장"} 작업자 선택`;
   modal.querySelector("input").value = "";
@@ -3396,9 +3486,13 @@ function openProductionPlanStaffPicker(button) {
 function closeProductionPlanStaffPicker() {
   const picker = productionPlanStaffPicker;
   productionPlanStaffPicker = null;
-  const modal = document.querySelector("#productionPlanStaffPickerModal");
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430?.isOpen()) {
+    pickerU430.close({ restoreFocus: false, silent: true });
+  }
+  const modal = typeof document !== "undefined" ? document.querySelector("#productionPlanStaffPickerModal") : null;
   if (modal) modal.hidden = true;
-  if (!document.querySelector(".modal-backdrop:not([hidden])")) document.body.classList.remove("modal-open");
+  if (typeof document !== "undefined" && !document.querySelector(".modal-backdrop:not([hidden])")) document.body.classList.remove("modal-open");
   if (picker?.storageKey === getProductionPlanStorageKey()) {
     const row = Array.from(productionPlanTableBody?.querySelectorAll("[data-plan-row-id]") || []).find(row => row.dataset.planRowId === picker.planRowId);
     row?.querySelector(`[data-plan-staff-picker="${picker.role}"]`)?.focus({preventScroll:true});
@@ -3417,7 +3511,12 @@ function getProductionPlanStaffPickerGroups() {
 
 function renderProductionPlanStaffPicker() {
   if (!productionPlanStaffPicker) return;
-  const modal = document.querySelector("#productionPlanStaffPickerModal");
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430?.isOpen()) {
+    pickerU430.refresh();
+    return;
+  }
+  const modal = typeof document !== "undefined" ? document.querySelector("#productionPlanStaffPickerModal") : null;
   if (!modal || modal.hidden) return;
   const picker = productionPlanStaffPicker;
   const job = state.productionPlanJobs.find(item => item.planRowId === picker.planRowId);
@@ -3458,9 +3557,15 @@ function getProductionPlanStaffLabel(job, role) {
 
 function renderProductionPlanStaffFields(job, label) {
   const single = job.process === "박 인쇄";
+  const u430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430 : null;
   return (single ? ["worker"] : ["worker","packagingWorker"]).map(role => {
     const title = single ? "작업" : role === "worker" ? "인쇄" : "포장";
-    return `<label><span>${title}</span><button type="button" class="production-plan-staff-trigger" data-plan-staff-picker="${role}" aria-haspopup="dialog" aria-label="${escapeAttribute(label)} ${single ? "박" : title} 작업자 선택"><span>${escapeHtml(getProductionPlanStaffLabel(job,role))}</span><i class="ti ti-search" aria-hidden="true"></i></button></label>`;
+    const name = job?.[role] || "";
+    const person = PRODUCTION_PLAN_STAFF[role]?.find(item => item.name === name);
+    const type = person?.type || job?.[role === "worker" ? "workerType" : "packagingWorkerType"] || "";
+    const initial = u430 ? u430.getAvatarInitial(name) : (name ? name.charAt(0) : "·");
+    const color = u430 ? u430.getAvatarColor(name, type) : "#cbd5e1";
+    return `<label><span>${title}</span><button type="button" class="production-plan-staff-trigger u430-tr-inline${name ? "" : " is-empty"}" data-plan-staff-picker="${role}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeAttribute(label)} ${single ? "박" : title} 작업자 선택"><i class="u430-av-sm${name ? "" : " is-empty"}" style="--c:${escapeAttribute(color)}" aria-hidden="true">${escapeHtml(initial)}</i><span>${escapeHtml(getProductionPlanStaffLabel(job,role))}</span><svg class="u430-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></label>`;
   }).join("");
 }
 
