@@ -14392,15 +14392,8 @@ small, em {
   white-space: nowrap;
 }
 
-.inbound-detail-product-heading {
-  display: flex;
-  align-items: center;
+.inbound-edit-product-name > strong {
   gap: 0.5rem;
-  min-width: 0;
-}
-
-.inbound-detail-product-heading h3 {
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 

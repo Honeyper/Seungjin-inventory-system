@@ -15,38 +15,6 @@
   --ux-ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .u435 {
-    color-scheme: dark;
-    --u435-surface: #1a1b25;
-    --u435-surface-2: #252632;
-    --u435-surface-3: #343545;
-    --u435-ink: #f4f0e8;
-    --u435-muted: #bebac8;
-    --u435-line: rgba(255, 255, 255, .16);
-    --u435-accent: #a3c7ff;
-    --u435-mint: #7ee8c0;
-    --u435-danger: #ff7d8c;
-    --u435-icon-ink: #13141c;
-    --u435-shadow: rgba(0, 0, 0, .45);
-    --u435-shadow-strong: rgba(0, 0, 0, .72);
-  }
-}
-:root[data-theme="dark"] .u435 {
-  color-scheme: dark;
-  --u435-surface: #1a1b25;
-  --u435-surface-2: #252632;
-  --u435-surface-3: #343545;
-  --u435-ink: #f4f0e8;
-  --u435-muted: #bebac8;
-  --u435-line: rgba(255, 255, 255, .16);
-  --u435-accent: #a3c7ff;
-  --u435-mint: #7ee8c0;
-  --u435-danger: #ff7d8c;
-  --u435-icon-ink: #13141c;
-  --u435-shadow: rgba(0, 0, 0, .45);
-  --u435-shadow-strong: rgba(0, 0, 0, .72);
-}
 .u435, .u435 * { box-sizing: border-box; }
 .u435 .u435-rg {
   position: fixed;

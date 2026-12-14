@@ -102,6 +102,8 @@ const PRODUCTION_MACHINE_OPTIONS = {
 };
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
+  { date:"2026-12-14", title:"입고 수정 팝업에서 제품 변경", items:["입고·재고의 수정 팝업에서 제품명 옆 연필을 눌러 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },
   { date:"2026-12-11", title:"저장 및 실패 알림 개선", items:["PC와 모바일 알림을 최대 세 장까지 표시합니다. 마우스를 올리거나 키보드로 선택하면 펼쳐지고, 옆으로 밀거나 닫기 버튼으로 없앨 수 있습니다."] },
   { date:"2026-12-11", title:"상세보기 제품 변경 위치 개선", items:["입고·재고 상세보기에서 제품명 옆 연필 아이콘으로 제품을 변경할 수 있습니다."] },
@@ -12930,7 +12932,6 @@ function openShippingDetail(item) {
     inventoryAuditFromDetailButton.hidden = true;
   }
   if (inventoryDiscardFromDetailButton) inventoryDiscardFromDetailButton.hidden = true;
-  if (changeInboundProductButton) changeInboundProductButton.hidden = true;
   inboundDetailModal.classList.remove("is-editing");
   renderShippingDetail(item);
   inboundDetailModal.hidden = false;
@@ -14332,29 +14333,28 @@ function openDetailInboundEdit() {
 async function openInboundProductChangePicker() {
   const inbound = state.activeDetailInboundRecord;
   const source = state.activeDetailInboundSource;
-  if (!inbound || changeInboundProductButton.disabled) return;
+  if (!inbound || state.isSavingInboundEdit || changeInboundProductButton.disabled) return;
   changeInboundProductButton.disabled = true;
   try {
     const [preview] = await Promise.all([
       requestApi("getInboundProductCorrection", { managementId: inbound.managementId, productId: inbound.productId }),
       ensureProductsLoaded(), loadPurchaseOrders()
     ]);
-    if (!isInboundProductChangeDetail(inbound, source)) return;
+    if (!isInboundProductChangeEditor(inbound, source)) return;
     if (!state.products.length) throw new Error("제품 목록을 불러오지 못했습니다.");
     inboundProductChangePreview = { inbound, source, impact: preview };
     openInboundProductPicker("inboundProductChange");
   } catch (error) {
-    if (isInboundProductChangeDetail(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.", { type: "error" });
+    if (isInboundProductChangeEditor(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.", { type: "error" });
   } finally {
     changeInboundProductButton.disabled = false;
   }
 }
 
-function isInboundProductChangeDetail(inbound, source) {
-  const detail = state.activeDetailInboundRecord;
-  return inboundDetailModal?.hidden === false && !inboundDetailModal.classList.contains("is-editing")
-    && state.activeDetailInboundSource === source && detail?.managementId === inbound.managementId
-    && detail.productId === inbound.productId;
+function isInboundProductChangeEditor(inbound, source) {
+  return inboundDetailModal?.hidden === false && inboundDetailModal.classList.contains("is-editing")
+    && !state.isSavingInboundEdit && state.activeDetailInboundSource === source
+    && state.activeDetailInboundRecord === inbound;
 }
 
 function prepareInboundProductChange(product) {
@@ -14362,7 +14362,7 @@ function prepareInboundProductChange(product) {
   inboundProductChangePreview = null;
   const productId = product.productId || product.productCode;
   closeInboundProductPicker();
-  if (!preview || !isInboundProductChangeDetail(preview.inbound, preview.source)) return;
+  if (!preview || !isInboundProductChangeEditor(preview.inbound, preview.source)) return;
   const { inbound, impact } = preview;
   if (!productId || productId === inbound.productId) return;
   inboundProductChange = { ...preview, productId };
@@ -14422,19 +14422,17 @@ async function saveInboundProductChange(event) {
       }));
     }
     renderTodayInbounds();
-    if (isInboundProductChangeDetail(inbound, source)) {
+    if (isInboundProductChangeEditor(inbound, source)) {
       const savedInventory = source === "inventory" ? result.savedInventoryRows?.find(row =>
         row.managementId === managementId && row.productId === productId
       ) : null;
       const detail = normalizeInboundDetailRecord(mergeInboundAttachmentDetails(savedInventory || updated, [updated]));
       state.activeDetailInboundProductId = productId;
       state.activeDetailInboundRecord = detail;
-      renderInboundDetail(detail);
-      setInboundDetailMode("view");
+      refreshInboundEditProductFields(detail);
     }
     inboundProductChangeDialog.close();
     inboundProductChange = null;
-    document.body.classList.add("modal-open");
     showToast("입고 제품이 변경되었습니다.");
     refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeProducts: true, includeInventory: state.inventoryLoaded })
       .catch(() => showToast("변경은 저장됐습니다. 목록을 새로고침해 주세요."));
@@ -14577,10 +14575,6 @@ function setInboundDetailMode(mode) {
     }
   }
 
-  if (changeInboundProductButton) {
-    changeInboundProductButton.hidden = isEdit || !["inbound", "inventory"].includes(state.activeDetailInboundSource)
-      || !window.SeungjinDataGateway?.canRead("getInboundProductCorrection");
-  }
   if (splitInboundOrdersButton) {
     splitInboundOrdersButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound"
       || !inboundOrderSplit || !window.SeungjinDataGateway?.canRead("getInboundOrderSplit");
@@ -14895,9 +14889,7 @@ function renderInventoryDetailLayout(inbound, productImageUrls, remainderDetail)
       <div class="product-profile-heading">
         <div class="product-profile-identity">
           <p class="product-profile-client">${escapeHtml(normalizeDisplayValue(inbound.clientName))}</p>
-          <div class="inbound-detail-product-heading" data-inbound-product-heading>
-            <h3 id="inventoryDetailName">${escapeHtml(normalizeDisplayValue(inbound.productName))}</h3>
-          </div>
+          <h3 id="inventoryDetailName">${escapeHtml(normalizeDisplayValue(inbound.productName))}</h3>
         </div>
         <span class="inventory-detail-status">${escapeHtml(normalizeDisplayValue(inbound.stockStatus))}</span>
       </div>
@@ -14956,7 +14948,6 @@ function renderInboundDetail(inbound) {
     ${renderDetailOverview({
       label: isInventoryDetail ? "재고 제품" : "입고 제품",
       title: inbound.productName,
-      changeProduct: true,
       meta: [inbound.clientName, inbound.managementId],
       stats: isInventoryDetail
         ? [
@@ -15037,9 +15028,6 @@ function renderInboundDetail(inbound) {
     ${renderInboundAttachmentDetail(inbound)}
   `;
 
-  if (changeInboundProductButton) {
-    inboundDetailContent.querySelector("[data-inbound-product-heading]")?.append(changeInboundProductButton);
-  }
   inboundDetailContent.querySelectorAll("[data-inventory-detail-product-image]").forEach((button) => {
     button.addEventListener("click", () => {
       openProductImageGallery(
@@ -15492,11 +15480,7 @@ function parseAttachmentUrls(value) {
     .filter((url) => url && url !== "-");
 }
 
-function renderInboundEditForm(inbound) {
-  state.inboundEditDefectReasons = parseDefectReasonList(inbound.defectReason);
-  const inboundRemainderQuantities = getInboundRecordRemainderQuantities(inbound);
-  const hasMultipleRemainders = inboundRemainderQuantities.length > 1;
-  const editRemainderValues = hasMultipleRemainders ? inboundRemainderQuantities : [0, 0];
+function renderInboundEditPurchaseOrderOptions(inbound) {
   const currentPurchaseOrderId = String(inbound.purchaseOrderId || "").trim();
   const editablePurchaseOrders = state.purchaseOrders.filter((order) => (
     order.productId === inbound.productId
@@ -15510,20 +15494,39 @@ function renderInboundEditForm(inbound) {
       totalOrderQuantity: 0
     });
   }
-  const purchaseOrderOptions = [
+  return [
     `<option value=""${currentPurchaseOrderId ? "" : " selected"}>미연결 · 추후 연결 가능</option>`,
     ...editablePurchaseOrders.map((order) => `<option value="${escapeAttribute(order.purchaseOrderId)}"${order.purchaseOrderId === currentPurchaseOrderId ? " selected" : ""}>${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`)
   ].join("");
+}
 
+function renderInboundEditProductInfo(inbound) {
+  return `
+    ${detailItem("관리 ID", inbound.managementId)}
+    ${detailItem("등록자", inbound.registrant)}
+    ${detailItem("제품 ID", inbound.productId)}
+    ${detailItem("거래처명", inbound.clientName)}
+    ${detailItem("제품명", inbound.productName, false, "full-span inbound-edit-product-name")}
+  `;
+}
+
+function bindInboundEditProductChangeButton() {
+  if (!changeInboundProductButton) return;
+  changeInboundProductButton.hidden = !["inbound", "inventory"].includes(state.activeDetailInboundSource)
+    || !window.SeungjinDataGateway?.canRead("getInboundProductCorrection");
+  inboundDetailContent.querySelector(".inbound-edit-product-name > strong")?.append(changeInboundProductButton);
+}
+
+function renderInboundEditForm(inbound) {
+  state.inboundEditDefectReasons = parseDefectReasonList(inbound.defectReason);
+  const inboundRemainderQuantities = getInboundRecordRemainderQuantities(inbound);
+  const hasMultipleRemainders = inboundRemainderQuantities.length > 1;
+  const editRemainderValues = hasMultipleRemainders ? inboundRemainderQuantities : [0, 0];
   inboundDetailContent.innerHTML = `
     <section class="detail-section inbound-edit-section" aria-labelledby="inboundEditReadonlyTitle">
       <h3 id="inboundEditReadonlyTitle">입고 기본 정보</h3>
-      <div class="detail-grid">
-        ${detailItem("관리 ID", inbound.managementId)}
-        ${detailItem("등록자", inbound.registrant)}
-        ${detailItem("제품 ID", inbound.productId)}
-        ${detailItem("거래처명", inbound.clientName)}
-        ${detailItem("제품명", inbound.productName, false, "full-span")}
+      <div class="detail-grid" id="inboundEditProductInfo">
+        ${renderInboundEditProductInfo(inbound)}
       </div>
     </section>
 
@@ -15551,7 +15554,7 @@ function renderInboundEditForm(inbound) {
         <label class="form-field">
           <span>발주 건</span>
           <select id="inboundEditPurchaseOrder">
-            ${purchaseOrderOptions}
+            ${renderInboundEditPurchaseOrderOptions(inbound)}
           </select>
         </label>
         <label class="form-field">
@@ -15561,7 +15564,7 @@ function renderInboundEditForm(inbound) {
         <label class="form-field">
           <span>SKU 고정 공정 <b>*</b></span>
           <select id="inboundEditProcess" disabled>
-            ${renderOptionList(["", "1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"], normalizeEditableValue(inbound.process), "선택하세요.")}
+            ${renderInboundEditProcessOptions(inbound)}
           </select>
         </label>
         <label class="form-field">
@@ -15656,8 +15659,23 @@ function renderInboundEditForm(inbound) {
     ${renderInboundAttachmentEdit(inbound)}
   `;
 
+  bindInboundEditProductChangeButton();
   bindInboundEditFormEvents();
   renderInboundEditDefectReasons();
+}
+
+function refreshInboundEditProductFields(inbound) {
+  inboundDetailContent.querySelector("#inboundEditProductInfo").innerHTML = renderInboundEditProductInfo(inbound);
+  bindInboundEditProductChangeButton();
+
+  // Keep pending edits and selected files when the linked product changes.
+  inboundDetailContent.querySelector("#inboundEditPurchaseOrder").innerHTML = renderInboundEditPurchaseOrderOptions(inbound);
+  inboundDetailContent.querySelector("#inboundEditDueDate").value = toDateInputValue(inbound.dueDate);
+  inboundDetailContent.querySelector("#inboundEditProcess").innerHTML = renderInboundEditProcessOptions(inbound);
+}
+
+function renderInboundEditProcessOptions(inbound) {
+  return renderOptionList(["", "1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"], normalizeEditableValue(inbound.process), "선택하세요.");
 }
 
 function bindInboundEditFormEvents() {
@@ -16126,8 +16144,7 @@ function detailItem(label, value, isHtml = false, className = "") {
   `;
 }
 
-function renderDetailOverview({ label, title, changeProduct = false, meta = [], stats = [] }) {
-  const heading = `<h3>${escapeHtml(normalizeDisplayValue(title))}</h3>`;
+function renderDetailOverview({ label, title, meta = [], stats = [] }) {
   const metaItems = meta
     .map((item) => normalizeDisplayValue(item))
     .filter((item) => item !== "-");
@@ -16136,7 +16153,7 @@ function renderDetailOverview({ label, title, changeProduct = false, meta = [], 
     <section class="detail-overview" aria-label="${escapeAttribute(label)} 요약">
       <div class="detail-overview-copy">
         <span class="detail-overview-label">${escapeHtml(label)}</span>
-        ${changeProduct ? `<div class="inbound-detail-product-heading" data-inbound-product-heading>${heading}</div>` : heading}
+        <h3>${escapeHtml(normalizeDisplayValue(title))}</h3>
         <p>${metaItems.map((item) => escapeHtml(item)).join(" · ") || "-"}</p>
       </div>
       <div class="detail-overview-stats">

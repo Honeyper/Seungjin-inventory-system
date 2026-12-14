@@ -14,13 +14,8 @@ test('storage duration uses Korea calendar days, validates dates, and does not i
 });
 test('inventory detail routing keeps audit, attachments, image handlers, and all original data',()=>{
  const imageButton={dataset:{inventoryDetailProductImage:'0'},addEventListener:(event,fn)=>{imageButton.click=fn;}};
- const changeButton = {};
- const placedButtons = [];
- const app=vm.createContext({state:{activeDetailInboundSource:'inventory'},changeInboundProductButton:changeButton,
- inboundDetailContent:{innerHTML:'',querySelectorAll:()=>[imageButton],querySelector:selector=>{
-   assert.equal(selector,'[data-inbound-product-heading]');
-   return {append:button=>placedButtons.push(button)};
- }},renderInboundAttachmentDetail:()=>'',
+ const app=vm.createContext({state:{activeDetailInboundSource:'inventory'},
+ inboundDetailContent:{innerHTML:'',querySelectorAll:()=>[imageButton]},renderInboundAttachmentDetail:()=>'',
  findInboundQrProduct:()=>({}),getProductImageUrls:()=>['https://example.com/product.png'],normalizeProductImageUrls:urls=>[...new Set(urls)],normalizeInboundSummaryProductImageUrl:x=>x,
  getInboundRecordRemainderQuantities:()=>[30,45],formatInventoryStorageDays:()=> '1일',formatDetailMetric:(v,u)=>`${v} ${u}`,
  renderInventoryDiscardedHistory:()=>'',renderInventoryAuditBoxStatus:()=>'<section data-inventory-audit-drop>실물 확인</section>',renderAttachmentViewCard:(title)=>`<div class="attachment-card">${title}<a href="https://example.com/${title === "거래명세서" ? "invoice" : "defect"}">파일 보기</a></div>`,
@@ -36,11 +31,10 @@ test('inventory detail routing keeps audit, attachments, image handlers, and all
  assert.ok(!html.includes("inboundDetailAttachmentTitle"));
  assert.ok(html.includes('&lt;긴 제품명&gt;'));assert.ok(!html.includes('<긴 제품명>'));
  imageButton.click();assert.equal(app.opened.index,0);assert.equal(app.opened.name,data.productName);
- assert.match(html, /data-inbound-product-heading>\s*<h3 id="inventoryDetailName">&lt;긴 제품명&gt;<\/h3>/);
+ assert.match(html, /<h3 id="inventoryDetailName">&lt;긴 제품명&gt;<\/h3>/);
 
  app.state.activeDetailInboundSource = 'inbound';
  app.renderInboundDetail(data);
- assert.match(app.inboundDetailContent.innerHTML, /data-inbound-product-heading><h3>&lt;긴 제품명&gt;<\/h3>/);
- assert.deepEqual(placedButtons, [changeButton, changeButton]);
- assert.doesNotMatch(app.renderDetailOverview({label:'출고 제품',title:data.productName}), /data-inbound-product-heading/);
+ assert.match(app.inboundDetailContent.innerHTML, /<h3>&lt;긴 제품명&gt;<\/h3>/);
+ assert.doesNotMatch(app.inboundDetailContent.innerHTML, /changeInboundProductButton|inbound-edit-product-name/);
 });
