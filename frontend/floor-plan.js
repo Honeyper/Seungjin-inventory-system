@@ -26,6 +26,33 @@
     return { planKey: `layout-${n}`, name: `레이아웃 ${n}` };
   }
 
+  function computeFitZoom(cols, rows, viewportWidth, viewportHeight, mode = "2d", view3d = { yaw: -40, tilt: 54 }) {
+    const vpW = Number(viewportWidth) || 0;
+    const vpH = Number(viewportHeight) || 0;
+    if (vpW <= 0 || vpH <= 0) return 1;
+    const availW = Math.max(160, vpW - 110);
+    const availH = Math.max(160, vpH - 104);
+
+    if (mode === "3d") {
+      const cell3d = 18;
+      const w3d = Math.max(1, cols) * cell3d;
+      const h3d = Math.max(1, rows) * cell3d;
+      const yawRad = ((Number(view3d?.yaw) || -40) * Math.PI) / 180;
+      const tiltRad = ((Number(view3d?.tilt) || 54) * Math.PI) / 180;
+      const cosY = Math.abs(Math.cos(yawRad));
+      const sinY = Math.abs(Math.sin(yawRad));
+      const projW = w3d * cosY + h3d * sinY + 48;
+      const projH = (w3d * sinY + h3d * cosY) * Math.max(0.25, Math.cos(tiltRad)) + 130;
+      const raw = Math.min(availW / projW, availH / projH, 1.15);
+      return clamp(Math.floor(raw * 100) / 100, 0.25, 1.15);
+    }
+
+    const boardW = Math.max(1, cols) * BASE_CELL_PX;
+    const boardH = Math.max(1, rows) * BASE_CELL_PX;
+    const raw = Math.min(availW / boardW, availH / boardH, 1.15);
+    return clamp(Math.floor(raw * 100) / 100, 0.25, 1.15);
+  }
+
   function hexToRgba(hex, alpha) {
     const clean = String(hex || "#2563EB").replace("#", "");
     const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.slice(0, 6);
@@ -773,6 +800,7 @@
 
     let mode = "2d"; // "2d" | "3d"
     let zoom = 1;
+    let userAdjustedZoom = false;
     let gridSnap = true;
     let alignGuides = true;
     // Camera state belongs to the view, never to the saved plan or its undo history.
@@ -796,6 +824,30 @@
     function markDirty() {
       editCount++;
       hasUnsavedChanges = true;
+    }
+
+    function applyFitZoom(options = {}) {
+      const vp = rootEl.querySelector("[data-fp-viewport]");
+      if (!vp || vp.clientWidth <= 0 || vp.clientHeight <= 0) return false;
+      const next = computeFitZoom(layout.cols, layout.rows, vp.clientWidth, vp.clientHeight, mode, view3d);
+      zoom = next;
+      if (options.resetPan !== false) {
+        views[mode].x = 0;
+        views[mode].y = 0;
+      }
+      if (options.clearManual !== false) {
+        userAdjustedZoom = false;
+      }
+      updateView();
+      updateToolbarState();
+      return true;
+    }
+
+    function scheduleFitZoom(options = {}) {
+      if (applyFitZoom(options)) return;
+      global.requestAnimationFrame?.(() => {
+        applyFitZoom(options);
+      });
     }
 
     function findSavedPlan(key) {
@@ -864,6 +916,7 @@
             selectedId = null;
             history = [];
             renderAll();
+            scheduleFitZoom();
             setStatus(`기본 레이아웃을 불러와 새 배치(${currentPlanName})를 시작했습니다. 배치 후 저장하세요.`);
           } else {
             currentPlanKey = data.planKey || targetKey;
@@ -875,6 +928,7 @@
             selectedId = null;
             history = [];
             renderAll();
+            scheduleFitZoom();
             setStatus(`'${currentPlanName}' 도면을 서버에서 불러왔습니다.`);
           }
         } else {
@@ -895,6 +949,7 @@
             history = [];
           }
           renderAll();
+          scheduleFitZoom();
           setStatus(`'${currentPlanName}'이(가) 아직 서버에 저장되지 않았습니다. 배치 후 저장하세요.`);
         }
         return true;
@@ -1913,6 +1968,7 @@
         if (modeBtn) {
           mode = modeBtn.dataset.fpMode;
           renderAll();
+          scheduleFitZoom();
           setStatus(mode === "3d" ? "3D · 드래그로 이동 · Alt / Option + 드래그로 회전" : "2D 평면 편집 모드");
           return;
         }
@@ -1935,17 +1991,21 @@
             renderAll();
             setStatus("이전 상태로 되돌렸습니다.");
           } else if (act === "zoom-in") {
-            zoom = clamp(Number((zoom + 0.1).toFixed(2)), 0.5, 1.6);
+            userAdjustedZoom = true;
+            zoom = clamp(Number((zoom + 0.1).toFixed(2)), 0.25, 2);
             renderAll();
           } else if (act === "zoom-out") {
-            zoom = clamp(Number((zoom - 0.1).toFixed(2)), 0.5, 1.6);
+            userAdjustedZoom = true;
+            zoom = clamp(Number((zoom - 0.1).toFixed(2)), 0.25, 2);
             renderAll();
           } else if (act === "reset-view") {
-            zoom = 1;
             views[mode].x = views[mode].y = 0;
             if (mode === "3d") Object.assign(view3d, { yaw: -40, tilt: 54 });
-            updateView();
-            updateToolbarState();
+            if (!applyFitZoom({ resetPan: true, clearManual: true })) {
+              zoom = 1;
+              updateView();
+              updateToolbarState();
+            }
           } else if (act === "rot3d-l" || act === "rot3d-r") {
             view3d.yaw += act === "rot3d-l" ? -45 : 45;
             updateView();
@@ -2062,6 +2122,7 @@
               selectedId = null;
               markDirty();
               renderAll();
+              scheduleFitZoom();
               setStatus("도면 JSON을 불러왔습니다. 저장 버튼을 눌러 서버에 반영하세요.");
             } catch (_) {
               setStatus("도면 JSON 파일 형식을 확인해주세요.");
@@ -2092,6 +2153,7 @@
           layout.items = items;
           markDirty();
           renderAll();
+          scheduleFitZoom();
           return;
         }
 
@@ -2372,13 +2434,34 @@
     buildShell();
     bindEvents();
     renderAll();
+    scheduleFitZoom();
+
+    if (typeof global.ResizeObserver === "function") {
+      const vp = rootEl.querySelector("[data-fp-viewport]");
+      if (vp) {
+        let lastVpW = 0;
+        let lastVpH = 0;
+        const ro = new global.ResizeObserver(() => {
+          const w = vp.clientWidth;
+          const h = vp.clientHeight;
+          if (w <= 0 || h <= 0 || (w === lastVpW && h === lastVpH)) return;
+          lastVpW = w;
+          lastVpH = h;
+          if (!userAdjustedZoom) applyFitZoom({ resetPan: false, clearManual: false });
+        });
+        ro.observe(vp);
+      }
+    }
+
     void loadFromServer();
 
     const api = {
       activate() {
         renderAll();
+        if (!userAdjustedZoom) scheduleFitZoom();
         void loadFromServer();
       },
+      fitView: () => applyFitZoom(),
       reload: () => loadFromServer({ planKey: currentPlanKey, force: true }),
       save: (opts) => saveToServer(opts),
       print: () => printFloorPlan(),
@@ -2403,6 +2486,7 @@
     ASSET_CATALOG,
     defaultPlanName,
     nextLayoutSlot,
+    computeFitZoom,
     buildPrintDocumentHtml,
     computeFloorMetrics,
     createStarterLayout,

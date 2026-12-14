@@ -309,4 +309,13 @@ test("기본 레이아웃 저장, 다중 레이아웃 슬롯(레이아웃 1/2/..
   assert.match(printHtml, /레이아웃 1/);
   assert.match(printHtml, /실크 1호기/);
   assert.match(printHtml, /14,400 mm \(32칸\)/);
+
+  // Auto-fit zoom scales down automatically so wide floors (e.g. 65x22) fit inside viewport
+  const fitWide = api.computeFitZoom(65, 22, 920, 580, "2d");
+  assert.ok(fitWide > 0.25 && fitWide < 0.7, `expected 65x22 fit zoom < 0.7, got ${fitWide}`);
+  assert.ok(65 * 20 * fitWide <= 920 - 110);
+  const fitStandard = api.computeFitZoom(32, 22, 920, 580, "2d");
+  assert.ok(fitStandard >= 1 && fitStandard <= 1.15, `expected 32x22 fit zoom near 1, got ${fitStandard}`);
+  const fit3d = api.computeFitZoom(65, 22, 920, 580, "3d");
+  assert.ok(fit3d >= 0.25 && fit3d <= 0.85, `expected 65x22 3D fit zoom, got ${fit3d}`);
 });
