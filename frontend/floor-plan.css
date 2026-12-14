@@ -183,6 +183,21 @@
     0 8px 24px -16px var(--ux-shadow);
 }
 
+/* Size the palette from the canvas row, independently of the catalog length. */
+.fp-palette {
+  align-self: stretch;
+  contain: size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.fp-asset-list {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  padding-inline-end: 4px;
+}
+
 .fp-panel-title {
   display: flex;
   align-items: center;
@@ -970,5 +985,9 @@
 @media (max-width: 820px) {
   .fp-workspace {
     grid-template-columns: 1fr;
+  }
+
+  .fp-palette {
+    height: clamp(200px, 35dvh, 320px);
   }
 }

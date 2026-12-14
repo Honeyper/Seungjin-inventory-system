@@ -591,7 +591,9 @@
           <div class="fp-workspace">
             <aside class="fp-palette" aria-label="도면 애셋 팔레트">
               <h2 class="fp-panel-title">애셋 추가 <small>클릭해 배치</small></h2>
-              ${paletteHtml}
+              <div class="fp-asset-list" role="region" aria-label="애셋 목록" tabindex="0">
+                ${paletteHtml}
+              </div>
             </aside>
 
             <section class="fp-stage-card" aria-label="현장 도면 캔버스">
@@ -1243,7 +1245,7 @@
       rootEl.addEventListener("pointercancel", finishDrag);
 
       rootEl.addEventListener("keydown", (event) => {
-        if (event.target.matches("input, textarea, select")) return;
+        if (event.target.matches("input, textarea, select, .fp-asset-list")) return;
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
           if (history.length) {
             event.preventDefault();
