@@ -15892,6 +15892,18 @@ function bindInboundEditFilePicker(inputId, buttonId, fileNameId) {
     return;
   }
 
+  const labelText = button.textContent.trim() || "파일 변경";
+  if (typeof window !== "undefined" && window.SeungjinFileUploadU432?.enhanceZone) {
+    window.SeungjinFileUploadU432.enhanceZone({
+      zone: button,
+      input,
+      title: labelText,
+      subtitle: input.multiple ? "여러 장 가능 · 최대 10MB" : "이미지 1장 · 최대 10MB",
+      compact: true,
+      bindDrop: true
+    });
+  }
+
   button.addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
     const files = Array.from(input.files || []);
