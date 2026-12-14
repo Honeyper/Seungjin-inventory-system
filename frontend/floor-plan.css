@@ -452,6 +452,7 @@
 /* Placed floor items (combining #105 architectural rooms & #125 draggable objects) */
 .fp-item {
   position: absolute;
+  transform: rotate(var(--angle, 0deg));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -602,6 +603,15 @@
   border-radius: 3px;
   background: #eff6ff;
   color: #1d4ed8;
+}
+
+/* Keep both lines centred and upright as a single label. */
+.fp-item-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: rotate(calc(-1 * var(--angle, 0deg)));
+  pointer-events: none;
 }
 
 .fp-item-name {
@@ -858,7 +868,10 @@
   font-weight: 750;
   line-height: 1.2;
   white-space: nowrap;
-  transform: translate(-50%, -50%) translateZ(var(--lbl-z, 26px)) rotateZ(calc(-1 * var(--angle, 0deg)));
+  /* Undo the asset and camera rotations in reverse order at the label anchor. */
+  transform: translate(-50%, -50%) translateZ(var(--lbl-z, 26px))
+    rotateZ(calc(0deg - var(--angle, 0deg) - var(--view-yaw, 0deg)))
+    rotateX(calc(-1 * var(--view-tilt, 0deg)));
   pointer-events: none;
 }
 

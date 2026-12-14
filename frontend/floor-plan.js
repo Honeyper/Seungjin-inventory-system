@@ -838,7 +838,16 @@
 
     function updateView() {
       const scene = rootEl.querySelector(".fp-board-wrap, .fp-3d-scene");
-      if (scene) scene.style.transform = viewTransform();
+      if (!scene) return;
+      scene.style.transform = viewTransform();
+      if (mode === "3d") {
+        scene.style.setProperty("--view-yaw", `${view3d.yaw}deg`);
+        scene.style.setProperty("--view-tilt", `${view3d.tilt}deg`);
+      }
+    }
+
+    function labelWidth(item) {
+      return Math.max(32, mmToPx(footprint(item).w) - 10);
     }
 
     function renderViewport() {
@@ -872,12 +881,13 @@
           `;
         }).join("");
         vp.innerHTML = `
-          <div class="fp-3d-scene" style="transform:${viewTransform()};">
+          <div class="fp-3d-scene">
             <div class="fp-3d-floor" style="width:${w3d}px;height:${h3d}px;--cell:${cell3d}px;">
               ${boxesHtml}
             </div>
           </div>
         `;
+        updateView();
         return;
       }
 
@@ -901,7 +911,7 @@
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};transform:rotate(${item.angle || 0}deg);"
+            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;"
           >
             ${item.type === "swing_door" ? `
               <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -909,8 +919,10 @@
                 <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>` : `
-              <span class="fp-item-name">${escapeHtml(item.name)}</span>
-              <span class="fp-item-dim">${dimLabel}</span>`}
+              <span class="fp-item-label" style="width:${labelWidth(item)}px">
+                <span class="fp-item-name">${escapeHtml(item.name)}</span>
+                <span class="fp-item-dim">${dimLabel}</span>
+              </span>`}
             ${item.locked ? "" : `
               <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1570,7 +1582,7 @@
               return;
             }
             Object.assign(item, next);
-            el.style.transform = `rotate(${item.angle}deg)`;
+            el.style.setProperty("--angle", `${item.angle}deg`);
             const angleInput = rootEl.querySelector("#fpItemAngle");
             if (angleInput) angleInput.value = item.angle;
             setStatus(`${item.name} · ${item.angle}° · Shift로 15°씩 회전`);
@@ -1597,6 +1609,8 @@
             if (dim) dim.textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
             setStatus(`${item.name} 크기: ${w.toLocaleString()} × ${h.toLocaleString()} mm`);
           }
+          const label = el.querySelector(".fp-item-label");
+          if (label) label.style.width = `${labelWidth(item)}px`;
           const pos = canvasPosition(item, BASE_CELL_PX);
           el.style.left = `${pos.left}px`;
           el.style.top = `${pos.top}px`;
@@ -1614,7 +1628,7 @@
           const pos = canvasPosition(item, BASE_CELL_PX);
           el.style.left = `${pos.left}px`;
           el.style.top = `${pos.top}px`;
-          el.style.transform = `rotate(${item.angle}deg)`;
+          el.style.setProperty("--angle", `${item.angle}deg`);
           el.querySelector(".fp-door path").setAttribute("stroke-width", thresholdWidth(item));
           setStatus(`${item.name} · ${item.angle}° · ${snap ? "벽선에 맞춤" : "이동 중"}`);
           return;
