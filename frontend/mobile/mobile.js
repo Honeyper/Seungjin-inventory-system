@@ -1073,6 +1073,18 @@ function setScannerSheetExpanded(expanded) {
   }
 }
 
+var mobileLoginU403 = null;
+
+function getMobileLoginU403() {
+  if (!mobileLoginU403 && elements.loginForm && window.SeungjinLoginU403?.enhance) {
+    mobileLoginU403 = window.SeungjinLoginU403.enhance(
+      elements.loginForm.closest(".u403") || elements.loginForm,
+      { bindEyeToggle: false, busyText: "관리자 계정 확인 중입니다.", okText: "로그인했어요" }
+    );
+  }
+  return mobileLoginU403;
+}
+
 function handleAdminLogin(event) {
   event.preventDefault();
   attemptAdminLogin();
@@ -1080,6 +1092,7 @@ function handleAdminLogin(event) {
 
 async function attemptAdminLogin() {
   if (elements.adminLoginButton?.disabled) return;
+  const loginU403 = getMobileLoginU403();
   const accountId = elements.accountId.value.trim();
   const password = elements.password.value.trim();
   setLoginMessage("");
@@ -1097,6 +1110,7 @@ async function attemptAdminLogin() {
   setAdminLoginLoading(true);
   setLoginMessage("관리자 계정 확인 중입니다.", "info");
 
+  let loginSucceeded = false;
   try {
     const result = await requestApi("login", { accountId, password }, { unwrap: false });
     const loginResult = result.data || result;
@@ -1106,6 +1120,7 @@ async function attemptAdminLogin() {
       return;
     }
 
+    loginSucceeded = true;
     const signedInUser = {
       ...loginResult.user,
       supabaseSessionToken: loginResult.supabaseSessionToken || "",
@@ -1113,6 +1128,9 @@ async function attemptAdminLogin() {
     };
     if (signedInUser.role === "movement_plan_viewer") {
       sessionStorage.setItem("seungjinAdminSession", JSON.stringify(signedInUser));
+      if (loginU403) {
+        await loginU403.setSuccess(loginResult.message || "로그인되었습니다.");
+      }
       window.location.replace("../movement-plan-viewer.html");
       return;
     }
@@ -1126,18 +1144,30 @@ async function attemptAdminLogin() {
       state.scannedMoveRows = readSavedMoveRows();
     }
     const loggedInUser = state.user;
+    if (loginU403) {
+      await loginU403.setSuccess(loginResult.message || "로그인되었습니다.");
+    }
     await restoreCachedDashboard();
     if (state.user !== loggedInUser) return;
     showHome();
   } catch (error) {
     setLoginMessage(error.message || "로그인 서버에 연결할 수 없습니다.");
   } finally {
-    setAdminLoginLoading(false);
+    if (!loginSucceeded) {
+      setAdminLoginLoading(false);
+    }
   }
 }
 
 function setAdminLoginLoading(isLoading) {
   if (!elements.adminLoginButton) {
+    return;
+  }
+
+  const loginU403 = getMobileLoginU403();
+  if (loginU403) {
+    elements.adminLoginButton.classList.remove("is-loading");
+    loginU403.setBusy(isLoading);
     return;
   }
 
@@ -1160,8 +1190,14 @@ function setAdminLoginLoading(isLoading) {
 }
 
 function togglePassword() {
+  const loginU403 = getMobileLoginU403();
+  if (loginU403) {
+    loginU403.togglePassword();
+    return;
+  }
   const shouldShow = elements.password.type === "password";
   elements.password.type = shouldShow ? "text" : "password";
+  elements.togglePassword.setAttribute("aria-pressed", String(shouldShow));
   elements.togglePassword.setAttribute("aria-label", shouldShow ? "비밀번호 숨기기" : "비밀번호 보기");
 }
 
@@ -1279,6 +1315,11 @@ function showScreen(name) {
   document.querySelectorAll("#bottomNav [data-mobile-route]").forEach((button) => {
     button.classList.toggle("active", button.dataset.mobileRoute === name);
   });
+
+  if (name === "login") {
+    getMobileLoginU403()?.reset();
+    syncLoginFieldStates();
+  }
 
   if (name === "home") {
     document.querySelector('#bottomNav [data-mobile-route="home"]')?.classList.add("active");
@@ -8320,6 +8361,37 @@ function findSavedMoveRowInDashboard(savedRow) {
 }
 
 function setLoginMessage(message, type = "error") {
+  const loginU403 = getMobileLoginU403();
+  if (loginU403) {
+    if (!message) {
+      loginU403.clearMessage();
+      elements.loginForm?.classList.remove("has-login-error");
+      return;
+    }
+    if (type === "info") {
+      loginU403.setInfo(message);
+      elements.loginForm?.classList.remove("has-login-error");
+      return;
+    }
+    if (type === "success") {
+      loginU403.setSuccess(message);
+      elements.loginForm?.classList.remove("has-login-error");
+      return;
+    }
+    const missingAccount = !elements.accountId?.value.trim();
+    const missingPassword = !elements.password?.value.trim();
+    const target = missingAccount && missingPassword
+      ? "both"
+      : missingAccount
+        ? "account"
+        : missingPassword
+          ? "password"
+          : (/직원번호|아이디|계정/.test(message) && !/비밀번호/.test(message) ? "account" : "password");
+    loginU403.setError(message, target);
+    elements.loginForm?.classList.add("has-login-error");
+    return;
+  }
+
   elements.loginMessage.textContent = message;
   elements.loginMessage.classList.toggle("success", type === "success");
   elements.loginMessage.classList.toggle("info", type === "info");
@@ -8343,6 +8415,7 @@ function setLoginMessage(message, type = "error") {
 }
 
 function syncLoginFieldStates() {
+  getMobileLoginU403()?.sync();
   [elements.accountId, elements.password].forEach((input) => {
     if (!input) {
       return;

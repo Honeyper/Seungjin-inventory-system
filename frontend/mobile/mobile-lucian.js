@@ -441,7 +441,7 @@
     const form = document.getElementById("mobileLoginForm");
     const message = document.getElementById("mobileLoginMessage");
     const passwordInput = document.getElementById("mobilePassword");
-    if (!form || !message) return;
+    if (!form || !message || form.classList.contains("u403-form")) return;
 
     const msgObserver = new MutationObserver(() => {
       if (message.classList.contains("error") && message.textContent.trim()) {

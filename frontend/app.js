@@ -3,67 +3,56 @@ const showPasswordButton = document.querySelector(".show-password");
 const loginForm = document.querySelector("#loginForm");
 const loginMessage = document.querySelector("#loginMessage");
 const loginButton = document.querySelector(".login-button");
-const loginButtonLabel = document.querySelector(".login-button-label");
-const loginButtonIcon = document.querySelector(".login-button-icon");
 const accountIdInput = document.querySelector("#accountId");
-const loginFields = {
-  accountId: document.querySelector('[data-login-field="accountId"]'),
-  password: document.querySelector('[data-login-field="password"]')
-};
 
 const API_URL = window.SEUNGJIN_CONFIG?.API_URL || "https://script.google.com/macros/s/AKfycbyPiTM2wEZ5d549g0R8pqLQB2FKE0Hz-7h_GYGfA_MVUq45-F3tTyITbT4A-yJ1ZldOCA/exec";
 
-showPasswordButton.addEventListener("click", () => {
-  const shouldShow = passwordInput.type === "password";
-  passwordInput.type = shouldShow ? "text" : "password";
-  showPasswordButton.setAttribute("aria-label", shouldShow ? "비밀번호 숨기기" : "비밀번호 보기");
-  showPasswordButton.querySelector("i")?.classList.toggle("ti-eye", !shouldShow);
-  showPasswordButton.querySelector("i")?.classList.toggle("ti-eye-off", shouldShow);
-});
+const loginU403 = window.SeungjinLoginU403?.enhance(
+  loginForm?.closest(".u403") || loginForm,
+  { busyText: "확인하는 중이에요", okText: "로그인했어요" }
+);
 
-loginForm.addEventListener("submit", (event) => {
+if (!loginU403 && showPasswordButton && passwordInput) {
+  showPasswordButton.addEventListener("click", () => {
+    const shouldShow = passwordInput.type === "password";
+    passwordInput.type = shouldShow ? "text" : "password";
+    showPasswordButton.setAttribute("aria-pressed", String(shouldShow));
+    showPasswordButton.setAttribute("aria-label", shouldShow ? "비밀번호 숨기기" : "비밀번호 보기");
+  });
+}
+
+loginForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   handleLogin();
 });
 
-[
-  ["accountId", accountIdInput],
-  ["password", passwordInput]
-].forEach(([name, input]) => {
-  input.addEventListener("input", () => {
-    updateFieldState(name, input.value.trim());
-    if (accountIdInput.value.trim() && passwordInput.value.trim()) {
-      setMessage("");
-    }
-  });
-});
-
 async function handleLogin() {
-  if (loginButton.disabled) return;
+  if (!loginButton || loginButton.disabled || loginButton.classList.contains("is-busy") || loginButton.classList.contains("is-ok")) {
+    return;
+  }
   const accountId = accountIdInput.value.trim();
   const password = passwordInput.value.trim();
 
-  setMessage("");
-  updateFieldState("accountId", accountId, !accountId);
-  updateFieldState("password", password, !password);
-
   if (!accountId || !password) {
-    setMessage("계정 ID와 비밀번호를 확인해주세요.");
-    const firstInvalidInput = !accountId ? accountIdInput : passwordInput;
-    firstInvalidInput.focus();
+    const target = !accountId && !password ? "both" : !accountId ? "account" : "password";
+    setMessage("계정 ID와 비밀번호를 확인해주세요.", "error", target);
     return;
   }
 
   if (!API_URL) {
-    setMessage("로그인 API 주소가 아직 설정되지 않았습니다.");
+    setMessage("로그인 API 주소가 아직 설정되지 않았습니다.", "error", "both");
     return;
   }
 
-  loginButton.disabled = true;
-  loginButton.classList.add("is-loading");
-  loginButtonLabel.textContent = "확인 중";
-  loginButtonIcon.className = "ti ti-loader-2 login-button-icon";
+  setMessage("");
+  if (loginU403) {
+    loginU403.setBusy(true);
+  } else {
+    loginButton.disabled = true;
+    loginButton.classList.add("is-busy");
+  }
 
+  let succeeded = false;
   try {
     let result;
     if (window.SeungjinDataGateway?.enabled) {
@@ -84,46 +73,51 @@ async function handleLogin() {
     const loginResult = result.data || result;
 
     if (!result.ok || !loginResult.success) {
-      setMessage(loginResult.message || result.message || "로그인에 실패했습니다.");
+      const errorMessage = loginResult.message || result.message || "로그인에 실패했습니다.";
+      const target = /아이디|계정/.test(errorMessage) && !/비밀번호/.test(errorMessage) ? "account" : "password";
+      setMessage(errorMessage, "error", target);
       return;
     }
 
+    succeeded = true;
     sessionStorage.setItem("seungjinAdminSession", JSON.stringify({
       ...loginResult.user,
       supabaseSessionToken: loginResult.supabaseSessionToken || "",
       supabaseSessionExpiresAt: loginResult.supabaseSessionExpiresAt || ""
     }));
-    setMessage(loginResult.message || "로그인되었습니다.", "success");
+    const successMessage = loginResult.message || "로그인되었습니다.";
+    if (loginU403) {
+      await loginU403.setSuccess(successMessage);
+    } else {
+      setMessage(successMessage, "success");
+    }
     window.location.href = loginResult.user.role === "movement_plan_viewer" ? "./movement-plan-viewer.html" : "./admin.html";
   } catch (error) {
-    setMessage(error.message || "로그인 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
+    setMessage(error.message || "로그인 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.", "error", "password");
   } finally {
-    loginButton.disabled = false;
-    loginButton.classList.remove("is-loading");
-    loginButtonLabel.textContent = "로그인";
-    loginButtonIcon.className = "ti ti-arrow-right login-button-icon";
+    if (!succeeded) {
+      if (loginU403) {
+        loginU403.setBusy(false);
+      } else {
+        loginButton.disabled = false;
+        loginButton.classList.remove("is-busy");
+      }
+    }
   }
 }
 
-function updateFieldState(name, value, showError = false) {
-  const field = loginFields[name];
-  const input = name === "accountId" ? accountIdInput : passwordInput;
-  const isValid = Boolean(value);
-
-  field.classList.toggle("is-valid", isValid);
-  input.setAttribute("aria-invalid", showError ? "true" : "false");
-
-  if (!showError) {
-    field.classList.remove("is-invalid");
+function setMessage(message, type = "error", target = "auto") {
+  if (loginU403) {
+    if (!message) {
+      loginU403.clearMessage();
+    } else if (type === "success") {
+      loginU403.setSuccess(message);
+    } else {
+      loginU403.setError(message, target);
+    }
     return;
   }
-
-  field.classList.remove("is-invalid");
-  void field.offsetWidth;
-  field.classList.add("is-invalid");
-}
-
-function setMessage(message, type = "error") {
+  if (!loginMessage) return;
   loginMessage.textContent = message;
   loginMessage.classList.toggle("success", type === "success");
 }

@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="../discard-reason.css?v=20261119-discard-reason-r168-compact-r170" />
     <link rel="stylesheet" href="../icons.css?v=20261016-thin-r116" />
     <link rel="stylesheet" href="./mobile-lucian.css?v=20261208-lucian-prd-r225" />
+    <link rel="stylesheet" href="../login-u403.css?v=20261214-u403-r1" />
     <link rel="icon" type="image/svg+xml" href="../assets/seungjin-symbol.svg?v=20261016-blue-r117" />
   </head>
   <body class="lucian-mobile">
@@ -46,65 +47,74 @@
           </div>
         </div>
 
-        <form class="mobile-card login-card" id="mobileLoginForm">
-          <div class="login-card-head">
-            <div class="login-lock" aria-hidden="true">
-              <img src="../assets/line-icons/lock.svg?v=20261016-thin-r116" alt="" />
-            </div>
-            <div>
-              <h2>로그인</h2>
-              <p>직원번호와 비밀번호를 입력해주세요.</p>
-            </div>
+        <div class="ux u403 mobile-card login-card">
+          <div class="u403-mobile-head">
+            <h2>로그인</h2>
+            <p>직원번호와 비밀번호를 입력해주세요.</p>
           </div>
 
-          <div class="mobile-field">
-            <label for="mobileAccountId">직원번호</label>
-            <span class="field-control">
-              <img src="../assets/line-icons/user.svg?v=20261016-thin-r116" alt="" />
-              <input id="mobileAccountId" type="text" autocomplete="username" placeholder="직원번호를 입력하세요" />
-              <span class="field-valid" aria-hidden="true">
-                <svg viewBox="0 0 20 20"><path d="m5 10 3.1 3.1L15 6.8"></path></svg>
-              </span>
-            </span>
-          </div>
+          <form class="u403-form" id="mobileLoginForm" novalidate>
+            <div class="u403-f">
+              <input
+                class="u403-in"
+                id="mobileAccountId"
+                type="text"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+              <label for="mobileAccountId">직원번호</label>
+            </div>
 
-          <div class="mobile-field">
-            <label for="mobilePassword">비밀번호</label>
-            <span class="field-control">
-              <img src="../assets/line-icons/lock.svg?v=20261016-thin-r116" alt="" />
-              <input id="mobilePassword" type="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" />
-              <button class="ghost-icon-button" id="toggleMobilePassword" type="button" aria-label="비밀번호 보기">
-                <img src="../assets/line-icons/eye.svg?v=20261016-thin-r116" alt="" />
+            <div class="u403-f u403-pw">
+              <input
+                class="u403-in"
+                id="mobilePassword"
+                type="password"
+                autocomplete="current-password"
+              />
+              <label for="mobilePassword">비밀번호</label>
+              <button class="u403-eye" id="toggleMobilePassword" type="button" aria-label="비밀번호 보기" aria-pressed="false">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <g class="lid">
+                    <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10z" />
+                    <circle cx="10" cy="10" r="2.4" />
+                  </g>
+                  <g class="lash">
+                    <path d="M3 10.4c2 2.4 4.4 3.4 7 3.4s5-1 7-3.4M6 13l-1 1.6M10 14v1.8M14 13l1 1.6" />
+                  </g>
+                </svg>
               </button>
-              <span class="field-valid" aria-hidden="true">
-                <svg viewBox="0 0 20 20"><path d="m5 10 3.1 3.1L15 6.8"></path></svg>
-              </span>
-            </span>
-          </div>
+            </div>
 
-          <div class="login-preferences" aria-label="로그인 정보 저장 설정">
-            <label>
-              <input id="saveMobileAccount" type="checkbox" />
-              <span>계정 저장</span>
-            </label>
-            <label>
-              <input id="saveMobilePassword" type="checkbox" />
-              <span>비밀번호 저장</span>
-            </label>
-            <label>
-              <input id="enableMobileAutoLogin" type="checkbox" />
-              <span>자동 로그인</span>
-            </label>
-          </div>
+            <div class="login-preferences u403-prefs" aria-label="로그인 정보 저장 설정">
+              <label>
+                <input id="saveMobileAccount" type="checkbox" />
+                <span>계정 저장</span>
+              </label>
+              <label>
+                <input id="saveMobilePassword" type="checkbox" />
+                <span>비밀번호 저장</span>
+              </label>
+              <label>
+                <input id="enableMobileAutoLogin" type="checkbox" />
+                <span>자동 로그인</span>
+              </label>
+            </div>
 
-          <p class="form-message" id="mobileLoginMessage" role="alert" aria-live="polite"></p>
+            <p class="u403-msg form-message" id="mobileLoginMessage" role="alert" aria-live="polite"></p>
 
-          <button class="primary-action" id="adminLoginButton" type="submit">
-            <img src="../assets/line-icons/shield-check.svg?v=20261016-thin-r116" alt="" />
-            관리자 로그인
-          </button>
-          <button class="secondary-action disabled-action" id="workerLoginButton" type="button" disabled>직원 로그인 준비 중</button>
-        </form>
+            <button class="u403-go primary-action" id="adminLoginButton" type="submit">
+              <span>관리자 로그인</span>
+              <i aria-hidden="true"></i>
+              <svg viewBox="0 0 22 22" aria-hidden="true">
+                <path d="M5.5 11.5l4 4L17 7.5" />
+              </svg>
+            </button>
+            <button class="u403-secondary secondary-action disabled-action" id="workerLoginButton" type="button" disabled>직원 로그인 준비 중</button>
+          </form>
+          <p class="u403-live" role="status"></p>
+        </div>
       </section>
 
       <section class="screen" id="homeScreen" aria-labelledby="homeTitle">
@@ -705,7 +715,8 @@
     <script src="./dashboard-cache.js?v=20260928-refresh-v2"></script>
     <script src="../discard-reason.js?v=20261119-discard-reason-r168"></script>
     <script src="../toast.js?v=r234-toast-stack"></script>
-    <script src="./mobile.js?v=20260917-audit-eligible-status-v1-prd-audit-category-r15-reliability-r20-monthly-r21-common-shipping-r23-inbound-confirmation-r32-bulk-move-r33-survey-r34-monthly-day30-r36-scan-label-r40-audit-storage-r41-camera-focus-r42-reopen-cache-r45-search-batch-r50-thin-icons-r116-blue-symbol-r117-common-partial-r139-discard-reason-r168-performance-r177-mobile-shipping-r178-cancel-inbound-box-pending-fix-qr-lookup-pending-list-qr-frame-r222-r224-r231-audit-wording-r234-toast-stack"></script>
-    <script src="./mobile-lucian.js?v=20261208-lucian-prd-r222"></script>
+    <script src="../login-u403.js?v=20261214-u403-r1"></script>
+    <script src="./mobile.js?v=20260917-audit-eligible-status-v1-prd-audit-category-r15-reliability-r20-monthly-r21-common-shipping-r23-inbound-confirmation-r32-bulk-move-r33-survey-r34-monthly-day30-r36-scan-label-r40-audit-storage-r41-camera-focus-r42-reopen-cache-r45-search-batch-r50-thin-icons-r116-blue-symbol-r117-common-partial-r139-discard-reason-r168-performance-r177-mobile-shipping-r178-cancel-inbound-box-pending-fix-qr-lookup-pending-list-qr-frame-r222-r224-r231-audit-wording-r234-toast-stack-u403-r1"></script>
+    <script src="./mobile-lucian.js?v=20261208-lucian-prd-r222-u403-r1"></script>
   </body>
 </html>
