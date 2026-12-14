@@ -6,8 +6,8 @@ import test from "node:test";
 const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
-const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status"];
-const workRoutes = ["production-plan", "movement-plan", "work-status"];
+const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"];
+const workRoutes = ["production-plan", "movement-plan", "work-status", "floor-plan"];
 
 function navigation() {
   const pages = routes.map((view) => ({ dataset: { view }, hidden: true }));

@@ -1,0 +1,886 @@
+/* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
+.fp-studio {
+  color-scheme: light;
+  --ux-page: #f6f9fc;
+  --ux-surface: #ffffff;
+  --ux-surface-2: #f4f7fb;
+  --ux-surface-3: #e7eef6;
+  --ux-ink: #172234;
+  --ux-ink-2: #526075;
+  --ux-ink-3: #8391a5;
+  --ux-line: rgba(15, 34, 64, 0.08);
+  --ux-line-2: rgba(15, 34, 64, 0.16);
+  --ux-accent: #2563eb;
+  --ux-accent-soft: rgba(37, 99, 235, 0.1);
+  --ux-mint: #119c72;
+  --ux-danger: #d93a55;
+  --ux-shadow: rgba(15, 42, 98, 0.1);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Noto Sans KR",
+    sans-serif;
+  color: var(--ux-ink);
+}
+
+.fp-studio *,
+.fp-studio *::before,
+.fp-studio *::after {
+  box-sizing: border-box;
+}
+
+/* Top Toolbar */
+.fp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 8px 24px -16px var(--ux-shadow);
+}
+
+.fp-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+.fp-segmented button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ux-ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.fp-segmented button[aria-pressed="true"] {
+  background: var(--ux-surface);
+  color: var(--ux-accent);
+  box-shadow: 0 1px 4px rgba(15, 34, 64, 0.1);
+}
+
+.fp-scale-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-scale-pill strong {
+  color: var(--ux-ink);
+  font-weight: 750;
+}
+
+.fp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+  color: var(--ux-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+.fp-btn:hover:not(:disabled) {
+  background: var(--ux-surface-2);
+}
+
+.fp-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.fp-btn[aria-pressed="true"] {
+  background: var(--ux-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ux-accent) 40%, transparent);
+  color: var(--ux-accent);
+}
+
+.fp-btn.primary {
+  background: #082a62;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.fp-btn.primary:hover:not(:disabled) {
+  background: #0d3678;
+}
+
+.fp-btn.danger {
+  color: var(--ux-danger);
+}
+
+.fp-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ux-danger) 8%, #ffffff);
+}
+
+.fp-zoom-badge {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main 3-Column Studio Workspace */
+.fp-workspace {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr) 268px;
+  gap: 14px;
+  align-items: start;
+}
+
+/* Left Asset Palette */
+.fp-palette,
+.fp-inspector {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 8px 24px -16px var(--ux-shadow);
+}
+
+.fp-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--ux-ink);
+}
+
+.fp-panel-title small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ux-ink-3);
+}
+
+.fp-cat-label {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--ux-ink-3);
+  letter-spacing: 0.01em;
+}
+
+.fp-cat-label:first-of-type {
+  margin-top: 2px;
+}
+
+.fp-asset-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.fp-asset-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px transparent;
+  color: var(--ux-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s, transform 0.2s var(--ux-spring);
+}
+
+.fp-asset-btn:hover {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ux-accent) 45%, transparent), 0 4px 12px -8px var(--ux-shadow);
+  transform: translateY(-1px);
+}
+
+.fp-asset-btn:active {
+  transform: scale(0.98);
+}
+
+.fp-asset-swatch {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--sw, #2563eb) 14%, #ffffff);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sw, #2563eb) 55%, transparent);
+  color: var(--sw, #2563eb);
+  font-size: 13px;
+}
+
+.fp-asset-swatch svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fp-asset-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-asset-meta strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.fp-asset-meta small {
+  display: block;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--ux-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Center Blueprint Stage (#105 + #125) */
+.fp-stage-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 8px 24px -16px var(--ux-shadow);
+  overflow: hidden;
+}
+
+.fp-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ux-line);
+  background: var(--ux-surface);
+  font-size: 12px;
+  color: var(--ux-ink-2);
+}
+
+.fp-stage-bar output {
+  font-weight: 650;
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-viewport {
+  position: relative;
+  min-height: 580px;
+  max-height: 72dvh;
+  overflow: auto;
+  padding: 36px 36px 40px 44px;
+  background:
+    radial-gradient(rgba(15, 34, 64, 0.08) 1px, transparent 1px),
+    #f8fafd;
+  background-size: 20px 20px;
+  display: grid;
+  place-items: center;
+}
+
+.fp-board-wrap {
+  position: relative;
+  transform-origin: center center;
+  transition: transform 0.2s var(--ux-ease);
+}
+
+/* Dimension rulers outside the blueprint perimeter */
+.fp-ruler-x,
+.fp-ruler-y {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.fp-ruler-x {
+  left: 0;
+  right: 0;
+  top: -24px;
+  height: 18px;
+}
+
+.fp-ruler-y {
+  top: 0;
+  bottom: 0;
+  left: -34px;
+  width: 24px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* #105 Architectural double-line blueprint floor + 450mm grid */
+.fp-canvas {
+  position: relative;
+  border: 3px double #526075;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(15, 34, 64, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 34, 64, 0.12) 1px, transparent 1px),
+    linear-gradient(to right, rgba(15, 34, 64, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 34, 64, 0.055) 1px, transparent 1px);
+  background-size:
+    calc(var(--cell, 24px) * 5) calc(var(--cell, 24px) * 5),
+    calc(var(--cell, 24px) * 5) calc(var(--cell, 24px) * 5),
+    var(--cell, 24px) var(--cell, 24px),
+    var(--cell, 24px) var(--cell, 24px);
+  box-shadow: 0 18px 40px -28px rgba(15, 42, 98, 0.35);
+  user-select: none;
+  touch-action: none;
+}
+
+/* #125 Snap alignment guide lines */
+.fp-vline,
+.fp-hline {
+  position: absolute;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.fp-vline {
+  top: 0;
+  bottom: 0;
+  left: var(--gx, 50%);
+  width: 1px;
+  background: var(--ux-accent);
+  box-shadow: 0 0 0 0.5px rgba(37, 99, 235, 0.25);
+}
+
+.fp-hline {
+  left: 0;
+  right: 0;
+  top: var(--gy, 50%);
+  height: 1px;
+  background: var(--ux-accent);
+  box-shadow: 0 0 0 0.5px rgba(37, 99, 235, 0.25);
+}
+
+.fp-canvas.snapx .fp-vline,
+.fp-canvas.snapy .fp-hline {
+  opacity: 1;
+}
+
+/* Placed floor items (combining #105 architectural rooms & #125 draggable objects) */
+.fp-item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border: 1.75px solid color-mix(in srgb, var(--c, #2563eb) 72%, #172234);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c, #2563eb) 10%, #ffffff);
+  color: #172234;
+  text-align: center;
+  cursor: grab;
+  touch-action: none;
+  overflow: visible;
+  transition: box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.fp-item:hover {
+  box-shadow: 0 6px 16px -10px rgba(15, 42, 98, 0.3);
+}
+
+.fp-item.is-drag {
+  cursor: grabbing;
+  box-shadow: 0 14px 28px -12px rgba(15, 42, 98, 0.35);
+}
+
+/* #125 Selection halo */
+.fp-item.is-sel {
+  border-color: var(--ux-accent);
+  background: color-mix(in srgb, var(--c, #2563eb) 16%, #ffffff);
+}
+
+.fp-item.is-sel::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1.5px solid var(--ux-accent);
+  border-radius: 9px;
+  pointer-events: none;
+}
+
+/* #105 Architectural room & door-swing arc styles */
+.fp-item[data-shape="room"] {
+  border: 2px solid #526075;
+  border-radius: 0;
+  background: #ffffff;
+}
+
+.fp-item[data-shape="room"].is-sel {
+  background: var(--ux-accent-soft);
+  border-color: var(--ux-accent);
+}
+
+.fp-item[data-shape="room"]::after,
+.fp-item[data-shape="entry"]::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: -2px;
+  width: 18px;
+  height: 12px;
+  border: 1.5px solid #526075;
+  border-bottom: 2px solid #ffffff;
+  border-radius: 20px 0 0 0;
+  pointer-events: none;
+}
+
+.fp-item[data-shape="wall"] {
+  border-radius: 2px;
+  border-width: 1.5px;
+  border-color: #334155;
+  background: repeating-linear-gradient(
+    -45deg,
+    #475569 0 4px,
+    #64748b 4px 8px
+  );
+  color: #ffffff;
+  padding: 0;
+}
+
+.fp-item[data-shape="wall"] .fp-item-name {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(23, 34, 52, 0.82);
+  color: #ffffff;
+  font-size: 9.5px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.fp-item[data-shape="wall"]:hover .fp-item-name,
+.fp-item[data-shape="wall"].is-sel .fp-item-name {
+  opacity: 1;
+}
+
+.fp-item[data-shape="wall"] .fp-item-dim {
+  display: none;
+}
+
+.fp-item[data-shape="pillar"] {
+  border-radius: 2px;
+  border: 2px solid #334155;
+  background: repeating-linear-gradient(
+    45deg,
+    #cbd5e1 0 4px,
+    #94a3b8 4px 8px
+  );
+}
+
+.fp-item[data-shape="zone"] {
+  border-style: dashed;
+  border-width: 1.75px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c, #0d9488) 7%, #ffffff);
+}
+
+.fp-item[data-shape="entry"] {
+  border: 1.75px solid #2563eb;
+  border-radius: 3px;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.fp-item-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.fp-item-dim {
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Corner Resize Handle on selected item */
+.fp-resize-handle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 6;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ux-accent);
+  border-radius: 3px;
+  background: #ffffff;
+  cursor: nwse-resize;
+  box-shadow: 0 2px 6px rgba(15, 34, 64, 0.25);
+  display: none;
+}
+
+.fp-item.is-sel .fp-resize-handle {
+  display: block;
+}
+
+/* Simple 3D Isometric Architectural Preview */
+.fp-viewport.is-3d {
+  perspective: 1400px;
+  overflow: hidden;
+  min-height: 600px;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef3fa 100%);
+}
+
+.fp-3d-controls {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-studio.is-3d-mode .fp-3d-controls {
+  display: inline-flex;
+}
+
+.fp-3d-scene {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--ux-ease);
+}
+
+.fp-3d-floor {
+  position: relative;
+  transform-style: preserve-3d;
+  border: 3px double #526075;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(15, 34, 64, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 34, 64, 0.08) 1px, transparent 1px);
+  background-size: var(--cell, 22px) var(--cell, 22px);
+  box-shadow: 0 36px 64px -18px rgba(15, 42, 98, 0.28);
+}
+
+.fp-3d-box {
+  position: absolute;
+  transform-style: preserve-3d;
+  cursor: pointer;
+}
+
+.fp-3d-face {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--c, #2563eb) 45%, #334155);
+}
+
+.fp-3d-top {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--c, #2563eb) 18%, #ffffff);
+  transform: translateZ(var(--h, 24px));
+  font-size: 10px;
+  font-weight: 750;
+  color: #172234;
+  text-align: center;
+  overflow: hidden;
+}
+
+.fp-3d-box.is-sel .fp-3d-top {
+  outline: 2px solid var(--ux-accent);
+  background: color-mix(in srgb, var(--c, #2563eb) 28%, #ffffff);
+}
+
+.fp-3d-front {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--h, 24px);
+  background: color-mix(in srgb, var(--c, #2563eb) 32%, #e2e8f0);
+  transform-origin: bottom center;
+  transform: rotateX(-90deg);
+}
+
+.fp-3d-back {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--h, 24px);
+  background: color-mix(in srgb, var(--c, #2563eb) 24%, #cbd5e1);
+  transform-origin: top center;
+  transform: rotateX(90deg);
+}
+
+.fp-3d-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--h, 24px);
+  background: color-mix(in srgb, var(--c, #2563eb) 42%, #cbd5e1);
+  transform-origin: center right;
+  transform: rotateY(90deg);
+}
+
+.fp-3d-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--h, 24px);
+  background: color-mix(in srgb, var(--c, #2563eb) 28%, #e2e8f0);
+  transform-origin: center left;
+  transform: rotateY(-90deg);
+}
+
+/* Right Inspector Form */
+.fp-form-group {
+  margin-bottom: 10px;
+}
+
+.fp-form-group label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ux-ink-2);
+}
+
+.fp-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+  color: var(--ux-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-input:focus {
+  outline: none;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px var(--ux-accent), 0 0 0 3px var(--ux-accent-soft);
+}
+
+.fp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fp-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fp-step-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.fp-step-row button {
+  flex: 1;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fp-step-row button:hover {
+  background: var(--ux-surface-3);
+  color: var(--ux-ink);
+}
+
+.fp-swatches {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fp-swatches button {
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--sw);
+  cursor: pointer;
+  padding: 0;
+}
+
+.fp-swatches button[aria-pressed="true"] {
+  border-color: #172234;
+  box-shadow: 0 0 0 2px #ffffff inset;
+}
+
+.fp-inspector-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ux-line);
+}
+
+.fp-summary-box {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--ux-surface-2);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ux-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-summary-box strong {
+  color: var(--ux-ink);
+}
+
+.fp-item-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fp-item-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fp-item-list button:hover {
+  background: var(--ux-surface-3);
+}
+
+.fp-item-list small {
+  font-size: 10.5px;
+  color: var(--ux-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-help-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ux-line);
+  background: var(--ux-surface-2);
+  font-size: 11.5px;
+  color: var(--ux-ink-2);
+}
+
+.fp-help-strip kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--ux-line-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ux-ink);
+}
+
+@media (max-width: 1200px) {
+  .fp-workspace {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .fp-inspector {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 820px) {
+  .fp-workspace {
+    grid-template-columns: 1fr;
+  }
+}

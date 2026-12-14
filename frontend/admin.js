@@ -5437,7 +5437,7 @@ async function refreshActiveAdminList(context, canApply) {
 
 function getCurrentView() {
   const view = location.hash.replace("#", "");
-  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status"].includes(view) ? view : "inbound";
+  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
 }
 
 function setWorkMenuExpanded(expanded) {
@@ -5461,7 +5461,7 @@ function setActiveView(view) {
     }
   });
 
-  const isWorkView = ["production-plan", "movement-plan", "work-status"].includes(view);
+  const isWorkView = ["production-plan", "movement-plan", "work-status", "floor-plan"].includes(view);
   workMenuButton?.classList.toggle("active", isWorkView);
   setWorkMenuExpanded(isWorkView);
 
@@ -5491,6 +5491,10 @@ function setActiveView(view) {
 
   if (view === "movement-plan") movementPlan?.activate();
   else movementPlan?.deactivate();
+
+  if (view === "floor-plan" && typeof window !== "undefined") {
+    window.SeungjinFloorPlan?.activate?.();
+  }
 
   if (view === "shipping") {
     if (!state.inventoryLoaded) {
