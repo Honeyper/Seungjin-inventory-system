@@ -103,6 +103,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-14", title:"현장 도면 이동과 3D 시점 회전", items:["2D와 3D에서 빈 곳을 드래그해 도면을 이동할 수 있습니다. 3D에서는 Alt(Windows) 또는 Option(Mac)을 누르고 드래그하면 시점이 회전합니다. 시점 초기화로 처음 구도로 돌아갈 수 있습니다."] },
   { date:"2026-12-14", title:"현장 도면 배치 목록 높이 조정", items:["오른쪽 패널 하단을 도면에 맞췄습니다. 도면 설정은 고정되고 배치 목록 안에서 스크롤할 수 있습니다."] },
   { date:"2026-12-14", title:"현장 도면 문 애셋 분리", items:["공간 · 구조에서 문을 추가해 사무실 벽이나 가벽에 배치할 수 있습니다. 2D에는 문이 열리는 방향이 보이고 3D에는 해당 위치에 출입구가 생깁니다."] },
   { date:"2026-12-14", title:"현장 도면 애셋 회전", items:["애셋 왼쪽 위의 회전 손잡이를 드래그해 양방향으로 돌릴 수 있습니다. Shift를 누르면 15°씩 회전하고, 속성창에서 각도를 직접 입력할 수 있습니다."] },

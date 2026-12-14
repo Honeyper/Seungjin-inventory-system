@@ -562,7 +562,9 @@
     let zoom = 1;
     let gridSnap = true;
     let alignGuides = true;
-    let viewAngle3d = -40;
+    // Camera state belongs to the view, never to the saved plan or its undo history.
+    const views = { "2d": { x: 0, y: 0 }, "3d": { x: 0, y: 0, yaw: -40, tilt: 54 } };
+    const view3d = views["3d"];
     let selectedId = null;
     let history = [];
     let serverRevision = null;
@@ -736,6 +738,7 @@
               <button type="button" class="fp-btn" data-fp-action="zoom-out" aria-label="축소">−</button>
               <span class="fp-zoom-badge" data-fp-zoom>100%</span>
               <button type="button" class="fp-btn" data-fp-action="zoom-in" aria-label="확대">+</button>
+              <button type="button" class="fp-btn" data-fp-action="reset-view" title="현재 보기의 위치와 배율, 회전 각도를 처음으로 되돌립니다">시점 초기화</button>
               <button type="button" class="fp-btn" data-fp-action="reload">새로고침</button>
               <button type="button" class="fp-btn" data-fp-action="export">내보내기</button>
               <button type="button" class="fp-btn" data-fp-action="import">불러오기</button>
@@ -758,9 +761,15 @@
                 <span data-fp-floor-info></span>
                 <output data-fp-status aria-live="polite">항목을 클릭하거나 왼쪽에서 기계·구조물을 추가하세요.</output>
               </div>
-              <div class="fp-viewport" data-fp-viewport></div>
-              <div class="fp-help-strip">
-                <span><kbd>드래그</kbd> 위치 이동</span>
+              <div class="fp-viewport" data-fp-viewport tabindex="-1"></div>
+              <div class="fp-help-strip fp-help-3d">
+                <span><kbd>드래그</kbd> 도면 이동</span>
+                <span><kbd>Alt / Option</kbd> + 드래그 시점 회전 · 좌우 회전 / 상하 기울기</span>
+                <span><kbd>클릭</kbd> 애셋 선택</span>
+              </div>
+              <div class="fp-help-strip fp-help-2d">
+                <span><kbd>빈 곳 드래그</kbd> 도면 이동</span>
+                <span><kbd>애셋 드래그</kbd> 위치 이동</span>
                 <span><kbd>왼쪽 위 ↻</kbd> 회전 (<kbd>Shift</kbd> 15°씩)</span>
                 <span><kbd>오른쪽 아래</kbd> 크기 조절</span>
                 <span><kbd>방향키</kbd> 450mm 이동 (<kbd>Shift</kbd> 150mm)</span>
@@ -820,6 +829,18 @@
       return width;
     }
 
+    function viewTransform() {
+      const { x, y } = views[mode];
+      const move = `translate(${x}px, ${y}px)`;
+      if (mode === "2d") return `${move} scale(${zoom})`;
+      return `${move} perspective(1400px) scale(${zoom}) rotateX(${view3d.tilt}deg) rotateZ(${view3d.yaw}deg)`;
+    }
+
+    function updateView() {
+      const scene = rootEl.querySelector(".fp-board-wrap, .fp-3d-scene");
+      if (scene) scene.style.transform = viewTransform();
+    }
+
     function renderViewport() {
       const vp = rootEl.querySelector("[data-fp-viewport]");
       if (!vp) return;
@@ -851,7 +872,7 @@
           `;
         }).join("");
         vp.innerHTML = `
-          <div class="fp-3d-scene" style="transform:scale(${zoom.toFixed(2)}) rotateX(54deg) rotateZ(${viewAngle3d}deg);">
+          <div class="fp-3d-scene" style="transform:${viewTransform()};">
             <div class="fp-3d-floor" style="width:${w3d}px;height:${h3d}px;--cell:${cell3d}px;">
               ${boxesHtml}
             </div>
@@ -903,7 +924,7 @@
       }).join("");
 
       vp.innerHTML = `
-        <div class="fp-board-wrap" style="transform:scale(${zoom.toFixed(2)});">
+        <div class="fp-board-wrap" style="transform:${viewTransform()};">
           <div class="fp-ruler-x">${metrics.widthMm.toLocaleString()} mm (${metrics.cols}칸)</div>
           <div class="fp-ruler-y">${metrics.heightMm.toLocaleString()} mm (${metrics.rows}칸)</div>
           <div class="fp-canvas" data-fp-canvas style="width:${widthPx}px;height:${heightPx}px;--cell:${BASE_CELL_PX}px;">
@@ -1169,8 +1190,94 @@
     let dragState = null;
 
     function bindEvents() {
+      const viewport = rootEl.querySelector("[data-fp-viewport]");
+      let cameraDrag = null;
+      let skipViewClick = false;
+
+      function beginViewDrag(event) {
+        const rect = viewport.getBoundingClientRect();
+        cameraDrag = {
+          pointerId: event.pointerId, target: event.target,
+          startX: event.clientX, startY: event.clientY,
+          scale: rect.width / viewport.offsetWidth || 1,
+          start: { ...views[mode] }, orbit: mode === "3d" && event.altKey,
+          moved: false
+        };
+        // Capture on the pressed element so a stationary click still selects a 3D asset.
+        event.target.setPointerCapture(event.pointerId);
+        if (event.button === 1) event.preventDefault();
+      }
+
+      function moveView(event) {
+        const drag = cameraDrag;
+        if (event.pointerId !== drag.pointerId) return;
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (!drag.moved) {
+          if (Math.hypot(dx, dy) < 4) return;
+          drag.moved = true;
+          viewport.focus({ preventScroll: true });
+          viewport.classList.add("is-panning");
+        }
+        if (drag.orbit) {
+          view3d.yaw = drag.start.yaw + dx * 0.45;
+          view3d.tilt = clamp(drag.start.tilt - dy * 0.3, 5, 85);
+        } else {
+          views[mode].x = drag.start.x + dx / drag.scale;
+          views[mode].y = drag.start.y + dy / drag.scale;
+        }
+        updateView();
+      }
+
+      function endViewDrag(event) {
+        const drag = cameraDrag;
+        if (!drag || (event.pointerId != null && event.pointerId !== drag.pointerId)) return;
+        cameraDrag = null;
+        skipViewClick = drag.moved;
+        viewport.classList.remove("is-panning");
+        if (event.type === "pointercancel" || event.key === "Escape") {
+          Object.assign(views[mode], drag.start);
+          updateView();
+        }
+        if (drag.target.hasPointerCapture(drag.pointerId)) drag.target.releasePointerCapture(drag.pointerId);
+      }
+
+      // Scroll an oversized drawing only while it has more content in that direction.
+      viewport.addEventListener("wheel", (event) => {
+        if (dragState || cameraDrag || event.ctrlKey || event.metaKey) return;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+        const dx = event.deltaX * unit, dy = event.deltaY * unit;
+        if (mode === "3d" && event.altKey) {
+          view3d.yaw += dx * 0.45;
+          view3d.tilt = clamp(view3d.tilt - dy * 0.3, 5, 85);
+        } else {
+          const scene = viewport.firstElementChild;
+          if (!scene) return;
+          const view = views[mode];
+          const rect = scene.getBoundingClientRect();
+          const frame = viewport.getBoundingClientRect();
+          const scale = frame.width / viewport.offsetWidth || 1;
+          const horizontal = event.shiftKey && !dx;
+          const move = (value, delta, size, available) => {
+            if (!delta || size <= available) return value;
+            const limit = ((size - available) / 2 + 40) / scale;
+            return clamp(value - delta, Math.min(value, -limit), Math.max(value, limit));
+          };
+          const x = move(view.x, horizontal ? dy : dx, rect.width, frame.width);
+          const y = move(view.y, horizontal ? 0 : dy, rect.height, frame.height);
+          if (x === view.x && y === view.y) return;
+          Object.assign(view, { x, y });
+        }
+        event.preventDefault();
+        updateView();
+      }, { passive: false });
+
       rootEl.addEventListener("click", (event) => {
-        if (dragState) return;
+        if (dragState || cameraDrag) return;
+        if (skipViewClick && viewport.contains(event.target) && event.detail > 0) {
+          skipViewClick = false;
+          return;
+        }
         const lock = event.target.closest("[data-fp-lock]");
         if (lock) {
           const item = layout.items.find((it) => it.id === lock.dataset.fpLock);
@@ -1195,7 +1302,7 @@
         if (modeBtn) {
           mode = modeBtn.dataset.fpMode;
           renderAll();
-          setStatus(mode === "3d" ? "3D 미리보기 (회전 버튼으로 각도를 바꿀 수 있습니다)" : "2D 평면 편집 모드");
+          setStatus(mode === "3d" ? "3D · 드래그로 이동 · Alt / Option + 드래그로 회전" : "2D 평면 편집 모드");
           return;
         }
 
@@ -1222,12 +1329,15 @@
           } else if (act === "zoom-out") {
             zoom = clamp(Number((zoom - 0.1).toFixed(2)), 0.5, 1.6);
             renderAll();
-          } else if (act === "rot3d-l") {
-            viewAngle3d -= 45;
-            renderViewport();
-          } else if (act === "rot3d-r") {
-            viewAngle3d += 45;
-            renderViewport();
+          } else if (act === "reset-view") {
+            zoom = 1;
+            views[mode].x = views[mode].y = 0;
+            if (mode === "3d") Object.assign(view3d, { yaw: -40, tilt: 54 });
+            updateView();
+            updateToolbarState();
+          } else if (act === "rot3d-l" || act === "rot3d-r") {
+            view3d.yaw += act === "rot3d-l" ? -45 : 45;
+            updateView();
           } else if (act === "reload") {
             void loadFromServer({ force: true });
           } else if (act === "export") {
@@ -1373,7 +1483,13 @@
       });
 
       rootEl.addEventListener("pointerdown", (event) => {
-        if (mode !== "2d" || dragState || event.button !== 0) return;
+        if (dragState || cameraDrag || (event.button !== 0 && event.button !== 1)) return;
+        skipViewClick = false;
+        if (!viewport.contains(event.target)) return;
+        if (mode === "3d" || event.button === 1 || !event.target.closest(".fp-item, [data-fp-lock]")) {
+          beginViewDrag(event);
+          return;
+        }
         const rotateHandle = event.target.closest("[data-fp-rotate]");
         const resizeHandle = event.target.closest("[data-fp-resize]");
         const itemEl = event.target.closest(".fp-item");
@@ -1421,6 +1537,7 @@
       });
 
       rootEl.addEventListener("pointermove", (event) => {
+        if (cameraDrag) return moveView(event);
         if (!dragState || event.pointerId !== dragState.pointerId) return;
         const item = layout.items.find((i) => i.id === dragState.id);
         if (!item || item.locked || !dragState.canvasEl) return;
@@ -1530,6 +1647,7 @@
       });
 
       function finishDrag(event) {
+        if (cameraDrag) return endViewDrag(event);
         if (!dragState || (event.pointerId != null && event.pointerId !== dragState.pointerId)) return;
         const st = dragState;
         dragState = null;
@@ -1554,6 +1672,10 @@
       rootEl.addEventListener("lostpointercapture", finishDrag);
 
       rootEl.addEventListener("keydown", (event) => {
+        if (cameraDrag) {
+          if (event.key === "Escape") endViewDrag(event);
+          return;
+        }
         if (dragState) {
           if (event.key === "Escape") finishDrag(event);
           return;

@@ -336,7 +336,12 @@
   position: relative;
   min-height: 580px;
   max-height: 72dvh;
-  overflow: auto;
+  overflow: clip;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   padding: 36px 36px 40px 44px;
   background:
     radial-gradient(rgba(15, 34, 64, 0.08) 1px, transparent 1px),
@@ -349,7 +354,15 @@
 .fp-board-wrap {
   position: relative;
   transform-origin: center center;
-  transition: transform 0.2s var(--ux-ease);
+}
+
+.fp-viewport:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.fp-viewport.is-panning,
+.fp-viewport.is-panning * {
+  cursor: grabbing;
 }
 
 /* Dimension rulers outside the blueprint perimeter */
@@ -756,8 +769,6 @@
 
 /* Simple 3D Isometric Architectural Preview */
 .fp-viewport.is-3d {
-  perspective: 1400px;
-  overflow: hidden;
   min-height: 600px;
   background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef3fa 100%);
 }
@@ -775,7 +786,6 @@
 .fp-3d-scene {
   position: relative;
   transform-style: preserve-3d;
-  transition: transform 0.45s var(--ux-ease);
 }
 
 .fp-3d-floor {
@@ -1114,6 +1124,11 @@
   background: var(--ux-surface-2);
   font-size: 11.5px;
   color: var(--ux-ink-2);
+}
+
+.fp-studio.is-3d-mode .fp-help-2d,
+.fp-studio:not(.is-3d-mode) .fp-help-3d {
+  display: none;
 }
 
 .fp-help-strip kbd {
