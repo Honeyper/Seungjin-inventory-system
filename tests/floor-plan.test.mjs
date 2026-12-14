@@ -326,3 +326,58 @@ test("기본 레이아웃 저장, 다중 레이아웃 슬롯(레이아웃 1/2/..
   const hitsReverse = api.findItemsInSelectionBox(starter.items, { x1: 10500, y1: 3800, x2: 5600, y2: 700 });
   assert.deepEqual([...hitsReverse], ["fp-1-3", "fp-1-4", "fp-1-5", "fp-1-6"]);
 });
+
+test("소형·얇은·세로·초소형 애셋에서 글자가 뭉개지지 않도록 라벨 모드를 자동 전환한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { computeItemLabelLayout, buildPrintDocumentHtml } = sandbox.SeungjinFloorPlan;
+
+  // 1. Wide & thin strip (29,250x450mm -> 1300x20px): 1-line inline instead of crushed 2-line stack
+  const wideThin = computeItemLabelLayout({ w: 29250, h: 450, angle: 0, shape: "zone" });
+  assert.equal(wideThin.mode, "inline");
+  assert.equal(wideThin.showDim, true);
+  assert.ok(wideThin.nameSize >= 8.5 && wideThin.nameSize <= 11);
+
+  // 2. Conveyor 2,700x450mm -> 120x20px: 1-line inline
+  const conveyor = computeItemLabelLayout({ w: 2700, h: 450, angle: 0, shape: "machine" });
+  assert.equal(conveyor.mode, "inline");
+  assert.equal(conveyor.showDim, true);
+
+  // 3. Rotated 90deg conveyor (2,700x450mm @ 90deg -> avail 20x120px): vertical single line
+  const vertConveyor = computeItemLabelLayout({ w: 2700, h: 450, angle: 90, shape: "machine" });
+  assert.equal(vertConveyor.mode, "vertical");
+  assert.equal(vertConveyor.showDim, true);
+
+  // 4. Compact machine 1,350x900mm (60x40px): stacked compact with slightly scaled font
+  const silk = computeItemLabelLayout({ w: 1350, h: 900, angle: 0, shape: "machine" });
+  assert.equal(silk.mode, "stacked");
+  assert.equal(silk.compact, true);
+  assert.ok(silk.nameSize <= 10 && silk.dimSize <= 8.5);
+
+  // 5. Small square 900x900mm (40x40px): compact name-only with 2-line wrap allowed
+  const smallSquare = computeItemLabelLayout({ w: 900, h: 900, angle: 0, shape: "machine" });
+  assert.equal(smallSquare.mode, "compact");
+  assert.equal(smallSquare.showDim, false);
+  assert.equal(smallSquare.wrap, true);
+
+  // 6. Entrance 1,800x450mm (80x20px): compact single-line name-only
+  const entry = computeItemLabelLayout({ w: 1800, h: 450, angle: 0, shape: "entry" });
+  assert.equal(entry.mode, "compact");
+  assert.equal(entry.showDim, false);
+
+  // 7. Micro 450x450mm pillar (20x20px) & ultra-thin 2,700x150mm (120x8px): floating pill on hover/select
+  const pillar = computeItemLabelLayout({ w: 450, h: 450, angle: 0, shape: "pillar" });
+  assert.equal(pillar.mode, "pill");
+  const ultraThin = computeItemLabelLayout({ w: 2700, h: 150, angle: 0, shape: "zone" });
+  assert.equal(ultraThin.mode, "pill");
+
+  // 8. Print SVG renders inline <tspan> for thin wide zone instead of overlapping 2 rows
+  const thinPrint = buildPrintDocumentHtml({
+    cols: 65,
+    rows: 22,
+    items: [
+      { id: "z1", type: "storage_rack", name: "보관 구역 A", x: 0, y: 9450, w: 29250, h: 450, z: 2200, color: "#0D9488", shape: "zone", note: "" }
+    ]
+  }, { planName: "레이아웃 1" });
+  assert.match(thinPrint, /dominant-baseline="central"[^>]*>보관 구역 A<tspan[^>]*>29,250×450<\/tspan>/);
+});

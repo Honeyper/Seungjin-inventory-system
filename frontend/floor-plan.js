@@ -70,6 +70,116 @@
     return hits;
   }
 
+  function computeItemLabelLayout(item, cellPx = BASE_CELL_PX) {
+    const wPx = Math.max(8, (item.w / GRID_MM) * cellPx);
+    const hPx = Math.max(8, (item.h / GRID_MM) * cellPx);
+    const rad = ((item.angle || 0) * Math.PI) / 180;
+    const c = Math.abs(Math.cos(rad));
+    const s = Math.abs(Math.sin(rad));
+    const fpW = wPx * c + hPx * s;
+    const fpH = wPx * s + hPx * c;
+    const availW = Math.min(fpW, c > 1e-4 ? wPx / c : fpW, s > 1e-4 ? hPx / s : fpW);
+    const availH = Math.min(fpH, c > 1e-4 ? hPx / c : fpH, s > 1e-4 ? wPx / s : fpH);
+    const hideDimByShape = item.shape === "entry" || item.shape === "wall";
+
+    if (item.shape === "wall") {
+      return {
+        mode: "wall",
+        showDim: false,
+        wrap: false,
+        availW,
+        availH,
+        widthPx: null,
+        nameSize: 9.5,
+        dimSize: 8
+      };
+    }
+
+    // 1. Standard 2-line stacked layout when box has comfortable height & width
+    if (availH >= 34 && availW >= 50) {
+      const compactTwoLine = availW < 76 || availH < 44;
+      const nameSize = compactTwoLine
+        ? clamp(Number(Math.min(availW * 0.165, availH * 0.25).toFixed(1)), 8.5, 10)
+        : 11;
+      const dimSize = compactTwoLine
+        ? clamp(Number((nameSize * 0.82).toFixed(1)), 7.2, 8.5)
+        : 9.5;
+      return {
+        mode: "stacked",
+        showDim: !hideDimByShape,
+        wrap: false,
+        compact: compactTwoLine,
+        availW,
+        availH,
+        widthPx: Math.max(24, Math.round(availW - (compactTwoLine ? 6 : 10))),
+        nameSize,
+        dimSize
+      };
+    }
+
+    // 2. Wide & short strip (e.g., 29,250×450 storage strip or 2,700×450 conveyor)
+    if (availH >= 15 && availW >= 104) {
+      const innerH = Math.max(10, availH - 4);
+      const nameSize = clamp(Number((innerH * 0.6).toFixed(1)), 8.5, 11);
+      const dimSize = clamp(Number((nameSize * 0.85).toFixed(1)), 7.5, 9.5);
+      return {
+        mode: "inline",
+        showDim: !hideDimByShape,
+        wrap: false,
+        availW,
+        availH,
+        widthPx: Math.max(40, Math.round(availW - 8)),
+        nameSize,
+        dimSize
+      };
+    }
+
+    // 3. Tall & narrow vertical strip (e.g., 450×2,700 rotated conveyor)
+    if (availW >= 15 && availW < 34 && availH >= 56) {
+      const innerW = Math.max(10, availW - 4);
+      const nameSize = clamp(Number((innerW * 0.58).toFixed(1)), 8, 10.5);
+      const dimSize = clamp(Number((nameSize * 0.85).toFixed(1)), 7.5, 9);
+      return {
+        mode: "vertical",
+        showDim: !hideDimByShape && availH >= 112,
+        wrap: false,
+        availW,
+        availH,
+        widthPx: Math.max(40, Math.round(availH - 8)),
+        nameSize,
+        dimSize
+      };
+    }
+
+    // 4. Compact name-only (e.g., 1,800×450 entrance, 900×900 small machine, 900×450)
+    if (availH >= 15 && availW >= 26) {
+      const innerH = Math.max(10, availH - 4);
+      const nameSize = clamp(Number(Math.min(innerH * 0.6, (availW - 4) * 0.24).toFixed(1)), 7.5, 10.5);
+      return {
+        mode: "compact",
+        showDim: false,
+        wrap: availH >= 28 && availW >= 32,
+        availW,
+        availH,
+        widthPx: Math.max(20, Math.round(availW - 4)),
+        nameSize,
+        dimSize: 8
+      };
+    }
+
+    // 5. Micro / ultra-thin asset: float a crisp pill badge on hover/selection instead of squishing text
+    return {
+      mode: "pill",
+      showDim: !hideDimByShape,
+      wrap: false,
+      availW,
+      availH,
+      widthPx: null,
+      nameSize: 10,
+      dimSize: 8.5
+    };
+  }
+
   function hexToRgba(hex, alpha) {
     const clean = String(hex || "#2563EB").replace("#", "");
     const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.slice(0, 6);
@@ -139,18 +249,33 @@
       const strokeWidth = isRoom ? 2.2 : 1.6;
       const dash = isZone ? ' stroke-dasharray="5 3"' : "";
       const rx = isRoom ? 0 : 4;
-      const minDim = Math.min(w, h);
-      const titleSize = clamp(Math.round(minDim * 0.24), 9, 13);
-      const subSize = clamp(Math.round(minDim * 0.18), 7.5, 10);
-      const showSub = minDim >= 26 && !isEntry;
-      const labelRot = angle ? ` transform="rotate(${-angle} ${cx.toFixed(1)} ${cy.toFixed(1)})"` : "";
+      const lbl = computeItemLabelLayout(item, cellPx);
+      const titleSize = clamp(Number((lbl.nameSize * 1.08).toFixed(1)), 7.5, 13);
+      const subSize = clamp(Number((lbl.dimSize * 1.05).toFixed(1)), 7, 10);
+      const baseRot = lbl.mode === "vertical" ? -angle - 90 : -angle;
+      const labelRot = baseRot ? ` transform="rotate(${baseRot} ${cx.toFixed(1)} ${cy.toFixed(1)})"` : "";
+
+      let labelSvg = "";
+      if (lbl.mode === "stacked") {
+        const showSub = lbl.showDim && !isEntry;
+        labelSvg = `<g${labelRot}>
+          <text x="${cx.toFixed(1)}" y="${(showSub ? cy - subSize * 0.45 : cy + titleSize * 0.35).toFixed(1)}" text-anchor="middle" font-size="${titleSize}" font-weight="700" fill="#0f172a">${escapeHtml(item.name)}</text>
+          ${showSub ? `<text x="${cx.toFixed(1)}" y="${(cy + subSize * 1.15).toFixed(1)}" text-anchor="middle" font-size="${subSize}" font-weight="500" fill="#475569">${escapeHtml(dimLabel)}</text>` : ""}
+        </g>`;
+      } else if (lbl.mode === "inline" || lbl.mode === "vertical") {
+        const showSub = lbl.showDim && !isEntry;
+        labelSvg = `<g${labelRot}>
+          <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" dominant-baseline="central" text-anchor="middle" font-size="${titleSize}" font-weight="700" fill="#0f172a">${escapeHtml(item.name)}${showSub ? `<tspan dx="6" font-size="${subSize}" font-weight="500" fill="#475569">${escapeHtml(dimLabel)}</tspan>` : ""}</text>
+        </g>`;
+      } else if (lbl.mode === "compact") {
+        labelSvg = `<g${labelRot}>
+          <text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" dominant-baseline="central" text-anchor="middle" font-size="${titleSize}" font-weight="700" fill="#0f172a">${escapeHtml(item.name)}</text>
+        </g>`;
+      }
 
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
-        <g${labelRot}>
-          <text x="${cx.toFixed(1)}" y="${(showSub ? cy - subSize * 0.45 : cy + titleSize * 0.35).toFixed(1)}" text-anchor="middle" font-size="${titleSize}" font-weight="700" fill="#0f172a">${escapeHtml(item.name)}</text>
-          ${showSub ? `<text x="${cx.toFixed(1)}" y="${(cy + subSize * 1.15).toFixed(1)}" text-anchor="middle" font-size="${subSize}" font-weight="500" fill="#475569">${escapeHtml(dimLabel)}</text>` : ""}
-        </g>
+        ${labelSvg}
       </g>`;
     }).join("");
 
@@ -1500,8 +1625,21 @@
       }
     }
 
-    function labelWidth(item) {
-      return Math.max(32, mmToPx(footprint(item).w) - 10);
+    function applyItemLabelLayout(el, item) {
+      if (!el || item.type === "swing_door") return;
+      const lbl = computeItemLabelLayout(item, BASE_CELL_PX);
+      el.dataset.labelMode = lbl.mode;
+      el.classList.toggle("is-label-compact", !!lbl.compact);
+      el.classList.toggle("is-label-wrap", !!lbl.wrap);
+      el.style.setProperty("--fp-avail-h", `${Math.round(lbl.availH)}px`);
+      el.style.setProperty("--lbl-name-size", `${lbl.nameSize}px`);
+      el.style.setProperty("--lbl-dim-size", `${lbl.dimSize}px`);
+      const label = el.querySelector(".fp-item-label");
+      if (label) {
+        label.style.width = lbl.widthPx ? `${lbl.widthPx}px` : "";
+      }
+      const dim = el.querySelector(".fp-item-dim");
+      if (dim) dim.hidden = !lbl.showDim;
     }
 
     function renderViewport() {
@@ -1556,16 +1694,25 @@
         const lockY = top + h / 2 + (w / 2 + margin) * Math.sin(rad) - (h / 2 + margin) * Math.cos(rad);
         const isSel = selectedIds.has(item.id);
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
+        const lbl = item.type === "swing_door" ? null : computeItemLabelLayout(item, BASE_CELL_PX);
+        const labelClasses = lbl
+          ? `${lbl.compact ? " is-label-compact" : ""}${lbl.wrap ? " is-label-wrap" : ""}`
+          : "";
+        const labelVars = lbl
+          ? `--fp-avail-h:${Math.round(lbl.availH)}px;--lbl-name-size:${lbl.nameSize}px;--lbl-dim-size:${lbl.dimSize}px;`
+          : "";
         return `
           <div
-            class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}"
+            class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}${labelClasses}"
             role="button"
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
+            ${lbl ? `data-label-mode="${lbl.mode}"` : ""}
+            title="${escapeHtml(item.name)} (${dimLabel}mm)"
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;"
+            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;${labelVars}"
           >
             ${item.type === "swing_door" ? `
               <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1573,9 +1720,9 @@
                 <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>` : `
-              <span class="fp-item-label" style="width:${labelWidth(item)}px">
+              <span class="fp-item-label"${lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
                 <span class="fp-item-name">${escapeHtml(item.name)}</span>
-                <span class="fp-item-dim">${dimLabel}</span>
+                <span class="fp-item-dim"${lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
               </span>`}
             ${item.locked ? "" : `
               <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
@@ -2553,10 +2700,10 @@
             el.style.height = `${Math.max(8, mmToPx(h))}px`;
             const dim = el.querySelector(".fp-item-dim");
             if (dim) dim.textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
+            el.title = `${item.name} (${w.toLocaleString()}×${h.toLocaleString()}mm)`;
             setStatus(`${item.name} 크기: ${w.toLocaleString()} × ${h.toLocaleString()} mm`);
           }
-          const label = el.querySelector(".fp-item-label");
-          if (label) label.style.width = `${labelWidth(item)}px`;
+          applyItemLabelLayout(el, item);
           const pos = canvasPosition(item, BASE_CELL_PX);
           el.style.left = `${pos.left}px`;
           el.style.top = `${pos.top}px`;
@@ -2766,6 +2913,7 @@
     nextLayoutSlot,
     computeFitZoom,
     findItemsInSelectionBox,
+    computeItemLabelLayout,
     buildPrintDocumentHtml,
     computeFloorMetrics,
     createStarterLayout,

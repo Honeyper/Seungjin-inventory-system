@@ -765,6 +765,10 @@
   padding: 0;
 }
 
+.fp-item[data-shape="wall"] .fp-item-label {
+  width: max-content;
+}
+
 .fp-item[data-shape="wall"] .fp-item-name {
   padding: 1px 5px;
   border-radius: 4px;
@@ -808,37 +812,167 @@
   color: #1d4ed8;
 }
 
-/* Keep both lines centred and upright as a single label. */
+/* Keep both lines centred and upright as a single label without vertical flex-squishing. */
 .fp-item-label {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   transform: rotate(calc(-1 * var(--angle, 0deg)));
   pointer-events: none;
 }
 
 .fp-item-name {
+  flex: 0 0 auto;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--lbl-name-size, 11px);
   font-weight: 750;
-  line-height: 1.2;
+  line-height: 1.18;
   pointer-events: none;
 }
 
 .fp-item-dim {
+  flex: 0 0 auto;
   max-width: 100%;
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9.5px;
+  font-size: var(--lbl-dim-size, 9.5px);
   font-weight: 600;
+  line-height: 1.1;
   color: var(--ux-ink-2);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+.fp-item-dim[hidden] {
+  display: none;
+}
+
+/* Compact 2-line stacked mode (e.g., 1,350x900 machine) */
+.fp-item.is-label-compact {
+  padding: 2px 3px;
+}
+
+.fp-item.is-label-compact .fp-item-dim {
+  margin-top: 1px;
+}
+
+/* Wide & short strip (e.g., 29,250x450 zone or 2,700x450 conveyor): crisp 1-line inline */
+.fp-item[data-label-mode="inline"] {
+  padding: 0 4px;
+}
+
+.fp-item[data-label-mode="inline"] .fp-item-label {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.fp-item[data-label-mode="inline"] .fp-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  line-height: 1;
+}
+
+.fp-item[data-label-mode="inline"] .fp-item-dim {
+  flex: 0 0 auto;
+  margin-top: 0;
+  line-height: 1;
+}
+
+/* Tall & narrow vertical strip (e.g., 450x2,700 rotated conveyor) */
+.fp-item[data-label-mode="vertical"] {
+  padding: 4px 0;
+}
+
+.fp-item[data-label-mode="vertical"] .fp-item-label {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transform: rotate(calc(-1 * var(--angle, 0deg) - 90deg));
+}
+
+.fp-item[data-label-mode="vertical"] .fp-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  line-height: 1;
+}
+
+.fp-item[data-label-mode="vertical"] .fp-item-dim {
+  flex: 0 0 auto;
+  margin-top: 0;
+  line-height: 1;
+}
+
+/* Compact single-line / wrapped name-only (e.g., 1,800x450 entrance, 900x900 machine) */
+.fp-item[data-label-mode="compact"] {
+  padding: 1px 2px;
+}
+
+.fp-item[data-label-mode="compact"] .fp-item-name {
+  line-height: 1.08;
+}
+
+.fp-item[data-label-mode="compact"].is-label-wrap .fp-item-name {
+  white-space: normal;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.15;
+}
+
+/* Micro / ultra-thin asset: crisp white floating pill on hover/selection instead of squished inner text */
+.fp-item[data-label-mode="pill"] {
+  padding: 0;
+}
+
+.fp-item[data-label-mode="pill"] .fp-item-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  flex-direction: row;
+  gap: 5px;
+  width: max-content;
+  max-width: 200px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  box-shadow: 0 4px 12px -4px rgba(15, 34, 64, 0.25);
+  transform: translate(-50%, -50%) rotate(calc(-1 * var(--angle, 0deg))) translateY(calc(-0.5 * var(--fp-avail-h, 16px) - 14px));
+  opacity: 0;
+  z-index: 12;
+  transition: opacity 0.14s ease;
+}
+
+.fp-item[data-label-mode="pill"] .fp-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.fp-item[data-label-mode="pill"] .fp-item-dim {
+  flex: 0 0 auto;
+  margin-top: 0;
+  line-height: 1.1;
+}
+
+.fp-item[data-label-mode="pill"]:is(:hover, :focus-visible, .is-sel) {
+  z-index: 15;
+}
+
+.fp-item[data-label-mode="pill"]:is(:hover, :focus-visible, .is-sel) .fp-item-label {
+  opacity: 1;
 }
 
 .fp-item.is-locked {
