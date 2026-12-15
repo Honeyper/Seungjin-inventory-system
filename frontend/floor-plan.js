@@ -1990,7 +1990,7 @@
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
-            <input id="fpItemW" class="fp-input" type="number" min="150" max="30000" step="1" value="${item.w}" data-fp-prop="w" />
+            <input id="fpItemW" class="fp-input" type="number" min="150" max="${80 * GRID_MM}" step="1" value="${item.w}" data-fp-prop="w" />
             <div class="fp-step-row">
               <button type="button" data-fp-step="w:-${GRID_MM}">-1칸</button>
               <button type="button" data-fp-step="w:${GRID_MM}">+1칸</button>
@@ -1998,7 +1998,7 @@
           </div>
           <div class="fp-form-group">
             <label for="fpItemH">세로 (mm)</label>
-            <input id="fpItemH" class="fp-input" type="number" min="150" max="30000" step="1" value="${item.h}" data-fp-prop="h" />
+            <input id="fpItemH" class="fp-input" type="number" min="150" max="${80 * GRID_MM}" step="1" value="${item.h}" data-fp-prop="h" />
             <div class="fp-step-row">
               <button type="button" data-fp-step="h:-${GRID_MM}">-1칸</button>
               <button type="button" data-fp-step="h:${GRID_MM}">+1칸</button>
