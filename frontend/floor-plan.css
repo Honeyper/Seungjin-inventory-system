@@ -568,6 +568,50 @@
   cursor: grabbing;
 }
 
+.fp-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 32px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #dbe4f0;
+  box-shadow: 0 12px 28px -18px rgba(15, 42, 98, 0.25);
+  text-align: center;
+  color: var(--ux-ink);
+}
+
+.fp-empty-state strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fp-empty-state small {
+  font-size: 12.5px;
+  color: var(--ux-ink-2);
+}
+
+.fp-empty-state.is-error {
+  border-color: #fecaca;
+}
+
+.fp-loading-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid #dbeafe;
+  border-top-color: #2563eb;
+  animation: fp-spin 0.75s linear infinite;
+}
+
+@keyframes fp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Dimension rulers outside the blueprint perimeter */
 .fp-ruler-x,
 .fp-ruler-y {

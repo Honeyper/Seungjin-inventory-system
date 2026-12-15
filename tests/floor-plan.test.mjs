@@ -468,3 +468,100 @@ test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구�
     assert.ok(scene.primitives[i].sortKey >= scene.primitives[i - 1].sortKey - 1e-6);
   }
 });
+
+test("서버 연동 시 초기 불러오기 중에는 샘플 도면을 깜빡이지 않고 로딩 상태를 표시한다", async () => {
+  assert.match(fpCss, /\.fp-loading-spinner\s*\{/);
+
+  function makeEl() {
+    const classes = new Set();
+    return {
+      innerHTML: "",
+      textContent: "",
+      disabled: false,
+      value: "",
+      dataset: {},
+      style: { setProperty() {} },
+      clientWidth: 960,
+      clientHeight: 600,
+      offsetWidth: 960,
+      classList: {
+        toggle(k, f) { if (f) classes.add(k); else classes.delete(k); },
+        add(k) { classes.add(k); },
+        remove(k) { classes.delete(k); },
+        contains(k) { return classes.has(k); }
+      },
+      setAttribute() {},
+      addEventListener() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 960, height: 600 }; }
+    };
+  }
+
+  let resolveGet;
+  const vpEl = makeEl();
+  const inspectorEl = makeEl();
+  const infoEl = makeEl();
+  const statusEl = makeEl();
+  const saveBtn = makeEl();
+  const clearBtn = makeEl();
+  const studioEl = makeEl();
+  studioEl.querySelector = (sel) => {
+    if (sel === "[data-fp-floor-info]") return infoEl;
+    if (sel === '[data-fp-action="open-save"]') return saveBtn;
+    if (sel === '[data-fp-action="clear"]') return clearBtn;
+    return null;
+  };
+  const rootEl = makeEl();
+  rootEl.querySelector = (sel) => {
+    if (sel === ".fp-studio") return studioEl;
+    if (sel === "[data-fp-viewport]") return vpEl;
+    if (sel === "[data-fp-inspector]") return inspectorEl;
+    if (sel === "[data-fp-status]") return statusEl;
+    return null;
+  };
+
+  const sandbox = {
+    document: { createElement: makeEl },
+    SeungjinDataGateway: {
+      enabled: true,
+      canRead: (action) => action === "getFloorPlan" || action === "listFloorPlans",
+      requestRead: (action) => {
+        if (action === "listFloorPlans") {
+          return Promise.resolve({ plans: [{ planKey: "layout-1", name: "레이아웃 1", isBase: false }] });
+        }
+        return new Promise((resolve) => { resolveGet = resolve; });
+      }
+    }
+  };
+  vm.runInNewContext(fpJs, sandbox);
+  sandbox.SeungjinFloorPlan.mount(rootEl);
+
+  // Before server responds: loading placeholder shown, ZERO fake starter items, save/clear disabled
+  assert.match(vpEl.innerHTML, /data-fp-loading-state/);
+  assert.doesNotMatch(vpEl.innerHTML, /사무실|실크 1호기/);
+  assert.doesNotMatch(inspectorEl.innerHTML, /사무실|실크 1호기/);
+  assert.equal(saveBtn.disabled, true);
+  assert.equal(clearBtn.disabled, true);
+
+  // Flush listFloorPlans microtask then resolve getFloorPlan with user's custom 1-item layout
+  await new Promise((r) => setTimeout(r, 0));
+  resolveGet({
+    planKey: "layout-1",
+    name: "레이아웃 1",
+    revision: "rev-1",
+    layout: {
+      cols: 32,
+      rows: 22,
+      items: [{ id: "u-1", type: "silk_printer", name: "내 커스텀 설비", x: 900, y: 900, w: 1350, h: 900, z: 1500, color: "#78B852", shape: "machine", note: "" }]
+    }
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  // After server responds: user's saved layout renders directly with zero starter items
+  assert.doesNotMatch(vpEl.innerHTML, /data-fp-loading-state/);
+  assert.match(vpEl.innerHTML, /내 커스텀 설비/);
+  assert.doesNotMatch(vpEl.innerHTML, /사무실|실크 1호기/);
+  assert.equal(saveBtn.disabled, false);
+  assert.equal(clearBtn.disabled, false);
+});

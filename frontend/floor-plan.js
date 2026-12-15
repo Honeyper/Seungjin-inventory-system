@@ -992,11 +992,16 @@
     let serverRevision = null;
     let lastSavedBy = "";
     let lastSavedAt = null;
+    const hasServerRead = Boolean(global.SeungjinDataGateway?.enabled && global.SeungjinDataGateway?.canRead?.("getFloorPlan"));
     let hasLoadedFromServer = false;
+    let isAwaitingInitialLoad = hasServerRead;
+    let initialLoadError = "";
     let isLoadingServer = false;
     let isSavingServer = false;
     let hasUnsavedChanges = false;
-    let layout = sanitizeLayout(createStarterLayout());
+    let layout = hasServerRead
+      ? sanitizeLayout({ cols: 32, rows: 22, items: [] })
+      : sanitizeLayout(createStarterLayout());
     let editCount = 0;
     let renderer3d = null;
 
@@ -1006,6 +1011,7 @@
     }
 
     function applyFitZoom(options = {}) {
+      if (isAwaitingInitialLoad || initialLoadError) return false;
       const vp = rootEl.querySelector("[data-fp-viewport]");
       if (!vp || vp.clientWidth <= 0 || vp.clientHeight <= 0) return false;
       const next = computeFitZoom(layout.cols, layout.rows, vp.clientWidth, vp.clientHeight, mode, view3d);
@@ -1060,6 +1066,12 @@
 
       const initialEdit = editCount;
       isLoadingServer = true;
+      if (!hasLoadedFromServer) {
+        isAwaitingInitialLoad = true;
+        initialLoadError = "";
+        renderViewport();
+        renderInspector();
+      }
       updateToolbarState();
       setStatus("서버에서 현장 도면을 불러오는 중입니다...");
       try {
@@ -1077,7 +1089,10 @@
           }
         }
         const data = await gw.requestRead("getFloorPlan", { planKey: targetKey });
+        const wasInitialLoad = !hasLoadedFromServer;
         hasLoadedFromServer = true;
+        isAwaitingInitialLoad = false;
+        initialLoadError = "";
         if (initialEdit !== editCount && !requestedKey && !asNewFromBase) {
           setStatus("불러오는 동안 도면이 변경되어 편집 내용을 유지했습니다.");
           return false;
@@ -1121,7 +1136,7 @@
           serverRevision = null;
           lastSavedBy = "";
           lastSavedAt = null;
-          if (force || requestedKey) {
+          if (force || requestedKey || wasInitialLoad) {
             layout = sanitizeLayout(createStarterLayout());
             hasUnsavedChanges = false;
             clearSelection();
@@ -1133,7 +1148,13 @@
         }
         return true;
       } catch (error) {
-        setStatus(error?.message || "서버에서 현장 도면을 불러오지 못했습니다.");
+        const msg = error?.message || "서버에서 현장 도면을 불러오지 못했습니다.";
+        if (!hasLoadedFromServer) {
+          isAwaitingInitialLoad = false;
+          initialLoadError = msg;
+          renderAll();
+        }
+        setStatus(msg);
         return false;
       } finally {
         isLoadingServer = false;
@@ -1612,13 +1633,18 @@
       if (undoBtn) undoBtn.disabled = history.length === 0;
       const reloadBtn = studio.querySelector('[data-fp-action="reload"]');
       if (reloadBtn) reloadBtn.disabled = isLoadingServer || isSavingServer;
+      const blockedByInitial = isAwaitingInitialLoad || Boolean(initialLoadError);
       const baseSaveBtn = studio.querySelector('[data-fp-action="save-base"]');
-      if (baseSaveBtn) baseSaveBtn.disabled = isSavingServer || isLoadingServer;
+      if (baseSaveBtn) baseSaveBtn.disabled = isSavingServer || isLoadingServer || blockedByInitial;
       const saveBtn = studio.querySelector('[data-fp-action="open-save"]');
       if (saveBtn) {
-        saveBtn.disabled = isSavingServer || isLoadingServer;
+        saveBtn.disabled = isSavingServer || isLoadingServer || blockedByInitial;
         saveBtn.textContent = isSavingServer ? "저장 중..." : hasUnsavedChanges ? "저장 · 변경됨" : "저장";
       }
+      const clearBtn = studio.querySelector('[data-fp-action="clear"]');
+      if (clearBtn) clearBtn.disabled = isSavingServer || isLoadingServer || blockedByInitial;
+      const printBtn = studio.querySelector('[data-fp-action="print"]');
+      if (printBtn) printBtn.disabled = isLoadingServer || blockedByInitial;
       updatePlanSelect();
       const zoomEl = studio.querySelector("[data-fp-zoom]");
       if (zoomEl) zoomEl.textContent = `${Math.round(zoom * 100)}%`;
@@ -1626,7 +1652,13 @@
       const metrics = computeFloorMetrics(layout.cols, layout.rows);
       const infoEl = studio.querySelector("[data-fp-floor-info]");
       if (infoEl) {
-        infoEl.innerHTML = `<strong>${escapeHtml(currentPlanName)}</strong> · ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
+        if (isAwaitingInitialLoad) {
+          infoEl.innerHTML = "<strong>저장된 현장 도면 불러오는 중...</strong>";
+        } else if (initialLoadError) {
+          infoEl.innerHTML = "<strong>현장 도면 불러오기 실패</strong>";
+        } else {
+          infoEl.innerHTML = `<strong>${escapeHtml(currentPlanName)}</strong> · ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
+        }
       }
     }
 
@@ -1698,6 +1730,30 @@
     function renderViewport() {
       const vp = rootEl.querySelector("[data-fp-viewport]");
       if (!vp) return;
+      if (isAwaitingInitialLoad) {
+        renderer3d = null;
+        vp.classList.remove("is-3d");
+        vp.innerHTML = `
+          <div class="fp-empty-state" data-fp-loading-state role="status" aria-live="polite">
+            <span class="fp-loading-spinner" aria-hidden="true"></span>
+            <strong>저장된 현장 도면을 불러오는 중...</strong>
+            <small>서버에 저장된 최신 배치를 가져오고 있습니다.</small>
+          </div>
+        `;
+        return;
+      }
+      if (initialLoadError) {
+        renderer3d = null;
+        vp.classList.remove("is-3d");
+        vp.innerHTML = `
+          <div class="fp-empty-state is-error" data-fp-error-state role="alert">
+            <strong>저장된 현장 도면을 불러오지 못했습니다.</strong>
+            <small>${escapeHtml(initialLoadError)}</small>
+            <button type="button" class="fp-btn primary" data-fp-action="reload">다시 불러오기</button>
+          </div>
+        `;
+        return;
+      }
       vp.classList.toggle("is-3d", mode === "3d");
       const metrics = computeFloorMetrics(layout.cols, layout.rows);
       const widthPx = layout.cols * BASE_CELL_PX;
@@ -1817,6 +1873,25 @@
     function renderInspector() {
       const panel = rootEl.querySelector("[data-fp-inspector]");
       if (!panel) return;
+      if (isAwaitingInitialLoad) {
+        panel.innerHTML = `
+          <h2 class="fp-panel-title">도면 설정</h2>
+          <div class="fp-summary-box">
+            <div>서버에서 저장된 도면을 불러오고 있습니다...</div>
+          </div>
+        `;
+        return;
+      }
+      if (initialLoadError) {
+        panel.innerHTML = `
+          <h2 class="fp-panel-title">도면 설정</h2>
+          <div class="fp-summary-box">
+            <div>도면을 불러오지 못했습니다.</div>
+            <div>다시 불러오기를 눌러 재시도해 주세요.</div>
+          </div>
+        `;
+        return;
+      }
       const picked = selectedItems();
       if (picked.length > 1) {
         const unlockedCount = picked.filter((it) => !it.locked).length;
@@ -1975,6 +2050,7 @@
     }
 
     function addAsset(type) {
+      if (isAwaitingInitialLoad || initialLoadError) return;
       const def = ASSET_CATALOG.find((a) => a.type === type);
       if (!def) return;
       pushHistory();
@@ -2267,6 +2343,7 @@
 
       // Mouse wheel & trackpad scroll zooms the 2D/3D viewport around the pointer.
       viewport.addEventListener("wheel", (event) => {
+        if (isAwaitingInitialLoad || initialLoadError) return;
         event.preventDefault();
         if (dragState || cameraDrag) return;
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
@@ -2641,6 +2718,7 @@
       });
 
       rootEl.addEventListener("pointerdown", (event) => {
+        if (isAwaitingInitialLoad || initialLoadError) return;
         if (dragState || cameraDrag || marqueeState || (event.button !== 0 && event.button !== 1)) return;
         skipViewClick = false;
         if (!viewport.contains(event.target)) return;
@@ -2963,7 +3041,7 @@
     buildShell();
     bindEvents();
     renderAll();
-    scheduleFitZoom();
+    if (!isAwaitingInitialLoad) scheduleFitZoom();
 
     if (typeof global.ResizeObserver === "function") {
       const vp = rootEl.querySelector("[data-fp-viewport]");
