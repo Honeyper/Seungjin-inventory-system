@@ -185,9 +185,12 @@
 
     for (let itemIndex = 0; itemIndex < layout.items.length; itemIndex++) {
       const item = layout.items[itemIndex];
-      const xf = makeItemTransform(item);
-      const w = Math.max(80, Number(item.w) || 900);
-      const h = Math.max(80, Number(item.h) || 900);
+      // Keep a single long-axis model for UV dryers saved with either footprint orientation.
+      const verticalDryer = item.type === "uv_dryer" && item.h > item.w * 1.05;
+      const model = verticalDryer ? { ...item, w: item.h, h: item.w, angle: (Number(item.angle) || 0) + 90 } : item;
+      const xf = makeItemTransform(model);
+      const w = Math.max(80, Number(model.w) || 900);
+      const h = Math.max(80, Number(model.h) || 900);
       const z = Math.max(80, Number(item.z) || 1200);
       const isVert = h > w * 1.05;
       const itemColor = item.color || "#2563EB";
@@ -258,6 +261,7 @@
           itemId: item.id,
           pts,
           fine: opts.fine,
+          duct: opts.duct,
           radiusPx: Math.max(opts.fine ? 0.18 : 1.2, radiusMm * MM_SCALE),
           color: color || "#94a3b8",
           corrugated: !!opts.corrugated,
@@ -329,7 +333,7 @@
           color,
           fill: opts.fill || null,
           spokes: opts.spokes || 0,
-          rimPx: Math.max(1.5, (opts.rimMm || 28) * MM_SCALE),
+          rimPx: Math.max(opts.fine ? 0.28 : 1.5, (opts.rimMm || 28) * MM_SCALE),
           layer: opts.layer ?? 1,
           sortKey: camMid.ry + camMid.rz * 0.24 + (opts.depthBias || 0)
         });
@@ -414,8 +418,8 @@
       }
 
       let layer = 0;
-      function pressParts(baseHeight, material) {
-        const scale = Math.min(w / 1350, h / 900, z / baseHeight);
+      function machineParts(baseHeight, material, baseWidth = 1350) {
+        const scale = Math.min(w / baseWidth, h / 900, z / baseHeight);
         // Coordinates are fractions of the saved footprint and body height.
         const pt = (x, y, b) => [w * x, h * y, z * b];
         function box(x, y, b, dx, dy, dz, color, textures, drop = 0) {
@@ -681,7 +685,7 @@
         const uv = SILK_UV;
         const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1];
         const near = front >= 0;
-        const { pt, box, pipe, cap, scale } = pressParts(1500, silk);
+        const { pt, box, pipe, cap, scale } = machineParts(1500, silk);
         pushShadowRect(0, 0, w, h, z * 1.12, 0.14);
         for (const x of [0.09, 0.90]) {
           for (const y of [0.1, 0.50]) cap(x, y, 0.031, 46, 48, "#a94446", "x");
@@ -866,91 +870,158 @@
         }
         labelZ = beltZ + z * 0.72 + 120;
       } else if (item.type === "uv_dryer") {
-        // Seungjin UV Dryer: warm cream industrial body, lower double vent doors, dark infeed belt with bottle pins, left control tower, central chamber + prominent S-curve silver exhaust duct
-        const cream = "#e6dfcb";
-        const creamTop = "#f4efe2";
-        const beltZ = z * 0.50;
-        const hoodTop = beltZ + z * 0.52;
-        pushShadowRect(0, 0, w, h, hoodTop * 0.92, 0.14);
+        const first = primitives.length;
+        const { pt, box, pipe, cap, scale } = machineParts(1400, dryer, 2700);
+        const cream = "#e8e1ce", steel = "#bdc2ca", iron = "#55565a", ink = "#303037";
+        const uv = DRYER_UV;
+        const fromFront = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const fromInlet = camera.rotateNormal(...xf.dirWorld(-1, 0, 0))[1] >= 0;
+        pushShadowRect(0, 0.1 * h, w, 0.8 * h, z, 0.115);
 
-        if (!isVert) {
-          // Slender cream end legs on leveling pads
-          [[0.04, 0.16], [0.04, 0.78], [0.92, 0.16], [0.92, 0.78]].forEach(([rx, ry]) => {
-            pushBox(w * rx, h * ry, 0, 62, 62, beltZ, { color: cream, topColor: creamTop });
-          });
-          // Central lower cream cabinet on casters with twin circular perforated vent doors!
-          pushBox(w * 0.26, h * 0.16, 75, w * 0.44, h * 0.68, beltZ - 75, {
-            color: cream,
-            topColor: creamTop,
-            vent: true
-          });
-          [[0.29, 0.20], [0.66, 0.20], [0.29, 0.74], [0.66, 0.74]].forEach(([rx, ry]) => {
-            pushBox(w * rx, h * ry, 0, 60, 60, 75, { color: "#334155" });
-          });
-
-          // Full-length cream conveyor trough + dark-slate belt
-          pushBox(0, h * 0.14, beltZ, w, h * 0.72, z * 0.14, { color: cream, topColor: creamTop });
-          pushBox(w * 0.02, h * 0.22, beltZ + z * 0.12, w * 0.96, h * 0.56, 30, { color: "#525b68", topColor: "#6b7482" });
-          // Rows of upright metallic bottle-holder pins along the left infeed conveyor!
-          for (let col = 0; col < 5; col++) {
-            const px = w * (0.05 + col * 0.042);
-            for (let row = 0; row < 2; row++) {
-              const py = h * (0.34 + row * 0.28);
-              pushCylinder(px, py, beltZ + z * 0.15, 16, z * 0.09, "z", { color: "#94a3b8" });
-            }
+        // Leveling feet and cross-braced conveyor legs. All use the saved footprint.
+        for (const x of [0.062, 0.932]) {
+          for (const y of [0.17, 0.83]) {
+            cap(x, y, 0, 35, 13, iron);
+            pipe([pt(x, y, 0.01), pt(x, y, 0.06)], 10, steel);
+            box(x - 0.011, y - 0.033, 0.054, 0.022, 0.066, 0.376, cream);
           }
-
-          // Elevated left cream control tower + dark recessed instrument panel + top pressure gauge
-          pushBox(w * 0.25, h * 0.14, beltZ + z * 0.10, w * 0.15, h * 0.72, z * 0.62, { color: cream, topColor: creamTop });
-          pushBox(w * 0.27, h * 0.84, beltZ + z * 0.30, w * 0.11, 36, z * 0.34, { color: "#2d3540", topColor: "#475569" });
-          pushBox(w * 0.29, h * 0.87, beltZ + z * 0.44, 52, 16, 65, { color: "#f8fafc" });
-          pushBox(w * 0.33, h * 0.87, beltZ + z * 0.44, 52, 16, 65, { color: "#f8fafc" });
-          pushBox(w * 0.29, h * 0.87, beltZ + z * 0.34, 34, 16, 34, { color: "#ef4444" });
-          pushBox(w * 0.33, h * 0.87, beltZ + z * 0.34, 34, 16, 34, { color: "#22c55e" });
-          pushCylinder(w * 0.36, h * 0.72, beltZ + z * 0.72, 42, 55, "z", { color: "#cbd5e1" });
-
-          // Central cream UV curing chamber hood with yellow warning triangle decal
-          pushBox(w * 0.41, h * 0.14, beltZ + z * 0.10, w * 0.30, h * 0.72, z * 0.46, {
-            color: cream,
-            topColor: creamTop,
-            warning: true
-          });
-          // Right outfeed sub-hood + small articulated inspection desk lamp
-          pushBox(w * 0.71, h * 0.18, beltZ + z * 0.10, w * 0.10, h * 0.64, z * 0.30, { color: cream, topColor: creamTop });
-          pushTube([
-            [w * 0.78, h * 0.32, beltZ + z * 0.40],
-            [w * 0.79, h * 0.32, beltZ + z * 0.56],
-            [w * 0.75, h * 0.36, beltZ + z * 0.58]
-          ], 14, "#94a3b8", { depthBias: 2 });
-
-          // Prominent top blower housing + curved corrugated silver S-duct rising up!
-          pushBox(w * 0.58, h * 0.38, hoodTop, w * 0.08, h * 0.24, z * 0.18, { color: "#9aa5b4", topColor: "#cbd5e1" });
-          pushTube([
-            [w * 0.52, h * 0.52, hoodTop],
-            [w * 0.52, h * 0.52, hoodTop + z * 0.14],
-            [w * 0.61, h * 0.50, hoodTop + z * 0.14],
-            [w * 0.62, h * 0.48, hoodTop + z * 0.44],
-            [w * 0.56, h * 0.40, hoodTop + z * 0.66],
-            [w * 0.52, h * 0.30, hoodTop + z * 0.88]
-          ], Math.min(w, h) * 0.11, "#bfc8d4", { corrugated: true, depthBias: 3 });
-        } else {
-          pushBox(w * 0.16, h * 0.26, 75, w * 0.68, h * 0.44, beltZ - 75, { color: cream, topColor: creamTop, vent: true });
-          pushBox(w * 0.14, 0, beltZ, w * 0.72, h, z * 0.14, { color: cream, topColor: creamTop });
-          pushBox(w * 0.22, h * 0.02, beltZ + z * 0.12, w * 0.56, h * 0.96, 30, { color: "#525b68", topColor: "#6b7482" });
-          pushBox(w * 0.14, h * 0.25, beltZ + z * 0.10, w * 0.72, h * 0.15, z * 0.62, { color: cream, topColor: creamTop });
-          pushBox(w * 0.14, h * 0.41, beltZ + z * 0.10, w * 0.72, h * 0.30, z * 0.46, { color: cream, topColor: creamTop, warning: true });
-          pushTube([
-            [w * 0.50, h * 0.54, hoodTop],
-            [w * 0.50, h * 0.54, hoodTop + z * 0.25],
-            [w * 0.46, h * 0.48, hoodTop + z * 0.75]
-          ], Math.min(w, h) * 0.11, "#bfc8d4", { corrugated: true, depthBias: 3 });
+          box(x - 0.009, 0.203, 0.1, 0.018, 0.594, 0.033, cream);
         }
-        labelZ = hoodTop + z * 0.56;
+        for (const x of [0.307, 0.689]) {
+          for (const y of [0.183, 0.817]) {
+            cap(x, y, 0, 35, 13, iron);
+            pipe([pt(x, y, 0.01), pt(x, y, 0.066)], 10, steel);
+            cap(x < 0.5 ? x + 0.035 : x - 0.035, y, 0.031, 44, 32, ink, "x");
+          }
+        }
+        layer = 1;
+        pushBox(...pt(0.285, 0.118, 0.059), w * 0.425, h * 0.764, z * 0.335, {
+          color: cream, layer, vent: true, material: dryer, strokeWidth: 0.29,
+          textures: { front: uv.vents, back: uv.vents }
+        });
+        layer++;
+        const slotX = fromInlet ? 0.284 : 0.711;
+        for (const y of [0.218, 0.658]) {
+          for (let i = 0; i < 5; i++) {
+            const b = 0.126 + i * 0.017;
+            pipe([pt(slotX, y, b), pt(slotX, y + 0.105, b)], 4, ink);
+          }
+        }
+        box(0.295, 0.143, 0.394, 0.405, 0.714, 0.036, ink);
+
+        // The belt passes beneath both tunnel openings. Draw its near guard last.
+        layer = 3;
+        box(0.011, 0.19, 0.43, 0.978, 0.62, 0.08, iron, { top: uv.belt });
+        for (const x of [0.016, 0.984]) {
+          pipe([pt(x, 0.191, 0.472), pt(x, 0.809, 0.472)], 46, "#8b8c90");
+        }
+        for (const y of [0.102, 0.81]) {
+          layer = (y > 0.5) === fromFront ? 6 : 3;
+          for (const [x, length] of [[0, 0.264], [0.264, 0.205], [0.469, 0.235], [0.704, 0.296]]) {
+            box(x, y, 0.43, length, 0.088, 0.11, cream, x ? { front: uv.rail, back: uv.rail } : null);
+          }
+        }
+        layer = fromInlet ? 9 : 4;
+        for (const y of [0.375, 0.625]) {
+          for (let i = 0; i < 12; i++) {
+            const x = 0.039 + i * 0.019;
+            pipe([pt(x, y, 0.512), pt(x, y, 0.563)], 8, steel);
+          }
+        }
+        // Curing chamber, inset access door, inspection cover and dark tunnel interior.
+        layer = 7;
+        pushBox(...pt(0.407, 0.105, 0.54), w * 0.297, h * 0.79, z * 0.425, {
+          color: cream, topColor: "#f5efdd", layer, warning: true, material: dryer,
+          textures: { front: uv.hood, back: uv.hood }, strokeWidth: 0.3
+        });
+        layer = fromInlet ? 6 : 8;
+        box(0.704, 0.112, 0.54, 0.109, 0.776, 0.258, cream, { front: uv.cover });
+        box(0.812, 0.193, 0.512, 0.003, 0.614, 0.089, ink);
+        layer = fromInlet ? 8 : 6;
+        box(0.267, 0.105, 0.54, 0.14, 0.79, 0.246, cream);
+        box(0.336, 0.102, 0.785, 0.071, 0.796, 0.042, "#e4e4e4");
+        box(0.265, 0.19, 0.512, 0.004, 0.62, 0.086, ink);
+        layer = fromInlet ? 10 : 7;
+        box(0.264, 0.101, 0.786, 0.072, 0.798, 0.305, cream, { left: uv.panel, front: uv.switches });
+        layer = fromFront ? 11 : 2;
+        box(0.275, 0.899, 0.753, 0.051, 0.04, 0.117, "#b78d58", { front: uv.junction });
+        box(0.809, 0.887, 0.352, 0.019, 0.058, 0.082, cream, { front: uv.buttons });
+        const lead = [], returnLead = [];
+        for (let i = 0; i <= 22; i++) {
+          const t = i / 22, a = t * Math.PI;
+          lead.push(pt(0.312 + 0.028 * Math.sin(a) - 0.021 * t * t, 0.928 + 0.025 * Math.sin(a) - 0.058 * Math.pow(t, 6),
+            0.798 - 0.419 * t - 0.135 * Math.sin(a) * t));
+          returnLead.push(pt(0.803 + 0.016 * t + 0.01 * Math.sin(a), 0.885 + 0.04 * t, 0.63 - 0.2 * t * t));
+        }
+        pipe([pt(0.29, 0.911, 0.791), pt(0.29, 0.933, 0.638), pt(0.317, 0.94, 0.53), lead[13]], 6, ink);
+        pipe(lead, 8, ink);
+        pipe(returnLead, 7, ink);
+        // Gauge, arched leads and a small angled lamp above the exit.
+        layer = 12;
+        for (const y of [0.36, 0.451, 0.605]) {
+          const arch = [];
+          layer = 12;
+          for (let i = 0; i <= 12; i++) {
+            const a = Math.PI * i / 12;
+            arch.push(pt(0.279 + 0.045 * (1 - Math.cos(a)) / 2, y, 1.094 + 0.048 * Math.sin(a)));
+          }
+          const cableColor = y === 0.451 ? "#9d6547" : iron;
+          pipe(arch, 8, cableColor);
+          layer = 13;
+          for (const x of [0.279, 0.324]) cap(x, y, 1.091, 14, 12, steel);
+        }
+        pipe([pt(0.3, 0.797, 1.091), pt(0.3, 0.797, 1.14)], 9, iron);
+        cap(0.3, 0.797, 1.147, 48, 32, steel, "x");
+        if (fromInlet) {
+          layer++;
+          const face = 0.3 - 17 * scale / w;
+          pushWheel(...pt(face, 0.797, 1.147), 43 * scale, "x", iron, { layer, fine: true, rimMm: 7 * scale, fill: "#fafafa" });
+          layer++;
+          pipe([pt(face, 0.797, 1.147), pt(face, 0.822, 1.177)], 4, "#bd433a");
+        }
+        cap(0.789, 0.722, 0.798, 24, 10, steel);
+        pipe([pt(0.789, 0.722, 0.802), pt(0.789, 0.722, 0.899), pt(0.77, 0.722, 0.924)], 7, iron);
+        pipe([pt(0.77, 0.722, 0.924), pt(0.761, 0.722, 0.899)], 17, steel);
+        pipe([pt(0.757, 0.722, 0.894), pt(0.751, 0.722, 0.878)], 35, steel);
+
+        // Twin collars, blower and ribbed S-bend with a vertical end.
+        layer = 13;
+        box(0.568, 0.378, 0.965, 0.078, 0.244, 0.027, cream);
+        layer++;
+        box(0.581, 0.408, 0.992, 0.052, 0.184, 0.178, "#959ea6");
+        cap(0.607, 0.5, 1.104, 103, 142, "#8d979f", "x");
+        layer = fromInlet ? 15 : 13;
+        const elbow = [pt(0.513, 0.5, 0.984)];
+        for (let i = 0; i <= 9; i++) {
+          const a = i * Math.PI / 18;
+          elbow.push(pt(0.557 - 0.044 * Math.cos(a), 0.5, 1.003 + 0.101 * Math.sin(a)));
+        }
+        elbow.push(pt(0.584, 0.5, 1.104));
+        const flexDuct = points => pushTube(points, 72 * scale, steel,
+          { layer, fine: true, duct: true, corrugated: true });
+        flexDuct(elbow);
+        layer = 16;
+        cap(0.513, 0.5, 0.965, 86, 32, steel);
+        box(0.572, 0.389, 1.192, 0.07, 0.222, 0.012, steel);
+        layer++;
+        cap(0.607, 0.5, 1.204, 73, 75, "#d3ad74");
+        const duct = [];
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20;
+          duct.push(pt(0.607 - 0.126 * t * t * (3 - 2 * t), 0.5, 1.269 + 0.293 * t + 0.025 * Math.sin(2 * Math.PI * t)));
+        }
+        layer++;
+        flexDuct(duct);
+        layer++;
+        cap(0.607, 0.5, 1.248, 84, 34, steel);
+        cap(0.481, 0.5, 1.55, 73, 16, iron);
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z * 1.6;
       } else if (item.type === "foil_printer") {
         const first = primitives.length;
         const cream = "#e8e1cd", steel = "#b7bbc1", iron = "#54575c", black = "#303035";
         const gold = "#d6aa51", copper = "#bc8057", uv = FOIL_UV;
-        const { pt, box, pipe, cap, scale } = pressParts(1600, foil);
+        const { pt, box, pipe, cap, scale } = machineParts(1600, foil);
         const near = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
         const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] > 0;
         pushShadowRect(0.03, 0.05, w * 0.95, h * 0.9, z * 0.93, 0.12);
@@ -1577,6 +1648,12 @@
     base: [248, 268, 247, 25], table: [248, 323, 247, 50], die: [4, 358, 228, 21]
   };
 
+  const DRYER_UV = {
+    panel: [2, 2, 312, 240], hood: [322, 2, 440, 240], vents: [2, 250, 636, 200],
+    switches: [646, 250, 116, 200], rail: [2, 458, 436, 60], cover: [446, 458, 184, 71],
+    junction: [638, 458, 122, 71], belt: [439, 539, 174, 93], buttons: [691, 541, 66, 95]
+  };
+
   function createAtlas(file, types) {
     const url = scriptUrl && new URL("./assets/" + file, scriptUrl).href;
     return { url, types, image: null, ready: null, failed: false };
@@ -1584,6 +1661,9 @@
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
   const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
+  const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
+
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -1732,7 +1812,7 @@
       }
 
       // UV dryer cabinet circular perforated ventilation grilles on front face
-      if (prim.vent && (face.kind === "front" || face.kind === "right")) {
+      if (!uv && prim.vent && (face.kind === "front" || face.kind === "back")) {
         const cx = (p0.x + p1.x + p2.x + p3.x) / 4;
         const cy = (p0.y + p1.y + p2.y + p3.y) / 4;
         const spanX = Math.hypot(p1.x - p0.x, p1.y - p0.y);
@@ -1753,7 +1833,7 @@
       }
 
       // Yellow warning triangle decal on UV curing chamber
-      if (prim.warning && (face.kind === "front" || face.kind === "right")) {
+      if (!uv && prim.warning && (face.kind === "front" || face.kind === "back")) {
         const wx = p0.x + (p1.x - p0.x) * 0.80 + (p3.x - p0.x) * 0.28;
         const wy = p0.y + (p1.y - p0.y) * 0.80 + (p3.y - p0.y) * 0.28;
         const s = clamp(5.5 * camera.zoom, 3, 8);
@@ -1878,7 +1958,7 @@
     if (pts.length < 2) return;
     const width = clamp(prim.radiusPx * 2 * camera.zoom, prim.fine ? 0.55 : 1.5, 22);
     ctx.save();
-    ctx.lineCap = "round";
+    ctx.lineCap = prim.duct ? "butt" : "round";
     ctx.lineJoin = "round";
 
     // Outer architectural ink outline
@@ -1898,6 +1978,24 @@
     ctx.strokeStyle = prim.color;
     ctx.lineWidth = width;
     ctx.stroke();
+
+    if (prim.duct && width > 3) {
+      // Layer highlights across the curved hose and bow the ribs around its surface.
+      for (const [offset, thickness, color] of [
+        [0, 0.88, "#949ba4"], [-0.085, 0.67, "#c0c6ce"],
+        [-0.145, 0.43, "#d9dde3"], [-0.175, 0.16, "#f6f7f9"]
+      ]) {
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const x = pts[i].x + width * offset, y = pts[i].y + width * offset;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.lineWidth = width * thickness;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    }
 
     // Subtle specular highlight along top edge of tube
     ctx.beginPath();
@@ -1924,7 +2022,10 @@
           const ry = ay + (by - ay) * t;
           ctx.beginPath();
           ctx.moveTo(rx - nx * width * 0.46, ry - ny * width * 0.46);
-          ctx.lineTo(rx + nx * width * 0.46, ry + ny * width * 0.46);
+          if (prim.duct) {
+            ctx.quadraticCurveTo(rx + ny * width * 0.17, ry - nx * width * 0.17,
+              rx + nx * width * 0.46, ry + ny * width * 0.46);
+          } else ctx.lineTo(rx + nx * width * 0.46, ry + ny * width * 0.46);
           ctx.stroke();
         }
       }
@@ -2040,7 +2141,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil]) {
+      for (const material of [pallets, silk, foil, dryer]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
@@ -2185,7 +2286,7 @@
       const offsets = [-22, -40, 18, -56];
       for (const anchor of visibleLabels) {
         const isSel = !!selectedIds?.has(anchor.item.id);
-        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet" || anchor.item.type === "silk_printer" || anchor.item.type === "foil_printer") {
+        if (labelAboveModel.has(anchor.item.type)) {
           const bounds = boundsById.get(anchor.item.id);
           if (bounds && bounds.minY > 0) anchor.y = Math.max(34, bounds.minY - 6);
         }

@@ -699,6 +699,35 @@ test("박 인쇄기는 회전 중 앞면에만 조작판을 표시하고 금박 
   assert.equal(images.length, 1);
 });
 
+test("UV 건조기 회전·세로 배치에서 투입구 조작반과 점검문, 통풍구를 각 면에 표시한다", async () => {
+  const { draw, images, calls, layout } = textureScene();
+  const machine = { id:"d", name:"건조기", type:"hot_dryer", w:2730, h:910, z:1400, x:910, y:1820 };
+  layout.items.push(machine);
+  draw(40);
+  assert.equal(images.length, 0);
+  machine.type = "uv_dryer";
+  draw(40);
+  draw(-40);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].src, "https://example.org/app/assets/dryer-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/dryer-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  const painted = (u, v) => calls.some(([image, x, y]) => image === images[0] && x === u && y === v);
+  for (const [yaw, angle, inlet] of [[null,0,true], [40,0,false], [-140,0,true], [40,180,true], [-40,180,false]]) {
+    machine.angle = angle;
+    if (yaw !== null) draw(yaw);
+    assert.equal(painted(2, 2), inlet);
+    assert.ok(painted(322, 2) && painted(2, 250));
+    calls.length = 0;
+  }
+  Object.assign(machine, {w:910, h:2730, angle:0, x:1820, y:910});
+  draw(-130);
+  assert.ok(painted(2, 2) && painted(322, 2) && painted(2, 250));
+  assert.equal(images.length, 1);
+});
+
 test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이동한 변을 455mm 격자선에 정확히 맞춘다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
