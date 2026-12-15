@@ -563,7 +563,14 @@
         pushShadowRect(0, 0, w, h, wallH * 0.9, 0.14);
         pushFloorQuad(wallT * 0.5, wallT * 0.5, w - wallT, h - wallT, { fill: "#eef1f5", stroke: "#cbd5e1", lineWidth: 1 });
 
-        function addWallSegments(side, totalLen, makeSeg) {
+        const depthOf = (lx, ly, lz = 0) => {
+          const c = camera.toCam(...xf.toWorld(lx, ly, lz));
+          return c.ry + c.rz * 0.24;
+        };
+        const bottomIsNear = depthOf(w / 2, h - wallT / 2) >= depthOf(w / 2, wallT / 2);
+        const rightIsNear = depthOf(w - wallT / 2, h / 2) >= depthOf(wallT / 2, h / 2);
+
+        function addWallSegments(side, totalLen, minStart, maxEnd, makeSeg) {
           const cuts = openings.filter((o) => o.side === side).sort((a, b) => a.from - b.from);
           let cursor = 0;
           const spans = [];
@@ -573,119 +580,119 @@
           }
           if (cursor < 0.99) spans.push([cursor, 1]);
           if (!spans.length) spans.push([0, 1]);
-          for (const [a, b] of spans) makeSeg(a * totalLen, (b - a) * totalLen);
-        }
-
-        // Back wall (top) with exterior windows
-        addWallSegments("top", w, (start, len) => {
-          pushBox(start, 0, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop });
-          if (len > 1400) {
-            const winCount = len > 3200 ? 2 : 1;
-            const winW = Math.min(1150, (len - 700) / winCount - 260);
-            for (let i = 0; i < winCount; i++) {
-              const wx = start + (len / (winCount + 1)) * (i + 1) - winW / 2;
-              pushBox(wx, -8, wallH * 0.36, winW, wallT + 16, wallH * 0.44, {
-                color: "#c8def0",
-                topColor: "#e2effa",
-                alpha: 0.92,
-                window: true,
-                stroke: "#64748b",
-                strokeWidth: 0.9
-              });
-            }
-          }
-        });
-
-        // Left wall with window
-        addWallSegments("left", h, (start, len) => {
-          pushBox(0, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop });
-          if (len > 1800) {
-            const winL = Math.min(1100, len * 0.38);
-            pushBox(-8, start + (len - winL) / 2, wallH * 0.36, wallT + 16, winL, wallH * 0.44, {
-              color: "#c8def0",
-              topColor: "#e2effa",
-              alpha: 0.92,
-              window: true,
-              stroke: "#64748b",
-              strokeWidth: 0.9
-            });
-          }
-        });
-
-        // Right wall (solid plaster with interior whiteboard)
-        addWallSegments("right", h, (start, len) => {
-          pushBox(w - wallT, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop });
-        });
-
-        // Front wall (bottom): Modern architectural glass partition with aluminum mullions!
-        const frontCuts = openings.filter((o) => o.side === "bottom");
-        const glassH = wallH * 0.94;
-        if (frontCuts.length) {
-          addWallSegments("bottom", w, (start, len) => {
-            pushBox(start, h - wallT, 0, len, wallT, 120, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
-            pushBox(start, h - wallT * 0.72, 120, len, wallT * 0.42, glassH - 220, {
-              color: "#b7d4ec",
-              topColor: "#dcebfb",
-              alpha: 0.34,
-              glass: true,
-              stroke: "#64748b",
-              strokeWidth: 0.85,
-              layer: 2
-            });
-            pushBox(start, h - wallT, glassH - 100, len, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
-          });
-        } else {
-          // Mullioned glass front partition across the entire front facade
-          const panels = clamp(Math.round(w / 1050), 2, 6);
-          const panelW = (w - wallT * 2) / panels;
-          pushBox(wallT, h - wallT, 0, w - wallT * 2, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
-          pushBox(wallT, h - wallT, glassH - 100, w - wallT * 2, wallT, 100, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
-          for (let i = 0; i <= panels; i++) {
-            pushBox(wallT + i * panelW - 32, h - wallT, 0, 64, wallT, glassH, { color: "#94a3b8", topColor: "#cbd5e1", layer: 2 });
-          }
-          for (let i = 0; i < panels; i++) {
-            pushBox(wallT + i * panelW + 32, h - wallT * 0.68, 100, panelW - 64, wallT * 0.36, glassH - 200, {
-              color: "#b7d4ec",
-              topColor: "#dcebfb",
-              alpha: 0.32,
-              glass: true,
-              stroke: "rgba(100,116,139,0.5)",
-              strokeWidth: 0.75,
-              layer: 2
-            });
+          for (const [a, b] of spans) {
+            const s0 = Math.max(minStart, a * totalLen);
+            const s1 = Math.min(maxEnd, b * totalLen);
+            if (s1 - s0 >= 20) makeSeg(s0, s1 - s0);
           }
         }
 
-        // Interior Office Furniture (desks, monitors, ergonomic chairs, filing cabinet)
+        const officeFirst = primitives.length;
+        const topLayer = bottomIsNear ? 1 : 30;
+        const bottomLayer = bottomIsNear ? 30 : 1;
+        const leftLayer = rightIsNear ? 1 : 30;
+        const rightLayer = rightIsNear ? 30 : 1;
+
+        // 4 clean solid walls (no windows or glass facade); left/right inset by wallT to avoid corner overlap
+        addWallSegments("top", w, 0, w, (start, len) => {
+          pushBox(start, 0, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop, layer: topLayer });
+        });
+        addWallSegments("bottom", w, 0, w, (start, len) => {
+          pushBox(start, h - wallT, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop, layer: bottomLayer });
+        });
+        addWallSegments("left", h, wallT, h - wallT, (start, len) => {
+          pushBox(0, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop, layer: leftLayer });
+        });
+        addWallSegments("right", h, wallT, h - wallT, (start, len) => {
+          pushBox(w - wallT, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop, layer: rightLayer });
+        });
+
+        // Interior Office Furniture (strictly layered back-to-front between far walls and near walls)
         const innerW = w - wallT * 2;
         const innerH = h - wallT * 2;
         if (innerW >= 1800 && innerH >= 1600) {
-          // Filing cabinet against back-right corner
-          pushBox(w - wallT - 540, wallT + 140, 0, 460, 820, 1750, { color: "#cbd5e1", topColor: "#e2e8f0" });
-          // Whiteboard on right interior wall
-          pushBox(w - wallT - 45, wallT + innerH * 0.34, 1100, 35, Math.min(1300, innerH * 0.42), 820, { color: "#ffffff", stroke: "#94a3b8" });
-
-          const deskCols = innerW >= 3400 ? 2 : 1;
-          const deskW = Math.min(1320, (innerW - 920) / deskCols);
-          const deskD = Math.min(720, innerH * 0.28);
-          const deskY = wallT + innerH * 0.42 - deskD / 2;
-          for (let d = 0; d < deskCols; d++) {
-            const dx = wallT + 260 + d * (deskW + 180);
-            // Desk tabletop & side pedestals
-            pushBox(dx, deskY, 0, 90, deskD, 720, { color: "#94a3b8" });
-            pushBox(dx + deskW - 90, deskY, 0, 90, deskD, 720, { color: "#94a3b8" });
-            pushBox(dx, deskY, 700, deskW, deskD, 55, { color: "#e8ecf2", topColor: "#f8fafc" });
-            // Monitor + keyboard
-            pushBox(dx + deskW * 0.28, deskY + deskD * 0.25, 755, deskW * 0.42, 48, 340, { color: "#334155", topColor: "#475569" });
-            pushBox(dx + deskW * 0.32, deskY + deskD * 0.62, 755, deskW * 0.34, 120, 22, { color: "#475569" });
-            // Office chair in front of desk
-            const chX = dx + deskW * 0.32;
-            const chY = deskY + deskD + 90;
-            pushBox(chX + 110, chY + 110, 0, 180, 180, 420, { color: "#475569" });
-            pushBox(chX, chY, 420, 400, 380, 70, { color: "#334155", topColor: "#475569" });
-            pushBox(chX + 20, chY + 320, 480, 360, 70, 420, { color: "#334155", topColor: "#475569" });
+          // Whiteboard on right interior wall (only rendered when right wall is a far wall facing into the camera)
+          if (!rightIsNear && innerH >= 1700) {
+            const wbLen = Math.min(1300, innerH * 0.42);
+            const wbY = wallT + (innerH - wbLen) / 2;
+            pushBox(w - wallT - 38, wbY, 1100, 34, wbLen, 820, {
+              color: "#ffffff",
+              topColor: "#f8fafc",
+              stroke: "#94a3b8",
+              layer: 2
+            });
           }
+
+          const furnitureUnits = [];
+          // Filing cabinet against back-right corner (with clear margin from walls)
+          const cabW = 460;
+          const cabD = Math.min(820, innerH * 0.32);
+          const cabX = w - wallT - cabW - 80;
+          const cabY = wallT + 140;
+          furnitureUnits.push({
+            depth: depthOf(cabX + cabW / 2, cabY + cabD / 2, 0),
+            draw: (baseLayer) => {
+              pushBox(cabX, cabY, 0, cabW, cabD, 1750, { color: "#cbd5e1", topColor: "#e2e8f0", layer: baseLayer });
+            }
+          });
+
+          const availDeskW = innerW - cabW - 440;
+          const deskCols = availDeskW >= 2400 ? 2 : 1;
+          const deskGap = 180;
+          const deskW = clamp(Math.floor((availDeskW - deskGap * (deskCols - 1)) / deskCols), 900, 1320);
+          const deskD = clamp(Math.floor(innerH * 0.26), 560, 720);
+          const chairD = 380;
+          const chairGap = 90;
+          const groupH = deskD + chairGap + chairD;
+          const deskY = clamp(
+            Math.round(wallT + (innerH - groupH) * 0.45),
+            wallT + 160,
+            Math.max(wallT + 160, h - wallT - groupH - 140)
+          );
+
+          for (let d = 0; d < deskCols; d++) {
+            const dx = wallT + 200 + d * (deskW + deskGap);
+            // Desk + monitor + keyboard as a single cleanly layered unit (legs < tabletop < monitor/keyboard)
+            furnitureUnits.push({
+              depth: depthOf(dx + deskW / 2, deskY + deskD / 2, 0),
+              draw: (baseLayer) => {
+                // Pedestals stop cleanly at z=700 (underside of tabletop) — zero overlap
+                pushBox(dx, deskY + 20, 0, 80, deskD - 40, 700, { color: "#94a3b8", topColor: "#cbd5e1", layer: baseLayer });
+                pushBox(dx + deskW - 80, deskY + 20, 0, 80, deskD - 40, 700, { color: "#94a3b8", topColor: "#cbd5e1", layer: baseLayer });
+                // Tabletop z=700..755
+                pushBox(dx, deskY, 700, deskW, deskD, 55, { color: "#e8ecf2", topColor: "#f8fafc", layer: baseLayer + 1 });
+                // Monitor stand + slim monitor screen + keyboard sitting cleanly on z=755
+                const monW = Math.min(540, deskW * 0.42);
+                const monX = dx + (deskW - monW) / 2;
+                const monY = deskY + deskD * 0.22;
+                pushBox(dx + deskW / 2 - 48, monY - 12, 755, 96, 72, 65, { color: "#475569", topColor: "#64748b", layer: baseLayer + 2 });
+                pushBox(monX, monY, 820, monW, 44, 310, { color: "#1e293b", topColor: "#334155", layer: baseLayer + 2 });
+                pushBox(dx + deskW * 0.30, deskY + deskD * 0.60, 755, deskW * 0.40, 125, 22, { color: "#475569", topColor: "#64748b", layer: baseLayer + 2 });
+              }
+            });
+
+            // Office chair as a separate cleanly layered unit (base < seat < backrest)
+            const chW = 400;
+            const chX = dx + (deskW - chW) / 2;
+            const chY = deskY + deskD + chairGap;
+            furnitureUnits.push({
+              depth: depthOf(chX + chW / 2, chY + chairD / 2, 0),
+              draw: (baseLayer) => {
+                pushBox(chX + 120, chY + 110, 0, 160, 160, 420, { color: "#475569", topColor: "#64748b", layer: baseLayer });
+                pushBox(chX, chY, 420, chW, chairD - 50, 60, { color: "#334155", topColor: "#475569", layer: baseLayer + 1 });
+                pushBox(chX + 20, chY + chairD - 55, 480, chW - 40, 60, 410, { color: "#334155", topColor: "#475569", layer: baseLayer + 2 });
+              }
+            });
+          }
+
+          // Sort furniture units strictly back-to-front so nearer desks/chairs never clip behind farther ones
+          furnitureUnits.sort((a, b) => a.depth - b.depth);
+          furnitureUnits.forEach((unit, idx) => {
+            unit.draw(3 + idx * 4);
+          });
         }
+
+        finishAssembly(officeFirst, 0, 0, 0, w, h);
         labelZ = wallH + 130;
       } else if (item.type === "silk_printer") {
         const first = primitives.length;

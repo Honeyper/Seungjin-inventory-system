@@ -472,7 +472,8 @@ test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구�
   assert.ok(scene.primitives.length > 250, `expected rich 3D geometry primitives, got ${scene.primitives.length}`);
   assert.ok(scene.shadows.length >= 14);
   assert.ok(scene.floorPads.length >= 2);
-  assert.ok(scene.primitives.some((p) => p.glass), "office glass partition should exist");
+  assert.equal(scene.primitives.filter((p) => p.itemId === "fp-1-1" && (p.glass || p.window)).length, 0, "office walls should be solid without windows or glass");
+  assert.equal(scene.primitives.filter((p) => p.itemId === "fp-1-1" && p.color === "#e3e1da").length, 4, "office should have 4 solid walls");
   assert.ok(scene.primitives.some((p) => p.tape), "taped cardboard boxes should exist");
   assert.ok(scene.primitives.some((p) => p.waffle), "dark molded plastic pallet waffle deck should exist");
   assert.ok(scene.primitives.some((p) => p.vent), "UV dryer ventilated doors should exist");
@@ -1186,4 +1187,41 @@ test("초기 진입 시 기본 레이아웃을 우선 불러오고, 불러오기
   assert.match(fpJs, /기본으로 지정/);
   assert.match(fpJs, /data-fp-restore-base-backup/);
   assert.match(fpJs, /기존 기본 레이아웃\(항목/);
+});
+
+test("사무실 3D 모델은 창문·유리문 없이 4면 단색 벽으로 렌더링되고 내부 책상·모니터·의자가 벽과 깨지지 않게 정렬된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { doorOpenings } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+
+  const office = { id: "fp-off-1", type: "office", name: "사무실", x: 910, y: 910, w: 4550, h: 3640, z: 2600, angle: 0, color: "#475569", shape: "room", note: "" };
+  const layout = { cols: 20, rows: 16, items: [office] };
+
+  for (const yaw of [-140, -40, 40, 140]) {
+    const cam = createCamera(layout, 960, 640, { yaw, tilt: 54 }, 1.2);
+    const { primitives } = buildSceneGeometry(layout, cam, doorOpenings);
+    const officePrims = primitives.filter((p) => p.itemId === "fp-off-1");
+
+    // 1) No window or glass primitives on office walls
+    assert.equal(officePrims.filter((p) => p.window || p.glass).length, 0, `yaw=${yaw}에서 창문/유리 프리미티브가 없어야 합니다`);
+
+    // 2) Exactly 4 solid walls: 2 on far layer (~1) and 2 on near layer (~30)
+    const walls = officePrims.filter((p) => p.color === "#e3e1da");
+    assert.equal(walls.length, 4, `yaw=${yaw}에서 4면 단색 벽이 렌더링되어야 합니다`);
+    const farWalls = walls.filter((p) => p.layer < 2);
+    const nearWalls = walls.filter((p) => p.layer > 25);
+    assert.equal(farWalls.length, 2, `yaw=${yaw}에서 원거리 벽 2면이 내부 가구 뒤에 배치되어야 합니다`);
+    assert.equal(nearWalls.length, 2, `yaw=${yaw}에서 근거리 벽 2면이 내부 가구 앞에 배치되어야 합니다`);
+
+    // 3) Monitor/keyboard always sit strictly above desk tabletop, and all interior furniture sits between far & near walls
+    const tabletops = officePrims.filter((p) => p.color === "#e8ecf2");
+    const monitors = officePrims.filter((p) => p.color === "#1e293b");
+    assert.ok(tabletops.length >= 1 && monitors.length === tabletops.length);
+    for (let i = 0; i < tabletops.length; i++) {
+      assert.ok(tabletops[i].layer > farWalls[0].layer && tabletops[i].layer < nearWalls[0].layer);
+      assert.ok(monitors[i].layer > tabletops[i].layer && monitors[i].layer < nearWalls[0].layer);
+    }
+  }
 });
