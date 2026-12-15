@@ -610,7 +610,7 @@ test("3D 팔레트는 회전해도 하단 받침, 상판, 6층 박스 순으로 
   }
 });
 
-test("3D 도면에서 팔레트가 있을 때만 텍스처를 한 번 로드하고 회전 시 각 면에 맞춰 다시 그린다", async () => {
+test("3D 도면에서 팔레트와 실크 인쇄기 텍스처를 각각 한 번만 로드하고 회전 시 각 면에 맞춰 다시 그린다", async () => {
   const images = [], calls = [];
   const sandbox = {
     URL, document: { currentScript: { src: "https://example.org/app/floor-plan-3d.js?v=1" } },
@@ -646,6 +646,27 @@ test("3D 도면에서 팔레트가 있을 때만 텍스처를 한 번 로드하�
     calls.length = 0;
   }
   assert.equal(images.length, 1);
+
+  layout.items.push({ id:"silk", name:"실크 인쇄기", type:"silk_printer", w:1365, h:910, z:1500, x:200, y:200 });
+  draw(145);
+  draw(-40);
+  assert.equal(images.length, 2);
+  assert.equal(images[1].src, "https://example.org/app/assets/silk-uv-v1.webp");
+  const silk = fs.readFileSync(new URL("../frontend/assets/silk-uv-v1.webp", import.meta.url));
+  assert.equal(silk.toString("ascii", 8, 12), "WEBP");
+  calls.length = 0;
+  images[1].onload();
+  await Promise.resolve();
+  const painted = (u, v) => calls.some(([image, x, y]) => image === images[1] && x === u && y === v);
+  for (const yaw of [null, 40, 145, -145]) {
+    if (yaw !== null) draw(yaw);
+    assert.ok(calls.some(([image]) => image === images[0]));
+    assert.ok(painted(2, 2) && painted(2, 366) && painted(354, 310)); // Side, lamp, end covers
+    assert.equal(painted(535, 2) && !painted(209, 2), Math.abs(yaw) > 90);
+    if (Math.abs(yaw) < 90) assert.ok(painted(355, 178) && painted(368, 431)); // Console and mesh
+    calls.length = 0;
+  }
+  assert.equal(images.length, 2);
 });
 
 test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이동한 변을 455mm 격자선에 정확히 맞춘다", () => {

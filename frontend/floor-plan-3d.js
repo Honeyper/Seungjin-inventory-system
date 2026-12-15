@@ -194,6 +194,7 @@
         const x1 = x0 + Math.max(4, bw);
         const y1 = y0 + Math.max(4, bh);
         const z1 = z0 + Math.max(4, bz);
+        const frontZ = z1 - (opts.drop || 0);
         const cornersWorld = [
           xf.toWorld(x0, y0, z0),
           xf.toWorld(x1, y0, z0),
@@ -201,8 +202,8 @@
           xf.toWorld(x0, y1, z0),
           xf.toWorld(x0, y0, z1),
           xf.toWorld(x1, y0, z1),
-          xf.toWorld(x1, y1, z1),
-          xf.toWorld(x0, y1, z1)
+          xf.toWorld(x1, y1, frontZ),
+          xf.toWorld(x0, y1, frontZ)
         ];
         const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
         const midW = xf.toWorld((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -225,6 +226,7 @@
           glass: opts.glass || false,
           glow: opts.glow || null,
           waffle: opts.waffle || false,
+          textures: opts.textures,
           molding: opts.molding,
           carton: opts.carton,
           vent: opts.vent || false,
@@ -251,7 +253,8 @@
           kind: "tube",
           itemId: item.id,
           pts,
-          radiusPx: Math.max(1.2, radiusMm * MM_SCALE),
+          fine: opts.fine,
+          radiusPx: Math.max(opts.fine ? 0.18 : 1.2, radiusMm * MM_SCALE),
           color: color || "#94a3b8",
           corrugated: !!opts.corrugated,
           outline: opts.outline !== false,
@@ -284,15 +287,16 @@
           const t = i / steps;
           const ang = t * turns * Math.PI * 2;
           const sag = Math.sin(t * Math.PI) * (opts.sag || 0);
-          const ca = Math.cos(ang) * coilRadiusMm;
-          const sa = Math.sin(ang) * coilRadiusMm;
+          const radius = opts.taper ? coilRadiusMm * Math.min(1, i / 4, (steps - i) / 4) : coilRadiusMm;
+          const ca = Math.cos(ang) * radius;
+          const sa = Math.sin(ang) * radius;
           pts.push([
             x0 + dx * t + nx * ca + bx * sa,
             y0 + dy * t + ny * ca + by * sa,
             z0 + dz * t + nz * ca + bz * sa + sag
           ]);
         }
-        pushTube(pts, tubeRadiusMm, color, { outline: true, depthBias: opts.depthBias || 1 });
+        pushTube(pts, tubeRadiusMm, color, { ...opts, outline: true, depthBias: opts.depthBias || 1 });
       }
 
       function pushWheel(cx, cy, cz, radiusMm, axis = "z", color = "#334155", opts = {}) {
@@ -327,9 +331,9 @@
         });
       }
 
-      // A pallet is one assembly. Sort by height within it, then far-to-near
+      // Keep parts of an assembly together. Sort by layer, then far-to-near
       // within a tier. An individual foot must never paint over the deck.
-      function finishPallet(first, px, py, pz, pw, pd) {
+      function finishAssembly(first, px, py, pz, pw, pd) {
         const center = camera.toCam(...xf.toWorld(px + pw / 2, py + pd / 2, pz));
         const key = center.ry + center.rz * 0.24;
         for (let i = first; i < primitives.length; i++) {
@@ -458,7 +462,7 @@
             wrap: true, layer: 3,
             strokeWidth: 0.7
           });
-          finishPallet(first, px, py, pz, pw, pd);
+          finishAssembly(first, px, py, pz, pw, pd);
           return;
         }
         for (let lv = 0; lv < layers; lv++) {
@@ -480,7 +484,7 @@
             }
           }
         }
-        finishPallet(first, px, py, pz, pw, pd);
+        finishAssembly(first, px, py, pz, pw, pd);
       }
 
       function pushPalletJack(jx, jy, scaleMm = 1) {
@@ -647,66 +651,154 @@
         }
         labelZ = wallH + 130;
       } else if (item.type === "silk_printer") {
-        // Seungjin Silk Screen Printer: lime-green + teal-blue cabinet, overhead arched green light gantry, red coiled hose, rose-red silk screen
-        const lime = "#8ac960";
-        const limeTop = "#a3da7c";
-        const teal = "#3b829c";
-        const steel = "#cfd6df";
-        const gantryH = z * 1.44;
-        pushShadowRect(0, 0, w, h, gantryH * 0.85, 0.14);
+        const first = primitives.length;
+        const lime = "#9ac95f", green = "#71984d", teal = "#367885";
+        const steel = "#c6cbd0", iron = "#636974", hose = "#ba4546";
+        const uv = SILK_UV;
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1];
+        const near = front >= 0;
+        const scale = Math.min(w / 1350, h / 900, z / 1500);
+        // Coordinates are fractions of the saved footprint and body height.
+        const pt = (x, y, b) => [w * x, h * y, z * b];
+        let layer = 0;
+        function box(x, y, b, dx, dy, dz, color, textures, drop = 0) {
+          pushBox(...pt(x, y, b), w * dx, h * dy, z * dz, {
+            color, textures, layer, drop: z * drop, strokeWidth: 0.26, stroke: "rgba(32,39,38,0.84)"
+          });
+        }
+        function pipe(points, radius, color) {
+          pushTube(points, radius * scale, color, { layer, fine: true });
+        }
+        function cap(x, y, b, radius, length, color, axis = "z") {
+          pushCylinder(...pt(x, y, b), radius * scale, length * scale, axis, { color, layer });
+        }
+        pushShadowRect(0, 0, w, h, z * 1.12, 0.14);
+        for (const x of [0.09, 0.90]) {
+          for (const y of [0.1, 0.50]) cap(x, y, 0.031, 46, 48, "#a94446", "x");
+        }
+        for (const x of [0.4, 0.9]) {
+          cap(x, 0.86, 0, 37, 13, iron);
+          pipe([pt(x, 0.86, 0.01), pt(x, 0.86, 0.09)], 10, steel);
+        }
 
-        // 4 red swivel casters & leveling pads
-        [[0.10, 0.14], [0.84, 0.14], [0.10, 0.80], [0.84, 0.80]].forEach(([rx, ry]) => {
-          pushBox(w * rx, h * ry, 0, 70, 70, 85, { color: "#b93b44", strokeWidth: 0.7 });
+        // At the rear the cabinet hides the lower front-mounted mechanisms.
+        layer = near ? 1 : 8.5;
+        box(0.025, 0.04, 0.06, 0.95, 0.53, 0.53, teal, {
+          left: uv.side, right: uv.side, front: uv.front
         });
+        if (!near) {
+          layer++;
+          for (const x of [0.055, 0.52]) box(x, 0.032, 0.09, 0.425, 0.012, 0.46, green, { back: uv.hatch });
+        }
+        layer = 2;
+        box(0.36, 0.57, 0.065, 0.3, 0.32, 0.315, green, { front: uv.hatch });
+        box(0.655, 0.57, 0.065, 0.296, 0.346, 0.263, green, { front: uv.door });
+        layer++;
+        box(0.655, 0.57, 0.328, 0.296, 0.346, 0.117, green, { top: uv.panel }, 0.1);
+        box(0.348, 0.605, 0.072, 0.047, 0.307, 0.31, lime);
+        box(0.326, 0.735, 0.205, 0.055, 0.085, 0.117, iron);
+        pipe([pt(0.354, 0.816, 0.241), pt(0.303, 0.82, 0.236), pt(0.285, 0.82, 0.211),
+          pt(0.29, 0.82, 0.191), pt(0.32, 0.82, 0.181), pt(0.356, 0.82, 0.184)], 6, "#393e42");
+        pipe([pt(0.55, 0.81, 0.098), pt(0.55, 0.81, 0.375)], 14, steel);
+        layer++;
+        box(0.33, 0.63, 0.367, 0.265, 0.23, 0.05, steel);
+        pipe([pt(0.44, 0.72, 0.385), pt(0.44, 0.983, 0.385)], 19, "#ceb375");
+        cap(0.44, 0.908, 0.385, 43, 58, steel, "y");
+        pipe([pt(0.55, 0.665, 0.388), pt(0.55, 0.97, 0.388)], 13, steel);
 
-        // Main lower lime-green & teal-blue body cabinet
-        pushBox(w * 0.08, h * 0.12, 85, w * 0.44, h * 0.72, z * 0.62, { color: lime, topColor: limeTop });
-        pushBox(w * 0.24, h * 0.14, 85, w * 0.42, h * 0.70, z * 0.56, { color: teal, topColor: "#4f97b2" });
-        // Front-right lime-green control pedestal + sloped instrument panel
-        pushBox(w * 0.56, h * 0.44, 85, w * 0.34, h * 0.42, z * 0.38, { color: lime, topColor: limeTop });
-        pushBox(w * 0.58, h * 0.50, z * 0.44, w * 0.28, h * 0.30, z * 0.10, { color: "#475569", topColor: "#cbd5e1" });
-        pushBox(w * 0.64, h * 0.58, z * 0.53, w * 0.12, h * 0.10, 20, { color: "#1e293b", glow: "#ef4444" });
-        pushBox(w * 0.79, h * 0.64, z * 0.53, 45, 45, 22, { color: "#16a34a" });
+        // Linear slide, adjustable stops and enamelled end guards.
+        layer = 10;
+        box(0.035, 0.055, 0.59, 0.93, 0.48, 0.054, green);
+        box(0.065, 0.124, 0.64, 0.875, 0.152, 0.08, "#b69c76");
+        for (const y of [0.31, 0.47]) pipe([pt(0.04, y, 0.692), pt(0.96, y, 0.692)], 20, steel);
+        for (const x of [0.025, 0.76]) {
+          layer = 11;
+          box(x, 0.15, 0.591, 0.215, 0.42, 0.138, lime);
+          layer++;
+          box(x, 0.279, 0.729, 0.215, 0.28, 0.019, teal, { top: uv.cover });
+          layer++;
+          for (const y of [0.31, 0.51]) cap(x + (x < 0.5 ? 0.028 : 0.187), y, 0.749, 13, 10, iron);
+          if (near) {
+            for (const offset of [0.028, 0.188]) cap(x + offset, 0.573, 0.642, 15, 16, "#beaa70", "y");
+          }
+        }
+        layer = 11;
+        box(0.245, 0.235, 0.709, 0.51, 0.124, 0.04, lime);
+        box(0.245, 0.51, 0.618, 0.51, 0.06, 0.046, steel, { front: uv.rail });
+        layer++;
+        for (const x of [0.425, 0.575]) box(x, 0.219, 0.746, 0.023, 0.17, 0.072, lime);
+        box(0.45, 0.234, 0.745, 0.125, 0.132, 0.075, steel);
+        pipe([pt(0.345, 0.3, 0.788), pt(0.65, 0.3, 0.788)], 11, iron);
+        pipe([pt(0.505, 0.3, 0.817), pt(0.505, 0.3, 0.851), pt(0.604, 0.3, 0.863)], 9, steel);
 
-        // Top twin horizontal linear guide rail deck with teal-blue end covers
-        pushBox(w * 0.08, h * 0.10, z * 0.70, w * 0.76, h * 0.24, z * 0.12, { color: steel, topColor: "#e8edf3" });
-        pushBox(w * 0.12, h * 0.08, z * 0.78, w * 0.22, h * 0.26, z * 0.08, { color: "#4da3b8", topColor: "#72bfd1" });
-        pushBox(w * 0.62, h * 0.08, z * 0.78, w * 0.20, h * 0.26, z * 0.08, { color: "#4da3b8", topColor: "#72bfd1" });
+        // Screen, clamps and squeegee on the operator side.
+        layer = near ? 14 : 5;
+        box(0.271, 0.599, 0.478, 0.479, 0.387, 0.029, steel);
+        layer++;
+        box(0.292, 0.62, 0.507, 0.437, 0.343, 0.007, "#b18a56");
+        layer++;
+        box(0.307, 0.641, 0.514, 0.407, 0.301, 0.005, "#bf4e58", { top: uv.mesh });
+        layer++;
+        for (const x of [0.275, 0.746]) {
+          box(x - 0.019, 0.53, 0.571, 0.038, 0.414, 0.052, steel, { left: uv.rail, right: uv.rail });
+          for (const y of [0.68, 0.887]) {
+            box(x - 0.023, y - 0.026, 0.503, 0.046, 0.052, 0.074, iron);
+            pipe([pt(x, y, 0.586), pt(x, y, 0.656)], 9, iron);
+            cap(x, y, 0.65, 19, 19, steel);
+          }
+          cap(x, 0.953, 0.595, 21, 30, iron, "y");
+        }
+        layer = near ? 18 : 13;
+        pipe([pt(0.51, 0.364, 0.78), pt(0.51, 0.739, 0.78)], 19, steel);
+        box(0.489, 0.696, 0.603, 0.042, 0.048, 0.278, iron);
+        box(0.461, 0.739, 0.601, 0.098, 0.082, 0.091, steel);
+        for (const x of [0.48, 0.54]) pipe([pt(x, 0.785, 0.688), pt(x, 0.785, 0.771)], 9, iron);
+        cap(0.51, 0.785, 0.761, 34, 23, iron);
+        cap(0.51, 0.785, 0.776, 25, 26, steel);
+        pipe([pt(0.51, 0.78, 0.61), pt(0.51, 0.857, 0.548)], 19, iron);
+        box(0.441, 0.804, 0.535, 0.14, 0.06, 0.047, steel, null, 0.029);
+        box(0.445, 0.85, 0.519, 0.132, 0.029, 0.02, "#33558b");
 
-        // Front cantilevered aluminum screen frame with signature rose-red silk screen mesh!
-        pushBox(w * 0.30, h * 0.36, z * 0.58, w * 0.46, h * 0.42, z * 0.05, { color: "#b8c2cf", topColor: "#e2e8f0" });
-        pushBox(w * 0.35, h * 0.41, z * 0.61, w * 0.36, h * 0.32, 24, { color: "#d6606b", topColor: "#e37b85" });
-        // Vertical squeegee slide head + blue squeegee blade + rotary bottle jig below
-        pushBox(w * 0.48, h * 0.34, z * 0.63, w * 0.12, h * 0.14, z * 0.36, { color: "#94a3b8", topColor: "#e2e8f0" });
-        pushBox(w * 0.45, h * 0.50, z * 0.63, w * 0.14, h * 0.10, z * 0.12, { color: "#2563eb" });
-        pushBox(w * 0.34, h * 0.74, z * 0.32, w * 0.24, h * 0.22, z * 0.10, { color: "#b8c2cf" });
+        // The first and last points of the coil meet the inlet and curved hose.
+        layer = 19;
+        const start = pt(0.104, 0.153, 0.777), end = pt(0.285, 0.153, 1.119);
+        const coilRadius = 31 * scale;
+        pipe([pt(0.104, 0.153, 0.733), start], 7, hose);
+        pushCoil(start, end, 9, coilRadius, 7 * scale, hose, { layer, fine: true, taper: true });
+        const curve = [];
+        for (let i = 0; i <= 28; i++) {
+          const a = Math.PI * i / 56;
+          curve.push(pt(0.285 + 0.249 * Math.sin(a), 0.153 + 0.57 * i / 28,
+            0.836 + 0.283 * Math.cos(a) + 0.197 * Math.sin(2 * a)));
+        }
+        pipe(curve, 8, hose);
 
-        // Signature tall lime-green arched overhead light gantry bar + white fluorescent tube fixture
-        pushTube([
-          [w * 0.12, h * 0.28, z * 0.72],
-          [w * 0.12, h * 0.28, gantryH],
-          [w * 0.12, h * 0.72, gantryH],
-          [w * 0.84, h * 0.72, gantryH],
-          [w * 0.84, h * 0.28, gantryH],
-          [w * 0.84, h * 0.28, z * 0.72]
-        ], 30, lime, { depthBias: 3 });
-        pushBox(w * 0.18, h * 0.66, gantryH - 70, w * 0.60, h * 0.13, 65, {
-          color: "#e2e8f0",
-          topColor: "#ffffff",
-          glow: "#ffffff",
-          depthBias: 4
-        });
-
-        // Signature red coiled pneumatic air hose arching from left side to squeegee head!
-        pushCoil([w * 0.16, h * 0.24, z * 0.74], [w * 0.34, h * 0.26, z * 1.24], 9, 34, 9, "#c94048", { depthBias: 3 });
-        pushTube([
-          [w * 0.34, h * 0.26, z * 1.24],
-          [w * 0.48, h * 0.32, z * 1.32],
-          [w * 0.54, h * 0.40, z * 0.98]
-        ], 12, "#c94048", { depthBias: 3 });
-
-        labelZ = gantryH + 120;
+        // Bent green light frame, with the lamp suspended under the crossbar.
+        layer = near ? 20 : 24;
+        const bends = [];
+        for (const x of [0.04, 0.96]) {
+          const arm = [pt(x, 0.185, 0.73)];
+          for (let i = 0; i <= 8; i++) {
+            const a = i * Math.PI / 16;
+            arm.push(pt(x, 0.255 - 0.07 * Math.cos(a), 1.345 + 0.045 * Math.sin(a)));
+          }
+          arm.push(pt(x, 0.58, 1.39));
+          pipe(arm, 19, lime);
+          const bend = [arm[arm.length - 1]];
+          for (let i = 0; i <= 8; i++) {
+            const a = i * Math.PI / 16;
+            bend.push(pt(x + (x < 0.5 ? 1 : -1) * 0.05 * (1 - Math.cos(a)), 0.68 + 0.075 * Math.sin(a), 1.39));
+          }
+          bends.push(bend);
+        }
+        layer = 21;
+        box(0.011, 0.683, 1.316, 0.978, 0.145, 0.054, "#e2e8ec", { front: uv.lamp, back: uv.lamp });
+        layer++;
+        pipe([...bends[0], ...bends[1].reverse()], 19, lime);
+        layer++;
+        for (const x of [0.19, 0.803]) box(x, 0.725, 1.369, 0.023, 0.064, 0.04, steel);
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z * 1.44 + 120;
       } else if (item.type === "flame_treater") {
         // Seungjin Flame Treater: sage-green cabinet, dark angled gauge console, long rounded-end silver slat conveyor with bottle spindles & brass burner towers
         const sage = "#679176";
@@ -1130,7 +1222,7 @@
             }
           }
         }
-        finishPallet(first, 0, 0, 0, w, h);
+        finishAssembly(first, 0, 0, 0, w, h);
         labelZ = stackH;
       } else if (item.type === "compressor") {
         pushShadowRect(0, 0, w, h, z, 0.13);
@@ -1351,19 +1443,29 @@
     lid: [517, 1, 254, 166], handling: [517, 176, 254, 107], seam: [517, 289, 166, 110]
   };
   const scriptUrl = global.document?.currentScript?.src;
-  const atlasUrl = scriptUrl && new URL("./assets/pallet-uv-v1.webp", scriptUrl).href;
-  let atlas, atlasReady, atlasFailed = false;
+  const SILK_UV = {
+    side: [2, 2, 200, 356], front: [209, 2, 134, 347], hatch: [535, 2, 94, 114],
+    door: [354, 54, 172, 114], panel: [355, 178, 246, 124], cover: [354, 310, 188, 111],
+    lamp: [2, 366, 332, 42], rail: [2, 418, 103, 38], mesh: [368, 431, 171, 70]
+  };
 
-  function loadPalletAtlas() {
-    if (!atlasReady) {
-      atlasReady = new Promise((resolve) => {
+  function createAtlas(file, types) {
+    const url = scriptUrl && new URL("./assets/" + file, scriptUrl).href;
+    return { url, types, image: null, ready: null, failed: false };
+  }
+  const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
+  const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+
+  function loadAtlas(material) {
+    if (!material.ready) {
+      material.ready = new Promise((resolve) => {
         const image = new global.Image();
-        image.onload = () => { atlas = image; resolve(true); };
-        image.onerror = () => { atlasFailed = true; resolve(false); }; // Keep flat shading if offline.
-        image.src = atlasUrl;
+        image.onload = () => { material.image = image; resolve(true); };
+        image.onerror = () => { material.failed = true; resolve(false); }; // Keep flat shading if offline.
+        image.src = material.url;
       });
     }
-    return atlasReady;
+    return material.ready;
   }
 
   function faceTexture(prim, side) {
@@ -1381,7 +1483,7 @@
 
   // A flat image on the screen would not follow orbit or perspective. Map
   // the two UV triangles to the projected corners of the actual visible face.
-  function paintTexture(ctx, uv, a, b, c, d) {
+  function paintTexture(ctx, atlas, uv, a, b, c, d) {
     const [x, y, w, h] = uv;
     function triangle(origin, u, v, reverse) {
       ctx.save();
@@ -1409,6 +1511,7 @@
   }
 
   function drawBoxPrimitive(ctx, prim, camera) {
+    const atlas = prim.textures ? silk.image : pallets.image;
     const pts = prim.pts;
     const lw = clamp(prim.strokeWidth * camera.zoom, prim.carton || prim.molding ? 0.32 : 0.55, 1.35);
 
@@ -1433,7 +1536,9 @@
         fill = shadeColor(prim.color, shade, prim.alpha);
       }
 
-      const uv = atlas && (prim.carton || prim.molding) && area > 1 && faceTexture(prim, face.kind);
+      const uv = atlas && area > 1 && (prim.textures
+        ? prim.textures[face.kind]
+        : (prim.carton || prim.molding) && faceTexture(prim, face.kind));
       if (!atlas && (prim.carton || prim.molding)) {
         const top = face.kind === "top";
         const tint = top ? prim.topColor : prim.color;
@@ -1467,11 +1572,11 @@
           let left = a, bottom = d;
           for (let i = 1; i <= tiles; i++) {
             const right = lerp(a, b, i / tiles), end = lerp(d, c, i / tiles);
-            paintTexture(ctx, uv, left, right, end, bottom);
+            paintTexture(ctx, atlas, uv, left, right, end, bottom);
             left = right;
             bottom = end;
           }
-        } else paintTexture(ctx, uv, p0, p1, p2, p3);
+        } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
         if (face.kind !== "top") {
           // Relight the reference sides as their normals rotate towards the lamp.
           const light = -camN[0] * 0.12 + (uv === UV.seam ? 0.08 : uv === UV.handling ? -0.08 : 0);
@@ -1604,7 +1709,7 @@
   function drawTubePrimitive(ctx, prim, camera) {
     const pts = prim.pts;
     if (pts.length < 2) return;
-    const width = clamp(prim.radiusPx * 2 * camera.zoom, 1.5, 22);
+    const width = clamp(prim.radiusPx * 2 * camera.zoom, prim.fine ? 0.55 : 1.5, 22);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -1615,7 +1720,7 @@
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
       ctx.strokeStyle = "rgba(38, 48, 64, 0.72)";
-      ctx.lineWidth = width + clamp(1.6 * camera.zoom, 1, 2.2);
+      ctx.lineWidth = width + (prim.fine ? clamp(0.4 * camera.zoom, 0.4, 1.2) : clamp(1.6 * camera.zoom, 1, 2.2));
       ctx.stroke();
     }
 
@@ -1632,7 +1737,7 @@
     ctx.moveTo(pts[0].x, pts[0].y - width * 0.14);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y - width * 0.14);
     ctx.strokeStyle = shadeColor(prim.color, 0.34, 0.75);
-    ctx.lineWidth = Math.max(0.8, width * 0.32);
+    ctx.lineWidth = Math.max(prim.fine ? 0.2 : 0.8, width * 0.32);
     ctx.stroke();
 
     // Corrugated silver duct rings
@@ -1762,20 +1867,20 @@
   function createRenderer(canvasEl) {
     let lastHitBoxes = [];
     let lastScreenMap = new Map();
-    let pendingRender = null;
+    const waiting = new Set();
+    let latest;
 
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
-      if (!atlas && !atlasFailed && atlasUrl && (pendingRender || layout.items.some(it =>
-        ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"].includes(it.type)))) {
-        if (!pendingRender) {
-          loadPalletAtlas().then((ok) => {
-            const latest = pendingRender;
-            pendingRender = null;
-            if (ok && canvasEl.isConnected && latest) render(latest);
-          });
-        }
-        pendingRender = { layout, view3d, zoom, selectedIds, doorOpenings };
+      latest = { layout, view3d, zoom, selectedIds, doorOpenings };
+      for (const material of [pallets, silk]) {
+        if (!material.url || material.image || material.failed || waiting.has(material)) continue;
+        if (!layout.items.some(it => material.types.includes(it.type))) continue;
+        waiting.add(material);
+        loadAtlas(material).then(ok => {
+          waiting.delete(material);
+          if (ok && canvasEl.isConnected) render(latest);
+        });
       }
       const dpr = Math.min(global.devicePixelRatio || 1, 2);
       const cssW = Math.max(320, Math.round(canvasEl.clientWidth || canvasEl.parentElement?.clientWidth || 900));
@@ -1913,7 +2018,7 @@
       const offsets = [-22, -40, 18, -56];
       for (const anchor of visibleLabels) {
         const isSel = !!selectedIds?.has(anchor.item.id);
-        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet") {
+        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet" || anchor.item.type === "silk_printer") {
           const bounds = boundsById.get(anchor.item.id);
           if (bounds && bounds.minY > 0) anchor.y = Math.max(34, bounds.minY - 6);
         }
