@@ -643,9 +643,10 @@
   transform: rotate(180deg);
 }
 
-/* #105 Architectural double-line blueprint floor + 450mm grid */
+/* #105 Architectural double-line blueprint floor + 455mm grid */
 .fp-canvas {
   position: relative;
+  box-sizing: content-box;
   border: 3px double #526075;
   background-color: #ffffff;
   background-image:

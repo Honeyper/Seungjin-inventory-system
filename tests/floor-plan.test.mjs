@@ -648,43 +648,119 @@ test("3D 도면에서 팔레트가 있을 때만 텍스처를 한 번 로드하�
   assert.equal(images.length, 1);
 });
 
-test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 회전 상태와 도면 경계를 지킨다", () => {
+test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이동한 변을 455mm 격자선에 정확히 맞춘다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
-  const { computeEdgeResize } = sandbox.SeungjinFloorPlan;
-  const base = { x: 1800, y: 1800, w: 1800, h: 900, angle: 0 };
+  const { computeEdgeResize, computeDragMove, ASSET_CATALOG, createStarterLayout, GRID_MM } = sandbox.SeungjinFloorPlan;
 
-  // East edge grows right, West edge stays at x=1800
-  const east = computeEdgeResize(base, "e", 455, 0, 14560, 10010, 455);
-  assert.equal(east.x, 1800);
-  assert.equal(east.w, 2275);
-  assert.equal(east.h, 900);
+  // 1) 455mm-aligned item grows/shrinks in exact 455mm grid steps while fixing opposite edge
+  const aligned = { x: 1820, y: 1820, w: 1820, h: 910, angle: 0 };
+  const eastA = computeEdgeResize(aligned, "e", 455, 0, 14560, 10010, GRID_MM);
+  assert.equal(eastA.x, 1820);
+  assert.equal(eastA.w, 2275);
+  assert.equal((eastA.x + eastA.w) % GRID_MM, 0);
 
-  // West edge grows left, East edge stays fixed at x+w=3600
-  const west = computeEdgeResize(base, "w", -455, 0, 14560, 10010, 455);
-  assert.equal(west.x, 1325);
-  assert.equal(west.w, 2275);
-  assert.equal(west.x + west.w, 3600);
+  const westA = computeEdgeResize(aligned, "w", -455, 0, 14560, 10010, GRID_MM);
+  assert.equal(westA.x, 1365);
+  assert.equal(westA.w, 2275);
+  assert.equal(westA.x + westA.w, 3640);
 
-  // North edge grows up, South edge stays fixed at y+h=2700
-  const north = computeEdgeResize(base, "n", 0, -455, 14560, 10010, 455);
-  assert.equal(north.y, 1335);
-  assert.equal(north.h, 1365);
-  assert.equal(north.y + north.h, 2700);
+  const northA = computeEdgeResize(aligned, "n", 0, -455, 14560, 10010, GRID_MM);
+  assert.equal(northA.y, 1365);
+  assert.equal(northA.h, 1365);
+  assert.equal(northA.y + northA.h, 2730);
 
-  // South edge grows down, North edge stays fixed at y=1800
-  const south = computeEdgeResize(base, "s", 0, 455, 14560, 10010, 455);
-  assert.equal(south.y, 1800);
-  assert.equal(south.h, 1365);
+  const southA = computeEdgeResize(aligned, "s", 0, 455, 14560, 10010, GRID_MM);
+  assert.equal(southA.y, 1820);
+  assert.equal(southA.h, 1365);
+  assert.equal((southA.y + southA.h) % GRID_MM, 0);
 
-  // 90deg rotated item: East edge points down (+Y), grows local w while top stays fixed
-  const rot90 = { x: 1800, y: 1800, w: 1820, h: 910, angle: 90 };
-  const rotEast = computeEdgeResize(rot90, "e", 0, 455, 14560, 10010, 455);
+  // 2) Legacy 450mm-based saved item: dragging ANY edge snaps the moved edge directly onto a 455mm grid line
+  const legacy = { x: 1800, y: 1800, w: 1800, h: 900, angle: 0 };
+  const eastL = computeEdgeResize(legacy, "e", 455, 0, 14560, 10010, GRID_MM);
+  assert.equal(eastL.x, 1800);
+  assert.equal(eastL.x + eastL.w, 4095);
+  assert.equal((eastL.x + eastL.w) % GRID_MM, 0);
+
+  const westL = computeEdgeResize(legacy, "w", -455, 0, 14560, 10010, GRID_MM);
+  assert.equal(westL.x, 1365);
+  assert.equal(westL.x % GRID_MM, 0);
+  assert.equal(westL.x + westL.w, 3600);
+
+  const northL = computeEdgeResize(legacy, "n", 0, -455, 14560, 10010, GRID_MM);
+  assert.equal(northL.y, 1365);
+  assert.equal(northL.y % GRID_MM, 0);
+  assert.equal(northL.y + northL.h, 2700);
+
+  const southL = computeEdgeResize(legacy, "s", 0, 455, 14560, 10010, GRID_MM);
+  assert.equal(southL.y, 1800);
+  assert.equal(southL.y + southL.h, 3185);
+  assert.equal((southL.y + southL.h) % GRID_MM, 0);
+
+  // 3) 90deg rotated item: East edge points down (+Y), grows local w while top stays fixed on 455mm line
+  const rot90 = { x: 1820, y: 1820, w: 1820, h: 910, angle: 90 };
+  const rotEast = computeEdgeResize(rot90, "e", 0, 455, 14560, 10010, GRID_MM);
   assert.equal(rotEast.w, 2275);
   assert.equal(rotEast.h, 910);
-  assert.equal(rotEast.y, 1800);
+  assert.equal(rotEast.y, 1820);
+  assert.equal((rotEast.y + rotEast.w) % GRID_MM, 0);
+
+  // 4) Drag move with gridSnap=true stays uniformly on 455mm multiples even near legacy 450mm neighbors & odd cols (65x41)
+  const floorW = 65 * GRID_MM;
+  const floorH = 41 * GRID_MM;
+  const legacyNeighbors = [
+    { x: 4500, y: 0, w: 1350, h: 900 },
+    { x: 5850, y: 900, w: 2700, h: 900 },
+    { x: 9450, y: 5850, w: 4050, h: 2700 }
+  ];
+  const dragged = { x: 910, y: 910, w: 1365, h: 910, angle: 0 };
+  for (let dx = 0; dx <= 14000; dx += 137) {
+    const res = computeDragMove(dragged, dx, 310, legacyNeighbors, floorW, floorH, { gridSnap: true, alignGuides: true });
+    assert.equal(res.x % GRID_MM, 0, `expected uniform 455mm snap for dx=${dx}, got x=${res.x}`);
+    assert.equal(res.y % GRID_MM, 0, `expected uniform 455mm snap for dx=${dx}, got y=${res.y}`);
+  }
+  // Visual guide still lights up when grid-snapped position aligns with a 455mm-aligned neighbor
+  const alignedGuide = computeDragMove(
+    dragged,
+    910,
+    0,
+    [{ x: 1820, y: 4550, w: 1365, h: 910 }],
+    floorW,
+    floorH,
+    { gridSnap: true, alignGuides: true }
+  );
+  assert.equal(alignedGuide.x, 1820);
+  assert.equal(alignedGuide.snapX, 1820);
+
+  // When gridSnap=false and alignGuides=true, smart alignment magnetically snaps to neighbor edge
+  const freeSnap = computeDragMove(
+    dragged,
+    3640,
+    0,
+    [{ x: 4500, y: 4550, w: 1350, h: 900 }],
+    floorW,
+    floorH,
+    { gridSnap: false, alignGuides: true }
+  );
+  assert.equal(freeSnap.x, 4500);
+  assert.equal(freeSnap.snapX, 4500);
+
+  // 5) Catalog & starter layout default sizes align cleanly to 455mm grid (except 900mm standard door & 150mm wall thickness)
+  for (const asset of ASSET_CATALOG) {
+    if (asset.type === "swing_door") continue;
+    assert.equal(asset.w % GRID_MM, 0, `asset ${asset.type} width ${asset.w} should be a multiple of ${GRID_MM}`);
+    if (asset.type !== "partition") {
+      assert.equal(asset.h % GRID_MM, 0, `asset ${asset.type} height ${asset.h} should be a multiple of ${GRID_MM}`);
+    }
+  }
+  const starter = createStarterLayout();
+  for (const it of starter.items) {
+    assert.equal(it.x % GRID_MM, 0, `starter ${it.id} x=${it.x} should align to ${GRID_MM}`);
+    assert.equal(it.y % GRID_MM, 0, `starter ${it.id} y=${it.y} should align to ${GRID_MM}`);
+  }
 
   // 3D Alt+wheel tilt branch is removed; 2D empty-drag pans while Shift+drag does marquee
   assert.doesNotMatch(fpJs, /if\s*\(\s*mode\s*===\s*"3d"\s*&&\s*event\.altKey\s*\)\s*\{\s*view3d\.yaw/);
   assert.match(fpJs, /if\s*\(\s*event\.shiftKey\s*\)\s*beginMarquee\(event\);\s*else\s*beginViewDrag\(event\);/);
+  assert.match(fpCss, /\.fp-canvas\s*\{[^}]*box-sizing:\s*content-box;/);
 });

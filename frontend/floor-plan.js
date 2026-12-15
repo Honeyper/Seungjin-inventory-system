@@ -94,7 +94,72 @@
     const hasN = dir.includes("n");
     if (!hasE && !hasW && !hasS && !hasN) return null;
 
-    const rad = ((Number(original.angle) || 0) * Math.PI) / 180;
+    const normAngle = degrees(original.angle);
+    if (normAngle % 90 === 0) {
+      const origBox = footprint(original);
+      const left = origBox.x;
+      const right = origBox.x + origBox.w;
+      const top = origBox.y;
+      const bottom = origBox.y + origBox.h;
+
+      let worldE = false;
+      let worldW = false;
+      let worldS = false;
+      let worldN = false;
+      if (normAngle === 0) {
+        worldE = hasE; worldW = hasW; worldS = hasS; worldN = hasN;
+      } else if (normAngle === 90) {
+        worldS = hasE; worldN = hasW; worldW = hasS; worldE = hasN;
+      } else if (normAngle === 180) {
+        worldW = hasE; worldE = hasW; worldN = hasS; worldS = hasN;
+      } else {
+        worldN = hasE; worldS = hasW; worldE = hasS; worldW = hasN;
+      }
+
+      let nextLeft = left;
+      let nextRight = right;
+      let nextTop = top;
+      let nextBottom = bottom;
+
+      if (worldE) {
+        const minRight = step > FINE_STEP_MM
+          ? Math.min(floorW, Math.ceil((left + FINE_STEP_MM) / step) * step)
+          : left + FINE_STEP_MM;
+        nextRight = clamp(snapValue(right + dxMm, step), Math.max(left + FINE_STEP_MM, minRight), floorW);
+      } else if (worldW) {
+        const maxLeft = step > FINE_STEP_MM
+          ? Math.max(0, Math.floor((right - FINE_STEP_MM) / step) * step)
+          : right - FINE_STEP_MM;
+        nextLeft = clamp(snapValue(left + dxMm, step), 0, Math.min(right - FINE_STEP_MM, maxLeft));
+      }
+
+      if (worldS) {
+        const minBottom = step > FINE_STEP_MM
+          ? Math.min(floorH, Math.ceil((top + FINE_STEP_MM) / step) * step)
+          : top + FINE_STEP_MM;
+        nextBottom = clamp(snapValue(bottom + dyMm, step), Math.max(top + FINE_STEP_MM, minBottom), floorH);
+      } else if (worldN) {
+        const maxTop = step > FINE_STEP_MM
+          ? Math.max(0, Math.floor((bottom - FINE_STEP_MM) / step) * step)
+          : bottom - FINE_STEP_MM;
+        nextTop = clamp(snapValue(top + dyMm, step), 0, Math.min(bottom - FINE_STEP_MM, maxTop));
+      }
+
+      const boxW = nextRight - nextLeft;
+      const boxH = nextBottom - nextTop;
+      if (boxW < FINE_STEP_MM || boxH < FINE_STEP_MM) return null;
+      const swapped = normAngle === 90 || normAngle === 270;
+      const next = {
+        ...original,
+        x: nextLeft,
+        y: nextTop,
+        w: swapped ? boxH : boxW,
+        h: swapped ? boxW : boxH
+      };
+      return place(next, floorW, floorH) ? next : null;
+    }
+
+    const rad = (normAngle * Math.PI) / 180;
     const c = Math.cos(rad);
     const s = Math.sin(rad);
     const localDx = c * dxMm + s * dyMm;
@@ -106,13 +171,6 @@
     else if (hasW) w = Math.max(FINE_STEP_MM, snapValue(original.w - localDx, step));
     if (hasS) h = Math.max(FINE_STEP_MM, snapValue(original.h + localDy, step));
     else if (hasN) h = Math.max(FINE_STEP_MM, snapValue(original.h - localDy, step));
-
-    if (!original.angle) {
-      if (hasE) w = clamp(w, FINE_STEP_MM, Math.max(FINE_STEP_MM, floorW - original.x));
-      if (hasW) w = clamp(w, FINE_STEP_MM, Math.max(FINE_STEP_MM, original.x + original.w));
-      if (hasS) h = clamp(h, FINE_STEP_MM, Math.max(FINE_STEP_MM, floorH - original.y));
-      if (hasN) h = clamp(h, FINE_STEP_MM, Math.max(FINE_STEP_MM, original.y + original.h));
-    }
 
     const next = { ...original, w, h };
     const before = footprint(original);
@@ -137,6 +195,42 @@
     next.x = Math.round(rawX);
     next.y = Math.round(rawY);
     return place(next, floorW, floorH) ? next : null;
+  }
+
+  function computeDragMove(original, dxMm, dyMm, others, floorW, floorH, options = {}) {
+    const useGridSnap = options.gridSnap !== false;
+    const useAlignGuides = options.alignGuides !== false;
+    const box = footprint(original);
+    const maxX = Math.max(0, floorW - box.w);
+    const maxY = Math.max(0, floorH - box.h);
+    const rawX = clamp(original.x + dxMm, 0, maxX);
+    const rawY = clamp(original.y + dyMm, 0, maxY);
+
+    if (useGridSnap) {
+      const nextX = clamp(snapValue(rawX, GRID_MM), 0, maxX);
+      const nextY = clamp(snapValue(rawY, GRID_MM), 0, maxY);
+      let snapX = null;
+      let snapY = null;
+      if (useAlignGuides) {
+        const aligned = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 2);
+        snapX = aligned.snapX;
+        snapY = aligned.snapY;
+      }
+      return { x: nextX, y: nextY, snapX, snapY };
+    }
+
+    let nextX = rawX;
+    let nextY = rawY;
+    let snapX = null;
+    let snapY = null;
+    if (useAlignGuides) {
+      const snapped = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 120);
+      if (snapped.snapX !== null) { nextX = snapped.x; snapX = snapped.snapX; }
+      if (snapped.snapY !== null) { nextY = snapped.y; snapY = snapped.snapY; }
+    }
+    nextX = snapX === null ? clamp(snapValue(nextX, FINE_STEP_MM), 0, maxX) : nextX;
+    nextY = snapY === null ? clamp(snapValue(nextY, FINE_STEP_MM), 0, maxY) : nextY;
+    return { x: nextX, y: nextY, snapX, snapY };
   }
 
   function findItemsInSelectionBox(items, boxMm) {
@@ -484,28 +578,28 @@
   ];
 
   const ASSET_CATALOG = [
-    // 인쇄 · 생산 기계
-    { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 1350, h: 900, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
-    { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 1350, h: 900, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
-    { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 2250, h: 1350, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
-    { type: "flame_treater", category: "machine", name: "화염 처리기", w: 2700, h: 900, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
-    { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 2700, h: 900, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
-    { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 2250, h: 1350, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
-    { type: "conveyor", category: "machine", name: "컨베이어", w: 2700, h: 450, z: 900, color: "#475569", shape: "machine", icon: "ti-arrows-right" },
-    { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 1800, h: 900, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
+    // 인쇄 · 생산 기계 (455mm 격자 배수 기준)
+    { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
+    { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
+    { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
+    { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
+    { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
+    { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
+    { type: "conveyor", category: "machine", name: "컨베이어", w: 6 * GRID_MM, h: GRID_MM, z: 900, color: "#475569", shape: "machine", icon: "ti-arrows-right" },
+    { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
     // 공간 · 구조 (#105 도면 스타일)
-    { type: "office", category: "structure", name: "사무실", w: 4500, h: 3600, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
+    { type: "office", category: "structure", name: "사무실", w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
     { type: "swing_door", category: "structure", name: "문", w: 900, h: 900, z: 2100, color: "#475569", shape: "entry" },
-    { type: "partition", category: "structure", name: "가벽", w: 2700, h: 150, z: 2400, color: "#475569", shape: "wall", icon: "ti-wall" },
-    { type: "storage_rack", category: "structure", name: "보관 구역 / 랙", w: 2700, h: 1350, z: 2200, color: "#0D9488", shape: "zone", icon: "ti-packages" },
-    { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 3600, h: 2700, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
-    { type: "entrance", category: "structure", name: "입구 표시", w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
-    { type: "pillar", category: "structure", name: "기둥", w: 450, h: 450, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
+    { type: "partition", category: "structure", name: "가벽", w: 6 * GRID_MM, h: 150, z: 2400, color: "#475569", shape: "wall", icon: "ti-wall" },
+    { type: "storage_rack", category: "structure", name: "보관 구역 / 랙", w: 6 * GRID_MM, h: 3 * GRID_MM, z: 2200, color: "#0D9488", shape: "zone", icon: "ti-packages" },
+    { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 8 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
+    { type: "entrance", category: "structure", name: "입구 표시", w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
+    { type: "pillar", category: "structure", name: "기둥", w: GRID_MM, h: GRID_MM, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
     // 설비 · 기타
-    { type: "pallet", category: "utility", name: "파레트", w: 1350, h: 1350, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
-    { type: "stacked_pallet", category: "utility", name: "적재 파레트 (6층)", w: 1350, h: 1350, z: 1650, color: "#D97706", shape: "zone", icon: "ti-box" },
-    { type: "compressor", category: "utility", name: "컴프레셔 / 집진기", w: 900, h: 900, z: 1300, color: "#DC2626", shape: "machine", icon: "ti-wind" },
-    { type: "custom_zone", category: "utility", name: "자유 구역", w: 2250, h: 1800, z: 1200, color: "#7C3AED", shape: "room", icon: "ti-layout" }
+    { type: "pallet", category: "utility", name: "파레트", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
+    { type: "stacked_pallet", category: "utility", name: "적재 파레트 (6층)", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 1650, color: "#D97706", shape: "zone", icon: "ti-box" },
+    { type: "compressor", category: "utility", name: "컴프레셔 / 집진기", w: 2 * GRID_MM, h: 2 * GRID_MM, z: 1300, color: "#DC2626", shape: "machine", icon: "ti-wind" },
+    { type: "custom_zone", category: "utility", name: "자유 구역", w: 5 * GRID_MM, h: 4 * GRID_MM, z: 1200, color: "#7C3AED", shape: "room", icon: "ti-layout" }
   ];
 
   const ASSET_ICONS = {
@@ -927,8 +1021,8 @@
           x: Number(item?.x) || 0,
           y: Number(item?.y) || 0,
           angle: degrees(item?.angle),
-          w: clamp(Math.round(Number(item?.w) || 900), FINE_STEP_MM, 80000),
-          h: clamp(Math.round(Number(item?.h) || 900), FINE_STEP_MM, 80000),
+          w: clamp(Math.round(Number(item?.w) || 2 * GRID_MM), FINE_STEP_MM, 80000),
+          h: clamp(Math.round(Number(item?.h) || 2 * GRID_MM), FINE_STEP_MM, 80000),
           z: clamp(Math.round(Number(item?.z) || 1500), 100, 6000),
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
@@ -946,16 +1040,16 @@
       cols: 32,
       rows: 22,
       items: [
-        { id: "fp-1-1", type: "office", name: "사무실", x: 0, y: 0, w: 4500, h: 3600, z: 2600, color: "#475569", shape: "room", note: "관리 사무실" },
-        { id: "fp-1-2", type: "partition", name: "가벽", x: 4500, y: 0, w: 150, h: 4500, z: 2400, color: "#475569", shape: "wall", note: "" },
-        { id: "fp-1-3", type: "silk_printer", name: "실크 1호기", x: 5850, y: 900, w: 1350, h: 900, z: 1500, color: "#2563EB", shape: "machine", note: "" },
-        { id: "fp-1-4", type: "uv_dryer", name: "UV 건조기 1", x: 7650, y: 900, w: 2700, h: 900, z: 1400, color: "#D97706", shape: "machine", note: "" },
-        { id: "fp-1-5", type: "silk_printer", name: "실크 2호기", x: 5850, y: 2700, w: 1350, h: 900, z: 1500, color: "#2563EB", shape: "machine", note: "" },
-        { id: "fp-1-6", type: "uv_dryer", name: "UV 건조기 2", x: 7650, y: 2700, w: 2700, h: 900, z: 1400, color: "#D97706", shape: "machine", note: "" },
-        { id: "fp-1-7", type: "workbench", name: "포장 작업대", x: 11250, y: 1350, w: 1800, h: 900, z: 850, color: "#0D9488", shape: "machine", note: "" },
-        { id: "fp-1-8", type: "storage_rack", name: "보관 구역 A", x: 450, y: 5400, w: 3600, h: 1800, z: 2200, color: "#0D9488", shape: "zone", note: "" },
-        { id: "fp-1-9", type: "shipping_zone", name: "출고 대기 구역", x: 9450, y: 5850, w: 4050, h: 2700, z: 120, color: "#2563EB", shape: "zone", note: "" },
-        { id: "fp-1-10", type: "entrance", name: "입구 ↑", x: 6300, y: 22 * GRID_MM - 450, w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", note: "" }
+        { id: "fp-1-1", type: "office", name: "사무실", x: 0, y: 0, w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", note: "관리 사무실" },
+        { id: "fp-1-2", type: "partition", name: "가벽", x: 10 * GRID_MM, y: 0, w: 150, h: 10 * GRID_MM, z: 2400, color: "#475569", shape: "wall", note: "" },
+        { id: "fp-1-3", type: "silk_printer", name: "실크 1호기", x: 13 * GRID_MM, y: 2 * GRID_MM, w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#2563EB", shape: "machine", note: "" },
+        { id: "fp-1-4", type: "uv_dryer", name: "UV 건조기 1", x: 17 * GRID_MM, y: 2 * GRID_MM, w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", note: "" },
+        { id: "fp-1-5", type: "silk_printer", name: "실크 2호기", x: 13 * GRID_MM, y: 6 * GRID_MM, w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#2563EB", shape: "machine", note: "" },
+        { id: "fp-1-6", type: "uv_dryer", name: "UV 건조기 2", x: 17 * GRID_MM, y: 6 * GRID_MM, w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", note: "" },
+        { id: "fp-1-7", type: "workbench", name: "포장 작업대", x: 25 * GRID_MM, y: 3 * GRID_MM, w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", note: "" },
+        { id: "fp-1-8", type: "storage_rack", name: "보관 구역 A", x: GRID_MM, y: 12 * GRID_MM, w: 8 * GRID_MM, h: 4 * GRID_MM, z: 2200, color: "#0D9488", shape: "zone", note: "" },
+        { id: "fp-1-9", type: "shipping_zone", name: "출고 대기 구역", x: 21 * GRID_MM, y: 13 * GRID_MM, w: 9 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", note: "" },
+        { id: "fp-1-10", type: "entrance", name: "입구 ↑", x: 14 * GRID_MM, y: 21 * GRID_MM, w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", note: "" }
       ]
     };
   }
@@ -2264,11 +2358,14 @@
 
       function clientToFloorMm(clientX, clientY, canvasEl) {
         const rect = canvasEl.getBoundingClientRect();
-        const scaleX = rect.width / (layout.cols * GRID_MM);
-        const scaleY = rect.height / (layout.rows * GRID_MM);
+        const cssScale = rect.width / (canvasEl.offsetWidth || (layout.cols * BASE_CELL_PX)) || 1;
+        const innerLeft = rect.left + (canvasEl.clientLeft || 0) * cssScale;
+        const innerTop = rect.top + (canvasEl.clientTop || 0) * cssScale;
+        const innerW = (canvasEl.clientWidth || (layout.cols * BASE_CELL_PX)) * cssScale;
+        const innerH = (canvasEl.clientHeight || (layout.rows * BASE_CELL_PX)) * cssScale;
         return {
-          x: (clientX - rect.left) / (scaleX || 1),
-          y: (clientY - rect.top) / (scaleY || 1)
+          x: ((clientX - innerLeft) / (innerW || 1)) * (layout.cols * GRID_MM),
+          y: ((clientY - innerTop) / (innerH || 1)) * (layout.rows * GRID_MM)
         };
       }
 
@@ -2845,7 +2942,7 @@
           original: { ...item },
           cx, cy,
           startAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
-          scale: canvasEl.getBoundingClientRect().width / (layout.cols * BASE_CELL_PX),
+          scale: canvasEl.getBoundingClientRect().width / (canvasEl.offsetWidth || (layout.cols * BASE_CELL_PX)) || 1,
           id,
           itemEl,
           canvasEl,
@@ -2884,8 +2981,16 @@
           const maxDx = Math.min(...dragState.groupEntries.map((g) => floorW - g.box.w - g.origX));
           const minDy = Math.max(...dragState.groupEntries.map((g) => -g.origY));
           const maxDy = Math.min(...dragState.groupEntries.map((g) => floorH - g.box.h - g.origY));
-          let dxMm = clamp(snapValue(rawDx, step), minDx, maxDx);
-          let dyMm = clamp(snapValue(rawDy, step), minDy, maxDy);
+          let dxMm = clamp(
+            gridSnap ? snapValue(dragState.origX + rawDx, step) - dragState.origX : snapValue(rawDx, step),
+            minDx,
+            maxDx
+          );
+          let dyMm = clamp(
+            gridSnap ? snapValue(dragState.origY + rawDy, step) - dragState.origY : snapValue(rawDy, step),
+            minDy,
+            maxDy
+          );
           dragState.groupEntries.forEach((g) => {
             g.item.x = g.origX + dxMm;
             g.item.y = g.origY + dyMm;
@@ -2972,20 +3077,20 @@
           return;
         }
 
-        const box = footprint(item);
-        let nextX = clamp(dragState.origX + pxToMm(dxPx), 0, floorW - box.w);
-        let nextY = clamp(dragState.origY + pxToMm(dyPx), 0, floorH - box.h);
-        let snapX = null;
-        let snapY = null;
-
-        if (alignGuides) {
-          const others = layout.items.filter((o) => o.id !== item.id).map(footprint);
-          const snapped = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 180);
-          if (snapped.snapX !== null) { nextX = snapped.x; snapX = snapped.snapX; }
-          if (snapped.snapY !== null) { nextY = snapped.y; snapY = snapped.snapY; }
-        }
-        item.x = snapX === null ? snapValue(nextX, step) : nextX;
-        item.y = snapY === null ? snapValue(nextY, step) : nextY;
+        const others = alignGuides ? layout.items.filter((o) => o.id !== item.id).map(footprint) : [];
+        const movedPos = computeDragMove(
+          dragState.original,
+          pxToMm(dxPx),
+          pxToMm(dyPx),
+          others,
+          floorW,
+          floorH,
+          { gridSnap, alignGuides }
+        );
+        item.x = movedPos.x;
+        item.y = movedPos.y;
+        const snapX = movedPos.snapX;
+        const snapY = movedPos.snapY;
         place(item, floorW, floorH);
         const pos = canvasPosition(item, BASE_CELL_PX);
         el.style.left = `${pos.left}px`;
@@ -3072,9 +3177,10 @@
           const [dx, dy] = moves[event.key];
           const floorW = layout.cols * GRID_MM;
           const floorH = layout.rows * GRID_MM;
+          const snapAxis = !event.shiftKey && gridSnap;
           unlocked.forEach((it) => {
-            it.x += dx;
-            it.y += dy;
+            if (dx) it.x = snapAxis ? snapValue(it.x + dx, GRID_MM) : it.x + dx;
+            if (dy) it.y = snapAxis ? snapValue(it.y + dy, GRID_MM) : it.y + dy;
             place(it, floorW, floorH);
           });
           markDirty();
@@ -3163,6 +3269,7 @@
     computeWheelZoom,
     computeZoomPan,
     computeEdgeResize,
+    computeDragMove,
     findItemsInSelectionBox,
     computeItemLabelLayout,
     buildPrintDocumentHtml,
