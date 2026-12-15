@@ -26,7 +26,7 @@ test("작업관리 메뉴에 현장 도면 페이지와 화이트 무드 #105/#1
   assert.match(adminHtml, /id="floorPlanStudioRoot"/);
 });
 
-test("현장 도면은 450x450mm 격자 계산, 기계·구조 애셋, 스마트 스냅 정렬을 제공한다", () => {
+test("현장 도면은 455x455mm 격자 계산, 기계·구조 애셋, 스마트 스냅 정렬을 제공한다", () => {
   const sandbox = { window: null };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -34,13 +34,13 @@ test("현장 도면은 450x450mm 격자 계산, 기계·구조 애셋, 스마트
 
   const api = sandbox.SeungjinFloorPlan;
   assert.ok(api);
-  assert.equal(api.GRID_MM, 450);
+  assert.equal(api.GRID_MM, 455);
 
-  // 32 x 22 cells at 450mm = 14,400 x 9,900 mm = 142.6 m²
+  // 32 x 22 cells at 455mm = 14,560 x 10,010 mm = 145.7 m²
   const metrics = api.computeFloorMetrics(32, 22);
-  assert.equal(metrics.widthMm, 14400);
-  assert.equal(metrics.heightMm, 9900);
-  assert.equal(metrics.areaSqm, 142.6);
+  assert.equal(metrics.widthMm, 14560);
+  assert.equal(metrics.heightMm, 10010);
+  assert.equal(metrics.areaSqm, 145.7);
 
   // Core factory asset catalog includes printers, dryers, partitions, offices
   const names = api.ASSET_CATALOG.map((a) => a.name);
@@ -59,6 +59,21 @@ test("현장 도면은 450x450mm 격자 계산, 기계·구조 애셋, 스마트
   assert.equal(snapped.x, 5850);
   assert.equal(snapped.snapX, 5850);
   assert.equal(snapped.snapY, 4950);
+});
+
+test("저장 시 455mm 격자 끝과 기존 애셋의 mm 좌표 및 치수를 보존한다", () => {
+  const layout = { cols: 65, rows: 22, items: [
+    { id: "edge", type: "pillar", name: "기둥", x: 29120, y: 9555, w: 455, h: 455 },
+    { id: "old", type: "office", name: "사무실", x: 450, y: 900, w: 4500, h: 3600 }
+  ] };
+  const saved = normalizeFloorPlanLayout(layout);
+  for (const [index, item] of layout.items.entries()) {
+    for (const key of ["x", "y", "w", "h"]) assert.equal(saved.items[index][key], item[key]);
+  }
+  const beyond = { ...layout.items[0], x: 30000, y: 11000 };
+  const [clamped] = normalizeFloorPlanLayout({ ...layout, items: [beyond] }).items;
+  assert.equal(clamped.x, 29120);
+  assert.equal(clamped.y, 9555);
 });
 
 test("3D 모드에서 실크/박/자동 인쇄기와 UV·열풍 건조기·랙·사무실이 다중 파츠 입체 형상으로 렌더링된다", () => {
@@ -308,7 +323,11 @@ test("기본 레이아웃 저장, 다중 레이아웃 슬롯(레이아웃 1/2/..
   assert.match(printHtml, /preserveAspectRatio="xMidYMid meet"/);
   assert.match(printHtml, /레이아웃 1/);
   assert.match(printHtml, /실크 1호기/);
-  assert.match(printHtml, /14,400 mm \(32칸\)/);
+  assert.match(printHtml, /14,560 mm \(32칸\)/);
+
+  assert.match(printHtml, /격자 1칸 455×455mm/);
+  const widePrint = api.buildPrintDocumentHtml({cols:65, rows:22, items:[]});
+  assert.match(widePrint, /29.575m × 10.01m/);
 
   // Auto-fit zoom scales down automatically so wide floors (e.g. 65x22) fit inside viewport
   const fitWide = api.computeFitZoom(65, 22, 920, 580, "2d");
@@ -445,6 +464,8 @@ test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구�
     { id: "fp-long-rack", type: "storage_rack", name: "보관 구역 B", x: 6750, y: 8100, w: 7200, h: 900, z: 2200, color: "#0D9488", shape: "zone", note: "" }
   );
   const cam = createCamera(layout, 960, 600, { x: 0, y: 0, yaw: -40, tilt: 54 }, 0.85);
+  assert.equal(cam.floorW, 14560);
+  assert.equal(cam.floorH, 10010);
   const scene = buildSceneGeometry(layout, cam, doorOpenings);
 
   // Rich multi-part geometry + shadows + floor pads + pill labels

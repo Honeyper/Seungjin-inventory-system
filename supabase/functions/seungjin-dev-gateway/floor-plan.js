@@ -1,5 +1,6 @@
 import { ValidationError } from "./request-errors.js";
 
+const GRID_MM = 455;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLAN_KEY_PATTERN = /^[a-z0-9_-]{1,40}$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
@@ -47,8 +48,8 @@ export function normalizeFloorPlanLayout(value) {
   if (!Array.isArray(value.items) || value.items.length > 300) {
     throw new ValidationError("도면 항목은 최대 300개까지 저장할 수 있습니다.");
   }
-  const floorW = cols * 450;
-  const floorH = rows * 450;
+  const floorW = cols * GRID_MM;
+  const floorH = rows * GRID_MM;
   const seenIds = new Set();
 
   const items = value.items.map((raw, index) => {

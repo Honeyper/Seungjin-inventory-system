@@ -103,6 +103,7 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-15", title:"현장 도면 격자 455mm 적용", items:["격자 한 칸을 455 × 455mm로 변경했습니다. 2D와 3D 도면, 면적 계산, 한 칸 이동과 크기 조절, 인쇄에 적용됩니다. 기존 애셋의 위치와 크기는 mm 기준으로 유지됩니다."] },
   { date:"2026-12-15", title:"모바일 재고 조회 속도 개선", items:["홈에서는 전체 재고를 불러오지 않습니다. 출고 관리는 출고대기와 저장된 스캔 건을, 재고 수정은 스캔한 입고 건을 조회합니다. 수동 출고는 제품을 선택하면 해당 박스 목록을 불러옵니다."] },
   { date:"2026-12-14", title:"현장 도면 글자 방향 고정", items:["2D에서 애셋을 돌려도 이름과 치수가 가로로 표시됩니다. 3D에서도 시점을 바꿀 때 애셋 이름이 화면을 향합니다."] },
   { date:"2026-12-14", title:"현장 도면 이동과 3D 시점 회전", items:["2D와 3D에서 빈 곳을 드래그해 도면을 이동할 수 있습니다. 3D에서는 Alt(Windows) 또는 Option(Mac)을 누르고 드래그하면 시점이 회전합니다. 시점 초기화로 처음 구도로 돌아갈 수 있습니다."] },

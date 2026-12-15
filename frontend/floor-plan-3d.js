@@ -1,6 +1,6 @@
 /* Seungjin Architectural Isometric 3D Floor Plan Renderer (Zero-Dependency HiDPI Canvas) */
 (function initSeungjinFloorPlan3D(global) {
-  const GRID_MM = 450;
+  const GRID_MM = 455;
   const CELL_3D_PX = 18;
   const MM_SCALE = CELL_3D_PX / GRID_MM;
   const Z_SCALE = MM_SCALE * 0.86;
@@ -1290,7 +1290,7 @@
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Architectural 450mm floor grid lines
+    // Architectural floor grid lines
     ctx.save();
     ctx.clip();
     const step = layout.cols > 50 || layout.rows > 50 ? 2 : 1;

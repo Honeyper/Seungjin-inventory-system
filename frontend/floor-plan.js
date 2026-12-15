@@ -1,6 +1,6 @@
 /* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
 (function initSeungjinFloorPlan(global) {
-  const GRID_MM = 450;
+  const GRID_MM = 455;
   const FINE_STEP_MM = 150;
   const BASE_CELL_PX = 20;
   const MIN_ZOOM = 0.25;
@@ -396,7 +396,7 @@
         <span class="fp-print-badge">${escapeHtml(planName)}</span>
       </div>
       <div class="fp-print-meta">
-        ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · ${metrics.areaSqm} m² / ${metrics.pyeong}평) · 격자 1칸 450×450mm · 항목 ${safe.items.length}개 · 출력일 ${todayStr}
+        ${formatMeters(metrics.widthMm)}m × ${formatMeters(metrics.heightMm)}m (${metrics.cols}×${metrics.rows}칸 · ${metrics.areaSqm} m² / ${metrics.pyeong}평) · 격자 1칸 ${GRID_MM}×${GRID_MM}mm · 항목 ${safe.items.length}개 · 출력일 ${todayStr}
       </div>
     </header>
     <main class="fp-print-stage">
@@ -711,6 +711,10 @@
     return Math.max(min, Math.min(max, value));
   }
 
+  function formatMeters(mm) {
+    return (mm / 1000).toFixed(mm % 10 ? 3 : 2);
+  }
+
   function computeFloorMetrics(cols, rows) {
     const widthMm = cols * GRID_MM;
     const heightMm = rows * GRID_MM;
@@ -898,7 +902,7 @@
         { id: "fp-1-7", type: "workbench", name: "포장 작업대", x: 11250, y: 1350, w: 1800, h: 900, z: 850, color: "#0D9488", shape: "machine", note: "" },
         { id: "fp-1-8", type: "storage_rack", name: "보관 구역 A", x: 450, y: 5400, w: 3600, h: 1800, z: 2200, color: "#0D9488", shape: "zone", note: "" },
         { id: "fp-1-9", type: "shipping_zone", name: "출고 대기 구역", x: 9450, y: 5850, w: 4050, h: 2700, z: 120, color: "#2563EB", shape: "zone", note: "" },
-        { id: "fp-1-10", type: "entrance", name: "입구 ↑", x: 6300, y: 9450, w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", note: "" }
+        { id: "fp-1-10", type: "entrance", name: "입구 ↑", x: 6300, y: 22 * GRID_MM - 450, w: 1800, h: 450, z: 2200, color: "#2563EB", shape: "entry", note: "" }
       ]
     };
   }
@@ -1532,7 +1536,7 @@
                 <button type="button" data-fp-mode="3d" aria-pressed="false">3D</button>
               </div>
               <select class="fp-layout-select" data-fp-plan-select aria-label="저장된 레이아웃 선택"></select>
-              <span class="fp-scale-pill">격자 1칸 = <strong>450 × 450 mm</strong></span>
+              <span class="fp-scale-pill">격자 1칸 = <strong>${GRID_MM} × ${GRID_MM} mm</strong></span>
             </div>
             <div class="fp-toolbar-group">
               <button type="button" class="fp-btn" data-fp-toggle="gridSnap" aria-pressed="true">격자 스냅</button>
@@ -1584,7 +1588,7 @@
                 <span><kbd>애셋 드래그</kbd> 이동</span>
                 <span><kbd>왼쪽 위 ↻</kbd> 회전 (<kbd>Shift</kbd> 15°씩)</span>
                 <span><kbd>오른쪽 아래</kbd> 크기 조절</span>
-                <span><kbd>방향키</kbd> 450mm 이동 (<kbd>Shift</kbd> 150mm)</span>
+                <span><kbd>방향키</kbd> ${GRID_MM}mm 이동 (<kbd>Shift</kbd> ${FINE_STEP_MM}mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
                 <span><kbd>Delete</kbd> 삭제</span>
               </div>
@@ -1657,7 +1661,7 @@
         } else if (initialLoadError) {
           infoEl.innerHTML = "<strong>현장 도면 불러오기 실패</strong>";
         } else {
-          infoEl.innerHTML = `<strong>${escapeHtml(currentPlanName)}</strong> · ${(metrics.widthMm / 1000).toFixed(2)}m × ${(metrics.heightMm / 1000).toFixed(2)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
+          infoEl.innerHTML = `<strong>${escapeHtml(currentPlanName)}</strong> · ${formatMeters(metrics.widthMm)}m × ${formatMeters(metrics.heightMm)}m (${metrics.cols}×${metrics.rows}칸 · <strong>${metrics.areaSqm} m²</strong> / ${metrics.pyeong}평)`;
         }
       }
     }
@@ -1944,11 +1948,11 @@
           <h2 class="fp-panel-title">도면 설정</h2>
           <div class="fp-grid-2">
             <div class="fp-form-group">
-              <label for="fpColsInput">가로 (칸 · 450mm)</label>
+              <label for="fpColsInput">가로 (칸 · ${GRID_MM}mm)</label>
               <input id="fpColsInput" class="fp-input" type="number" min="8" max="80" step="1" value="${layout.cols}" data-fp-floor="cols" />
             </div>
             <div class="fp-form-group">
-              <label for="fpRowsInput">세로 (칸 · 450mm)</label>
+              <label for="fpRowsInput">세로 (칸 · ${GRID_MM}mm)</label>
               <input id="fpRowsInput" class="fp-input" type="number" min="8" max="80" step="1" value="${layout.rows}" data-fp-floor="rows" />
             </div>
           </div>
@@ -1986,18 +1990,18 @@
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
-            <input id="fpItemW" class="fp-input" type="number" min="150" max="30000" step="150" value="${item.w}" data-fp-prop="w" />
+            <input id="fpItemW" class="fp-input" type="number" min="150" max="30000" step="1" value="${item.w}" data-fp-prop="w" />
             <div class="fp-step-row">
-              <button type="button" data-fp-step="w:-450">-1칸</button>
-              <button type="button" data-fp-step="w:450">+1칸</button>
+              <button type="button" data-fp-step="w:-${GRID_MM}">-1칸</button>
+              <button type="button" data-fp-step="w:${GRID_MM}">+1칸</button>
             </div>
           </div>
           <div class="fp-form-group">
             <label for="fpItemH">세로 (mm)</label>
-            <input id="fpItemH" class="fp-input" type="number" min="150" max="30000" step="150" value="${item.h}" data-fp-prop="h" />
+            <input id="fpItemH" class="fp-input" type="number" min="150" max="30000" step="1" value="${item.h}" data-fp-prop="h" />
             <div class="fp-step-row">
-              <button type="button" data-fp-step="h:-450">-1칸</button>
-              <button type="button" data-fp-step="h:450">+1칸</button>
+              <button type="button" data-fp-step="h:-${GRID_MM}">-1칸</button>
+              <button type="button" data-fp-step="h:${GRID_MM}">+1칸</button>
             </div>
           </div>
           <div class="fp-form-group">
@@ -2008,11 +2012,11 @@
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemX">X 위치 (mm)</label>
-            <input id="fpItemX" class="fp-input" type="number" min="0" step="150" value="${item.x}" data-fp-prop="x" />
+            <input id="fpItemX" class="fp-input" type="number" min="0" step="1" value="${item.x}" data-fp-prop="x" />
           </div>
           <div class="fp-form-group">
             <label for="fpItemY">Y 위치 (mm)</label>
-            <input id="fpItemY" class="fp-input" type="number" min="0" step="150" value="${item.y}" data-fp-prop="y" />
+            <input id="fpItemY" class="fp-input" type="number" min="0" step="1" value="${item.y}" data-fp-prop="y" />
           </div>
           <div class="fp-form-group">
             <label for="fpItemAngle">회전 (°)</label>
