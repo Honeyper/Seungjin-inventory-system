@@ -184,6 +184,16 @@
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   }
 
+  const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+  const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
+
+  function readZoneLabelAlign(item) {
+    const explicit = String(item?.labelAlign || "").trim().toLowerCase();
+    if (explicit === "left" || explicit === "center" || explicit === "right") return explicit;
+    const m = ZONE_ALIGN_TAG_RE.exec(String(item?.note || ""));
+    return m ? m[1].toLowerCase() : "center";
+  }
+
   function buildSceneGeometry(layout, camera, doorOpeningsFn) {
     const primitives = [];
     const shadows = [];
@@ -2177,6 +2187,106 @@
         pushBox(0, 0, 0, w, h, 140, { color: "#94a3b8" });
         pushBox(w * 0.08, h * 0.08, 140, w * 0.84, h * 0.84, pilH - 140, { color: "#cbd5e1", topColor: "#e2e8f0" });
         labelZ = pilH + 220;
+      } else if (TAPED_ZONE_TYPES.has(item.type)) {
+        // Industrial floor-taping zone: solid colored tape (작업대기/작업완료) or black-yellow hazard tape (구획)
+        // with perspective-projected floor label at left / center / right of the front tape strip.
+        const isHazard = item.type === "hazard_zone";
+        const tapeW = clamp(Math.min(w, h) * 0.085, 70, 110);
+        const align = readZoneLabelAlign(item);
+        const projQuad = (x0, y0, qw, qh, zMm = 3) => [
+          xf.toWorld(x0, y0, zMm),
+          xf.toWorld(x0 + qw, y0, zMm),
+          xf.toWorld(x0 + qw, y0 + qh, zMm),
+          xf.toWorld(x0, y0 + qh, zMm)
+        ].map((p) => camera.project(p[0], p[1], p[2]));
+
+        const innerFill = isHazard
+          ? "rgba(250, 204, 21, 0.055)"
+          : shadeColor(itemColor, 0.78, 0.14);
+
+        const strips = [
+          { x0: 0, y0: 0, sw: w, sh: tapeW, horiz: true },
+          { x0: 0, y0: h - tapeW, sw: w, sh: tapeW, horiz: true },
+          { x0: 0, y0: tapeW, sw: tapeW, sh: Math.max(0, h - tapeW * 2), horiz: false },
+          { x0: w - tapeW, y0: tapeW, sw: tapeW, sh: Math.max(0, h - tapeW * 2), horiz: false }
+        ].filter((s) => s.sw > 0 && s.sh > 0).map((s) => {
+          const pts = projQuad(s.x0, s.y0, s.sw, s.sh, 3);
+          const hazardStripes = [];
+          if (isHazard) {
+            const pitch = 210;
+            const stripeW = 105;
+            const slant = tapeW * 0.95;
+            if (s.horiz) {
+              for (let u = -slant; u < s.sw + slant; u += pitch) {
+                const poly = [
+                  [s.x0 + u, s.y0],
+                  [s.x0 + u + stripeW, s.y0],
+                  [s.x0 + u + stripeW - slant, s.y0 + s.sh],
+                  [s.x0 + u - slant, s.y0 + s.sh]
+                ].map(([px, py]) => camera.project(...xf.toWorld(px, py, 3.5)));
+                hazardStripes.push(poly);
+              }
+            } else {
+              for (let v = -slant; v < s.sh + slant; v += pitch) {
+                const poly = [
+                  [s.x0, s.y0 + v],
+                  [s.x0 + s.sw, s.y0 + v - slant],
+                  [s.x0 + s.sw, s.y0 + v + stripeW - slant],
+                  [s.x0, s.y0 + v + stripeW]
+                ].map(([px, py]) => camera.project(...xf.toWorld(px, py, 3.5)));
+                hazardStripes.push(poly);
+              }
+            }
+          }
+          return { pts, hazardStripes };
+        });
+
+        // Compute perspective floor label basis along the bottom tape strip (auto-flips 180deg if camera orbits behind)
+        const labelText = String(item.name || "").trim();
+        const badgeH = clamp(tapeW * 2.85, 240, 320);
+        const labelY = h - tapeW * 0.15;
+        const pL = camera.project(...xf.toWorld(tapeW, labelY, 4));
+        const pR = camera.project(...xf.toWorld(w - tapeW, labelY, 4));
+        const flipReading = pR.x < pL.x;
+        const estTextW = Math.max(540, labelText.length * 200 + 230);
+        const maxBadgeW = Math.max(320, w - tapeW * 1.4);
+        const badgeW = Math.min(estTextW, maxBadgeW);
+        const minX = tapeW + badgeW / 2 + 16;
+        const maxX = Math.max(minX, w - tapeW - badgeW / 2 - 16);
+        const anchorX = align === "left"
+          ? minX
+          : align === "right"
+            ? maxX
+            : w / 2;
+
+        const dirSign = flipReading ? -1 : 1;
+        const oPt = camera.project(...xf.toWorld(anchorX, labelY, 4.5));
+        const uPt = camera.project(...xf.toWorld(anchorX + 100 * dirSign, labelY, 4.5));
+        const vPt = camera.project(...xf.toWorld(anchorX, labelY + 100 * dirSign, 4.5));
+
+        floorPads.push({
+          kind: "taped-zone",
+          itemId: item.id,
+          zoneType: item.type,
+          isHazard,
+          tapeColor: isHazard ? "#facc15" : itemColor,
+          fill: innerFill,
+          pts: projQuad(0, 0, w, h, 2),
+          strips,
+          label: labelText ? {
+            text: labelText,
+            align,
+            badgeW,
+            badgeH,
+            ox: oPt.x,
+            oy: oPt.y,
+            ux: (uPt.x - oPt.x) / 100,
+            uy: (uPt.y - oPt.y) / 100,
+            vx: (vPt.x - oPt.x) / 100,
+            vy: (vPt.y - oPt.y) / 100
+          } : null
+        });
+        labelZ = 140;
       } else if (item.shape === "zone") {
         pushFloorQuad(0, 0, w, h, {
           fill: shadeColor(itemColor, 0.82, 0.35),
@@ -2939,6 +3049,85 @@
 
       // 4. Floor pads & selection halos
       for (const pad of floorPads) {
+        if (pad.kind === "taped-zone") {
+          // Interior soft floor tint
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
+          for (let i = 1; i < 4; i++) ctx.lineTo(pad.pts[i].x, pad.pts[i].y);
+          ctx.closePath();
+          ctx.fillStyle = pad.fill;
+          ctx.fill();
+          ctx.restore();
+
+          // 4 perimeter floor-taping strips (colored or black-yellow hazard striping)
+          for (const strip of pad.strips) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(strip.pts[0].x, strip.pts[0].y);
+            for (let i = 1; i < 4; i++) ctx.lineTo(strip.pts[i].x, strip.pts[i].y);
+            ctx.closePath();
+            ctx.fillStyle = pad.tapeColor;
+            ctx.fill();
+
+            if (pad.isHazard && strip.hazardStripes.length) {
+              ctx.clip();
+              ctx.fillStyle = "#18181b";
+              for (const poly of strip.hazardStripes) {
+                ctx.beginPath();
+                ctx.moveTo(poly[0].x, poly[0].y);
+                for (let i = 1; i < 4; i++) ctx.lineTo(poly[i].x, poly[i].y);
+                ctx.closePath();
+                ctx.fill();
+              }
+            }
+
+            ctx.strokeStyle = pad.isHazard ? "rgba(24, 24, 27, 0.55)" : "rgba(15, 23, 42, 0.28)";
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Perspective floor-mounted tape name plate (left / center / right)
+          if (pad.label) {
+            const lb = pad.label;
+            const scaleLen = Math.hypot(lb.ux, lb.uy);
+            if (scaleLen > 0.002) {
+              ctx.save();
+              ctx.transform(lb.ux, lb.uy, lb.vx, lb.vy, lb.ox, lb.oy);
+              const bw = lb.badgeW;
+              const bh = lb.badgeH;
+              const rx = Math.min(34, bh * 0.22);
+              const x0 = -bw / 2;
+              const y0 = -bh / 2;
+              ctx.beginPath();
+              ctx.moveTo(x0 + rx, y0);
+              ctx.lineTo(x0 + bw - rx, y0);
+              ctx.quadraticCurveTo(x0 + bw, y0, x0 + bw, y0 + rx);
+              ctx.lineTo(x0 + bw, y0 + bh - rx);
+              ctx.quadraticCurveTo(x0 + bw, y0 + bh, x0 + bw - rx, y0 + bh);
+              ctx.lineTo(x0 + rx, y0 + bh);
+              ctx.quadraticCurveTo(x0, y0 + bh, x0, y0 + bh - rx);
+              ctx.lineTo(x0, y0 + rx);
+              ctx.quadraticCurveTo(x0, y0, x0 + rx, y0);
+              ctx.closePath();
+              ctx.fillStyle = pad.isHazard ? "#18181b" : shadeColor(pad.tapeColor, -0.1);
+              ctx.fill();
+              ctx.strokeStyle = pad.isHazard ? "#facc15" : "rgba(255, 255, 255, 0.88)";
+              ctx.lineWidth = Math.max(12, bh * 0.075);
+              ctx.stroke();
+
+              ctx.fillStyle = pad.isHazard ? "#facc15" : "#ffffff";
+              const fontSize = Math.round(bh * 0.58);
+              ctx.font = `800 ${fontSize}px "Pretendard Variable", Pretendard, -apple-system, sans-serif`;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(lb.text, 0, bh * 0.03, bw - 56);
+              ctx.restore();
+            }
+          }
+          continue;
+        }
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
@@ -3006,7 +3195,7 @@
 
       // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
       const visibleLabels = labelAnchors
-        .filter((a) => (a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id))
+        .filter((a) => !TAPED_ZONE_TYPES.has(a.item.type) && ((a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id)))
         .sort((a, b) => a.depth - b.depth);
 
       const placedPills = [];

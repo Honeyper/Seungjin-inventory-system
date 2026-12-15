@@ -11,6 +11,33 @@
   const DEFAULT_REF_KEY = "fp_default_ref";
   const BASE_BACKUP_KEY = "fp_base_backup";
   const INTERNAL_PLAN_KEYS = new Set([DEFAULT_REF_KEY, BASE_BACKUP_KEY]);
+  const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+  const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
+
+  function isTapedZone(itemOrType) {
+    const type = typeof itemOrType === "string" ? itemOrType : itemOrType?.type;
+    return TAPED_ZONE_TYPES.has(type);
+  }
+
+  function getZoneLabelAlign(item) {
+    const explicit = String(item?.labelAlign || "").trim().toLowerCase();
+    if (explicit === "left" || explicit === "center" || explicit === "right") return explicit;
+    const match = ZONE_ALIGN_TAG_RE.exec(String(item?.note || ""));
+    if (match) return match[1].toLowerCase();
+    return "center";
+  }
+
+  function cleanZoneNote(note) {
+    return String(note || "").replace(ZONE_ALIGN_TAG_RE, " ").trim();
+  }
+
+  function encodeZoneNote(note, align) {
+    const base = cleanZoneNote(note);
+    const norm = align === "left" || align === "right" ? align : "center";
+    if (norm === "center") return base;
+    const tag = `[[align:${norm}]]`;
+    return base ? `${base} ${tag}` : tag;
+  }
 
   function resolveInitialPlanKey(plans = [], designatedKey = "") {
     const visible = (Array.isArray(plans) ? plans : []).filter((p) => p && !INTERNAL_PLAN_KEYS.has(p.planKey));
@@ -520,6 +547,27 @@
         </g>`;
       }
 
+      if (isTapedZone(item)) {
+        const isHazard = item.type === "hazard_zone";
+        const align = getZoneLabelAlign(item);
+        const tapeStrokeW = clamp(Math.min(w, h) * 0.08, 4.5, 7);
+        const fill = isHazard ? "rgba(250, 204, 21, 0.06)" : hexToRgba(c, 0.07);
+        const strokeAttr = isHazard ? 'url(#fpHazardTape)' : escapeHtml(c);
+        const anchorMap = { left: "start", center: "middle", right: "end" };
+        const textX = align === "left" ? x + tapeStrokeW + 6 : align === "right" ? x + w - tapeStrokeW - 6 : cx;
+        const labelY = y + h - tapeStrokeW / 2;
+        const textLen = Math.max(26, item.name.length * 8.5 + 12);
+        const pillX = align === "left" ? textX - 4 : align === "right" ? textX - textLen + 4 : textX - textLen / 2;
+        const pillFill = isHazard ? "#18181b" : escapeHtml(c);
+        const pillStroke = isHazard ? "#facc15" : "#ffffff";
+        const pillText = isHazard ? "#facc15" : "#ffffff";
+        return `<g${rotAttr}>
+          <rect x="${(x + tapeStrokeW / 2).toFixed(1)}" y="${(y + tapeStrokeW / 2).toFixed(1)}" width="${Math.max(4, w - tapeStrokeW).toFixed(1)}" height="${Math.max(4, h - tapeStrokeW).toFixed(1)}" rx="2" fill="${fill}" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(1)}" />
+          <rect x="${pillX.toFixed(1)}" y="${(labelY - 8).toFixed(1)}" width="${textLen.toFixed(1)}" height="16" rx="3" fill="${pillFill}" stroke="${pillStroke}" stroke-width="1" />
+          <text x="${textX.toFixed(1)}" y="${labelY.toFixed(1)}" dominant-baseline="central" text-anchor="${anchorMap[align]}" font-size="9.5" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>
+        </g>`;
+      }
+
       const isRoom = item.shape === "room";
       const isZone = item.shape === "zone";
       const isEntry = item.shape === "entry";
@@ -651,6 +699,10 @@
           <pattern id="fpGrid" width="${cellPx}" height="${cellPx}" patternUnits="userSpaceOnUse" x="${padLeft}" y="${padTop}">
             <path d="M ${cellPx} 0 L 0 0 0 ${cellPx}" fill="none" stroke="#e2e8f0" stroke-width="0.8" />
           </pattern>
+          <pattern id="fpHazardTape" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="12" height="12" fill="#facc15" />
+            <rect width="6" height="12" fill="#18181b" />
+          </pattern>
         </defs>
         <text x="${(padLeft + boardW / 2).toFixed(1)}" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">${metrics.widthMm.toLocaleString()} mm (${metrics.cols}칸)</text>
         <text x="18" y="${(padTop + boardH / 2).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#334155" transform="rotate(-90 18 ${(padTop + boardH / 2).toFixed(1)})">${metrics.heightMm.toLocaleString()} mm (${metrics.rows}칸)</text>
@@ -694,6 +746,9 @@
     { type: "partition", category: "structure", name: "가벽", w: 6 * GRID_MM, h: 150, z: 2400, color: "#475569", shape: "wall", icon: "ti-wall" },
     { type: "office_partition", category: "structure", name: "파티션", w: 6 * GRID_MM, h: 150, z: 1800, color: "#D6CEB8", shape: "wall", icon: "ti-layout-columns" },
     { type: "storage_rack", category: "structure", name: "보관 구역 / 랙", w: 6 * GRID_MM, h: 3 * GRID_MM, z: 2200, color: "#0D9488", shape: "zone", icon: "ti-packages" },
+    { type: "work_waiting_zone", category: "structure", name: "작업대기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#EA580C", shape: "zone", icon: "ti-clock" },
+    { type: "work_done_zone", category: "structure", name: "작업완료", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#059669", shape: "zone", icon: "ti-check" },
+    { type: "hazard_zone", category: "structure", name: "구획", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#EAB308", shape: "zone", icon: "ti-alert-triangle" },
     { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 8 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
     { type: "entrance", category: "structure", name: "입구 표시", w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
     { type: "pillar", category: "structure", name: "기둥", w: GRID_MM, h: GRID_MM, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
@@ -711,6 +766,9 @@
     wall: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="1"/><path d="M9 9v6M15 9v6"/></svg>',
     office_partition: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="1"/><path d="M3 8.5h18M12 4v14M6 18v2M18 18v2M4 20h4M16 20h4"/></svg>',
     zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/></svg>',
+    work_waiting_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4"/><path d="M8 15.5h8" stroke-width="2"/></svg>',
+    work_done_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4"/><path d="m8.5 12 2.4 2.4 4.6-4.8" stroke-width="2"/></svg>',
+    hazard_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4" stroke-dasharray="4 2"/><path d="M7 15.5h10" stroke-width="2"/></svg>',
     entry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5h10v14M12 12h7m-3-3 3 3-3 3"/></svg>',
     pillar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="m6 6 12 12M18 6 6 18"/></svg>'
   };
@@ -1191,7 +1249,8 @@
           note: String(item?.note || ""),
           locked: item?.locked === true,
           flipX: item?.flipX === true,
-          flipY: item?.flipY === true
+          flipY: item?.flipY === true,
+          labelAlign: isTapedZone(item?.type) ? getZoneLabelAlign(item) : undefined
         };
         if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
         return next;
@@ -2252,7 +2311,7 @@
     }
 
     function applyItemLabelLayout(el, item) {
-      if (!el || item.type === "swing_door") return;
+      if (!el || item.type === "swing_door" || isTapedZone(item)) return;
       const lbl = computeItemLabelLayout(item, BASE_CELL_PX);
       el.dataset.labelMode = lbl.mode;
       el.classList.toggle("is-label-compact", !!lbl.compact);
@@ -2366,6 +2425,8 @@
         const flipBadge = item.type !== "swing_door" && (item.flipX || item.flipY)
           ? `<span class="fp-flip-badge" aria-hidden="true" title="${item.flipX && item.flipY ? "좌우·상하 반전" : item.flipX ? "좌우 반전" : "상하 반전"}">${item.flipX ? "↔" : ""}${item.flipY ? "↕" : ""}</span>`
           : "";
+        const tapedZone = isTapedZone(item);
+        const zoneAlign = tapedZone ? getZoneLabelAlign(item) : "";
         return `
           <div
             class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}${item.flipX ? " is-flip-x" : ""}${item.flipY ? " is-flip-y" : ""}${labelClasses}"
@@ -2374,6 +2435,7 @@
             data-fp-id="${escapeHtml(item.id)}"
             data-type="${escapeHtml(item.type || "")}"
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
+            ${tapedZone ? `data-taped-zone="true" data-label-align="${zoneAlign}"` : ""}
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
             ${lbl ? `data-label-mode="${lbl.mode}"` : ""}
@@ -2388,9 +2450,9 @@
                 <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>` : `
-              <span class="fp-item-label"${lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
+              <span class="fp-item-label"${!tapedZone && lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
                 <span class="fp-item-name">${escapeHtml(item.name)}</span>
-                <span class="fp-item-dim"${lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
+                <span class="fp-item-dim"${!tapedZone && lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
               </span>
               ${flipBadge}`}
             ${item.locked ? "" : `
@@ -2606,6 +2668,17 @@
           </div>
           <span class="fp-move-hint">${moveUnit === "cell" ? `1칸 = ${GRID_MM}mm · 소수 가능 (예: 0.5, -1) · +우/하` : "mm 단위 이동 (예: 500, -200) · +우/하"}</span>
         </form>
+        ${isTapedZone(item) ? `
+        <div class="fp-form-group">
+          <div class="fp-move-head">
+            <label>테이핑 이름 위치</label>
+            <div class="fp-move-mode" role="group" aria-label="테이핑 이름 위치">
+              <button type="button" data-fp-zone-align="left" aria-pressed="${getZoneLabelAlign(item) === "left"}">좌측끝</button>
+              <button type="button" data-fp-zone-align="center" aria-pressed="${getZoneLabelAlign(item) === "center"}">중간</button>
+              <button type="button" data-fp-zone-align="right" aria-pressed="${getZoneLabelAlign(item) === "right"}">우측끝</button>
+            </div>
+          </div>
+        </div>` : ""}
         <div class="fp-form-group">
           <label>색상</label>
           <div class="fp-swatches">
@@ -2616,7 +2689,7 @@
         </div>
         <div class="fp-form-group">
           <label for="fpItemNote">메모</label>
-          <input id="fpItemNote" class="fp-input" type="text" placeholder="예: 3상 전원, 배기 덕트" value="${escapeHtml(item.note || "")}" data-fp-prop="note" />
+          <input id="fpItemNote" class="fp-input" type="text" placeholder="예: 3상 전원, 배기 덕트" value="${escapeHtml(isTapedZone(item) ? cleanZoneNote(item.note) : (item.note || ""))}" data-fp-prop="note" />
         </div>
         <div class="fp-inspector-actions">
           <button type="button" class="fp-btn" data-fp-item-action="flip-x" aria-pressed="${!!item.flipX}">좌우 반전 (H)</button>
@@ -3133,6 +3206,23 @@
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
+        const zoneAlignBtn = event.target.closest("[data-fp-zone-align]");
+        if (zoneAlignBtn) {
+          const item = selectedItem();
+          if (!item || item.locked || !isTapedZone(item)) return;
+          const nextAlign = zoneAlignBtn.dataset.fpZoneAlign;
+          if (!["left", "center", "right"].includes(nextAlign)) return;
+          if (getZoneLabelAlign(item) === nextAlign) return;
+          pushHistory();
+          item.labelAlign = nextAlign;
+          item.note = encodeZoneNote(item.note, nextAlign);
+          markDirty();
+          renderAll();
+          const labels = { left: "좌측끝", center: "중간", right: "우측끝" };
+          setStatus(`${item.name} 테이핑 이름 위치를 '${labels[nextAlign]}'으로 변경했습니다.`);
+          return;
+        }
+
         const moveModeBtn = event.target.closest("[data-fp-move-mode]");
         if (moveModeBtn) {
           const nextMode = moveModeBtn.dataset.fpMoveMode === "mm" ? "mm" : "cell";
@@ -3381,7 +3471,8 @@
           if (key === "angle") return rotateSelected(num);
           if (key === "w" || key === "h") return changeSize(item, key, num);
           pushHistory();
-          if (key === "name" || key === "note") item[key] = propInput.value.trim();
+          if (key === "name") item.name = propInput.value.trim();
+          else if (key === "note") item.note = isTapedZone(item) ? encodeZoneNote(propInput.value.trim(), getZoneLabelAlign(item)) : propInput.value.trim();
           else if (key === "z") item.z = clamp(num, 100, 6000);
           else if (key === "x" || key === "y") {
             item[key] = num;
@@ -3795,6 +3886,11 @@
     nudgeAxisByStep,
     findCenterSnap,
     ASSET_CATALOG,
+    TAPED_ZONE_TYPES,
+    isTapedZone,
+    getZoneLabelAlign,
+    cleanZoneNote,
+    encodeZoneNote,
     defaultPlanName,
     nextLayoutSlot,
     resolveInitialPlanKey,
