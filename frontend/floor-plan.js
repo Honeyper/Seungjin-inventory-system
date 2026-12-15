@@ -582,6 +582,7 @@
     { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
     { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
     { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
+    { type: "auto_printer_2", category: "machine", name: "자동 2호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2275, color: "#8D4759", shape: "machine", icon: "ti-cpu" },
     { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
@@ -668,6 +669,21 @@
         add({ x: bw * 0.24, y: bh * 0.22, w: bw * 0.48, h: bh * 0.56, z0: bz * 0.72, zh: bz * 0.26, color: c });
         add({ x: bw * 0.34, y: bh * 0.1, w: bw * 0.16, h: bh * 0.8, z0: bz * 0.86, zh: bz * 0.16, tone: "foil" });
       }
+      return parts;
+    }
+
+    if (item.type === "auto_printer_2") {
+      const part = (x, y, w, h, z0, zh, color) => add({
+        x: bw * x, y: bh * y, w: bw * w, h: bh * h, z0: bz * z0, zh: bz * zh, color
+      });
+      part(0, 0, 0.55, 0.56, 0.047, 0.213, "#eee8d6");
+      part(0, 0, 0.55, 0.405, 0.26, 0.6, c);
+      part(0, 0.405, 0.16, 0.155, 0.26, 0.484, c);
+      part(0.39, 0.405, 0.16, 0.155, 0.398, 0.346, c);
+      part(0, 0.405, 0.55, 0.155, 0.744, 0.116, "#eee8d6");
+      part(0.263, 0.419, 0.737, 0.094, 0.313, 0.032, "#347453");
+      part(0.263, 0.513, 0.078, 0.487, 0.313, 0.032, "#347453");
+      for (const y of [0.416, 0.516]) part(0.919, y, 0.02, 0.02, 0, 0.313, "#c4c7cc");
       return parts;
     }
 

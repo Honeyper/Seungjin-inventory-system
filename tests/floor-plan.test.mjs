@@ -728,6 +728,66 @@ test("UV 건조기 회전·세로 배치에서 투입구 조작반과 점검문,
   assert.equal(images.length, 1);
 });
 
+test("자동 2호기는 기존 자동 인쇄기와 구분되며 회전하면 전면 조작반도 함께 돌아간다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
+  const auto = ASSET_CATALOG.find(a => a.type === "auto_printer_2");
+  assert.equal(auto.name, "자동 2호기");
+  assert.equal(auto.category, "machine");
+  assert.ok(ASSET_CATALOG.some(a => a.type === "auto_printer" && a.name === "자동 인쇄기"));
+  assert.ok(build3dModelParts(auto, 180, 150, 120).some(part => part.includes(auto.color)));
+  const { draw, images, calls, layout } = textureScene();
+  const [machine] = normalizeFloorPlanLayout({
+    cols:10, rows:10, items:[{ ...auto, id:"a2", x:910, y:910, angle:90 }]
+  }).items;
+  assert.equal(machine.type, auto.type);
+  assert.equal(machine.angle, 90);
+  layout.items.push(machine);
+  draw(-45);
+  assert.equal(images[0].src, "https://example.org/app/assets/auto-2-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/auto-2-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, angle, front] of [[-45,90,true], [45,90,false], [45,0,true], [135,0,false], [-135,180,true]]) {
+    calls.length = 0;
+    machine.angle = angle;
+    draw(yaw);
+    const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
+    assert.equal(painted(2,2), front);
+    assert.equal(painted(2,326), front);
+    assert.ok(painted(406,122) && painted(2,122));
+  }
+  assert.equal(images.length, 1);
+});
+
+test("자동 2호기의 투명 덮개는 인쇄부 앞뒤에 위치하고 직각 컨베이어 두 줄은 같은 높이에서 만난다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const item = { type:"auto_printer_2", id:"a2", w:2730, h:2275, z:2275, x:910, y:910 };
+  const layout = {cols:10, rows:10, items:[item]};
+  for (const yaw of [-145, -35, 35, 145]) {
+    const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3));
+    const drive = primitives.find(p => p.textures?.front?.[1] === 326);
+    const glass = primitives.filter(p => p.alpha > 0 && p.alpha < 1 && p.pts[4].rz - p.pts[0].rz > 1);
+    assert.ok(glass.some(p => p.layer < drive.layer) && glass.some(p => p.layer > drive.layer));
+    const belts = primitives.filter(p => p.color === "#347453");
+    assert.equal(belts.length, 4);
+    const top = belts[0].pts[4].rz;
+    assert.ok(belts.every(p => Math.abs(p.pts[4].rz - top) < 1e-6));
+    const corners = belts.map(p => p.pts.slice(4));
+    // At the bend the narrower belt ends along the wider belt's edge.
+    const onEdge = (p, a, b) => Math.abs(Math.hypot(p.x-a.x, p.y-a.y)
+      + Math.hypot(p.x-b.x, p.y-b.y) - Math.hypot(a.x-b.x, a.y-b.y)) < 1e-6;
+    const joins = (a, b) => a.filter(p => b.some((q, i) => onEdge(p, q, b[(i+1)%4]))).length >= 2;
+    const touches = (a, b) => joins(a, b) || joins(b, a);
+    const neighbours = corners.map(a => corners.filter(b => a !== b && touches(a,b)).length);
+    assert.deepEqual(Array.from(neighbours).sort(), [1,1,2,2]);
+  }
+});
+
 test("신형 LED 건조기는 별도 애셋으로 저장하고 회전 시 조작판과 투입구를 함께 돌린다", async () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
