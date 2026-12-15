@@ -96,14 +96,32 @@
       }));
     }
 
+    function flashButtonDone(button) {
+      if (!button?.classList) return;
+      if (button._uxDoneTimer) clearTimeout(button._uxDoneTimer);
+      button.classList.add("is-done");
+      button._uxDoneTimer = setTimeout(() => {
+        button.classList.remove("is-done");
+        button._uxDoneTimer = 0;
+      }, 680);
+    }
+
     function updateStatus() {
       const day = current();
+      const wasRefreshing = Boolean(refresh.classList?.contains("is-loading"));
+      const isRefreshing = Boolean(day?.actualsPending);
+      const isSaving = Boolean(day?.saving);
       status.textContent = day?.message || "";
       status.dataset.error = String(Boolean(day?.error));
       save.disabled = !day?.loaded || !day.dirty || day.saving || day.error === "conflict";
+      save.classList?.toggle("is-busy", isSaving);
+      save.setAttribute?.("aria-busy", String(isSaving));
       print.disabled = !day?.loaded;
       reload.hidden = !["load", "conflict"].includes(day?.error);
-      refresh.disabled = !day?.loaded || Boolean(day.actualsPending);
+      refresh.disabled = !day?.loaded || isRefreshing;
+      refresh.classList?.toggle("is-loading", isRefreshing);
+      refresh.setAttribute?.("aria-busy", String(isRefreshing));
+      if (wasRefreshing && !isRefreshing && !day?.actualsError) flashButtonDone(refresh);
       actualsStatus.hidden = !day?.actualsError;
       actualsStatus.textContent = day?.actualsError ? "실제 입출고 내역을 불러오지 못했습니다. 실적 새로고침을 눌러 주세요." : "";
     }
@@ -384,6 +402,7 @@
         const result = await request("saveMovementPlan", { date: selectedDate, baseRevision: day.revision, revision: day.saveId, rows });
         if (result.date !== selectedDate || result.revision !== day.saveId) throw new Error("서버 저장을 확인하지 못했습니다. 다시 시도해 주세요.");
         finishSave(day, result, automatic);
+        flashButtonDone(save);
       } catch (error) {
         if (error.status === 409) markConflict(day);
         else {

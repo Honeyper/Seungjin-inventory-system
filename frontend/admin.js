@@ -5247,18 +5247,29 @@ function applyProductionAutoPlan() {
 }
 
 async function syncProductionPlanOrders() {
-  if (syncProductionPlanButton) syncProductionPlanButton.disabled = true;
+  if (syncProductionPlanButton) {
+    syncProductionPlanButton.disabled = true;
+    syncProductionPlanButton.classList.add("is-loading");
+    syncProductionPlanButton.setAttribute("aria-busy", "true");
+  }
   const currentJobs = state.productionPlanJobs.map((job) => ({ ...job }));
+  let synced = false;
   try {
     const [, , staffLoaded] = await Promise.all([loadPurchaseOrders(), ensureProductsLoaded(), loadProductionPlanStaff({force:true})]);
     state.productionPlanJobs = buildProductionPlanJobs({ preserve: currentJobs });
     renderProductionPlan();
+    synced = true;
     const message = staffLoaded === false && window.SeungjinDataGateway?.canRead("getProductionPlanStaff")
       ? "발주 정보를 불러왔습니다. 직원 목록은 다시 새로고침해주세요." : "발주 정보를 새로 불러왔습니다.";
     if (productionPlanStatus) productionPlanStatus.textContent = message;
     showToast(message);
   } finally {
-    if (syncProductionPlanButton) syncProductionPlanButton.disabled = false;
+    if (syncProductionPlanButton) {
+      syncProductionPlanButton.disabled = false;
+      syncProductionPlanButton.classList.remove("is-loading");
+      syncProductionPlanButton.setAttribute("aria-busy", "false");
+      if (synced && typeof flashRefreshButtonDone === "function") flashRefreshButtonDone(syncProductionPlanButton);
+    }
   }
 }
 
@@ -5314,6 +5325,7 @@ function saveProductionPlanDraft() {
       productionPlanStatus.dataset.type = "success";
     }
     showToast("생산계획을 저장했습니다.", { type: "success" });
+    if (typeof flashRefreshButtonDone === "function") flashRefreshButtonDone(saveProductionPlanButton);
     return true;
   } catch (error) {
     if (productionPlanStatus) {

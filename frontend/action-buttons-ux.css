@@ -1,27 +1,83 @@
-/* Seungjin White-Mood Tactile Action Buttons (Lucian #403 / #432 motion language) */
+/* Seungjin White-Mood Global Tactile Action Buttons (Lucian #403 / #432 / #317 motion language) */
 :root {
   --ux-btn-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ux-btn-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 
-/* Base tactile spring polish for primary / secondary / modal actions */
+/* =========================================================
+   1. Shared Tactile Spring Physics (All Admin Pages & Modals)
+   ========================================================= */
 .primary-action,
 .secondary-action,
-.primary-modal-action {
-  border-radius: 10px;
+.primary-modal-action,
+.secondary-modal-action,
+.primary-button,
+.production-plan-button,
+.production-plan-today,
+.production-plan-date-control > button,
+.movement-date-trigger,
+.movement-plan-views button,
+.shipping-row-button,
+.row-action,
+.backup-notification-refresh,
+.inbound-time-now-button,
+.add-remainder-button,
+.inventory-audit-detail-button,
+.stock-product-create-button,
+.picker-create-product,
+.common-shipping-submit,
+.product-image-remove-button,
+.fp-btn {
   transition:
     transform 360ms var(--ux-btn-spring),
     box-shadow 220ms var(--ux-btn-ease),
     background 220ms var(--ux-btn-ease),
+    background-color 200ms var(--ux-btn-ease),
     border-color 200ms var(--ux-btn-ease),
     color 180ms var(--ux-btn-ease),
     opacity 180ms var(--ux-btn-ease);
 }
 
-.primary-action {
+.primary-action:focus-visible,
+.secondary-action:focus-visible,
+.primary-modal-action:focus-visible,
+.secondary-modal-action:focus-visible,
+.primary-button:focus-visible,
+.production-plan-button:focus-visible,
+.production-plan-today:focus-visible,
+.production-plan-date-control > button:focus-visible,
+.movement-date-trigger:focus-visible,
+.movement-plan-views button:focus-visible,
+.shipping-row-button:focus-visible,
+.row-action:focus-visible,
+.backup-notification-refresh:focus-visible,
+.inbound-time-now-button:focus-visible,
+.add-remainder-button:focus-visible,
+.inventory-audit-detail-button:focus-visible,
+.stock-product-create-button:focus-visible,
+.picker-create-product:focus-visible,
+.common-shipping-submit:focus-visible,
+.product-image-remove-button:focus-visible,
+.fp-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* =========================================================
+   2. Primary CTA Buttons (Navy Depth + Diagonal Sheen + Spring Press)
+   ========================================================= */
+.primary-action,
+.primary-modal-action:not(.shipping-cancel-confirm-button),
+.primary-button,
+.production-plan-button.primary,
+.shipping-row-button.primary,
+.common-shipping-submit,
+.fp-btn.primary {
   position: relative;
   overflow: hidden;
-  border-radius: 11px;
+  border: 0;
+  border-radius: 10px;
+  color: #ffffff;
   background: linear-gradient(180deg, #103d8a 0%, #082a62 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
@@ -29,14 +85,20 @@
     0 2px 5px -1px rgba(8, 42, 98, 0.16);
 }
 
-.primary-action::before {
+.primary-action::before,
+.primary-modal-action:not(.shipping-cancel-confirm-button)::before,
+.primary-button::before,
+.production-plan-button.primary::before,
+.shipping-row-button.primary::before,
+.common-shipping-submit::before,
+.fp-btn.primary::before {
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(
     112deg,
     transparent 24%,
-    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.17) 50%,
     transparent 76%
   );
   transform: translateX(-115%);
@@ -44,8 +106,15 @@
   pointer-events: none;
 }
 
-.primary-action:hover:not(:disabled) {
+.primary-action:hover:not(:disabled),
+.primary-modal-action:not(.shipping-cancel-confirm-button):hover:not(:disabled),
+.primary-button:hover:not(:disabled),
+.production-plan-button.primary:hover:not(:disabled),
+.shipping-row-button.primary:hover:not(:disabled),
+.common-shipping-submit:hover:not(:disabled),
+.fp-btn.primary:hover:not(:disabled) {
   transform: translateY(-1.5px);
+  color: #ffffff;
   background: linear-gradient(180deg, #1549a0 0%, #0a3172 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
@@ -53,32 +122,81 @@
     0 3px 8px -2px rgba(37, 99, 235, 0.22);
 }
 
-.primary-action:hover:not(:disabled)::before {
+.primary-action:hover:not(:disabled)::before,
+.primary-modal-action:not(.shipping-cancel-confirm-button):hover:not(:disabled)::before,
+.primary-button:hover:not(:disabled)::before,
+.production-plan-button.primary:hover:not(:disabled)::before,
+.shipping-row-button.primary:hover:not(:disabled)::before,
+.common-shipping-submit:hover:not(:disabled)::before,
+.fp-btn.primary:hover:not(:disabled)::before {
   transform: translateX(115%);
 }
 
-.primary-action:active:not(:disabled) {
+.primary-action:active:not(:disabled),
+.primary-modal-action:active:not(:disabled),
+.primary-button:active:not(:disabled),
+.production-plan-button.primary:active:not(:disabled),
+.shipping-row-button.primary:active:not(:disabled),
+.common-shipping-submit:active:not(:disabled),
+.fp-btn.primary:active:not(:disabled) {
   transform: scale(0.97, 0.95);
   transition-duration: 90ms;
 }
 
-.primary-action:focus-visible,
-.secondary-action:focus-visible,
-.primary-modal-action:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
+/* Primary Busy & Done States (e.g. 생산계획 / 입출고 계획 저장) */
+.production-plan-button.primary.is-busy,
+.production-plan-button.primary.is-busy:disabled {
+  opacity: 1;
+  cursor: progress;
+  transform: none;
+  background: linear-gradient(125deg, #1e40af 0%, #2563eb 50%, #1d4ed8 100%);
+  background-size: 200% 200%;
+  animation: ux-btn-bg-flow 1.8s ease-in-out infinite;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 8px 18px -10px rgba(37, 99, 235, 0.62);
 }
 
-.secondary-action {
-  background: #ffffff;
+.production-plan-button.primary.is-done,
+.production-plan-button.primary.is-done:hover:not(:disabled) {
+  background: linear-gradient(180deg, #14b082 0%, #0f946c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 10px 20px -12px rgba(17, 156, 114, 0.6);
+}
+
+/* =========================================================
+   3. Secondary / White-Surface Action Buttons
+   ========================================================= */
+.secondary-action,
+.secondary-modal-action,
+.production-plan-button.secondary,
+.shipping-row-button.secondary,
+.backup-notification-refresh,
+.inventory-audit-detail-button,
+.stock-product-create-button,
+.picker-create-product {
+  border-radius: 10px;
   border: 1px solid rgba(15, 34, 64, 0.13);
+  background: #ffffff;
   color: #172234;
   box-shadow:
     0 1px 2px rgba(15, 42, 98, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-.secondary-action:hover:not(:disabled) {
+.secondary-action:hover:not(:disabled),
+.secondary-modal-action:hover:not(:disabled),
+.production-plan-button.secondary:hover:not(:disabled),
+.shipping-row-button.secondary:hover:not(:disabled),
+.backup-notification-refresh:hover:not(:disabled),
+.inventory-audit-detail-button:hover:not(:disabled),
+.stock-product-create-button:hover:not(:disabled),
+.picker-create-product:hover:not(:disabled),
+.row-action:hover:not(:disabled),
+.inbound-time-now-button:hover:not(:disabled),
+.add-remainder-button:hover:not(:disabled),
+.fp-btn:not(.primary):not(.danger):hover:not(:disabled) {
   transform: translateY(-1px);
   border-color: rgba(37, 99, 235, 0.34);
   background: #f6faff;
@@ -88,13 +206,136 @@
     0 1px 3px rgba(15, 42, 98, 0.05);
 }
 
-.secondary-action:active:not(:disabled) {
+.secondary-action:active:not(:disabled),
+.secondary-modal-action:active:not(:disabled),
+.production-plan-button.secondary:active:not(:disabled),
+.shipping-row-button.secondary:active:not(:disabled),
+.backup-notification-refresh:active:not(:disabled),
+.inventory-audit-detail-button:active:not(:disabled),
+.stock-product-create-button:active:not(:disabled),
+.picker-create-product:active:not(:disabled),
+.row-action:active:not(:disabled),
+.inbound-time-now-button:active:not(:disabled),
+.add-remainder-button:active:not(:disabled),
+.product-image-remove-button:active:not(:disabled),
+.fp-btn:active:not(:disabled) {
   transform: scale(0.97, 0.95);
   transition-duration: 90ms;
 }
 
+.product-image-remove-button:hover:not(:disabled),
+.fp-btn.danger:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.production-plan-button {
+  min-height: 2.5rem;
+  padding: 0 14px;
+  gap: 7px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.production-plan-button i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 420ms var(--ux-btn-spring);
+}
+
+/* Subtle icon micro-motion on hover */
+.production-plan-button:hover:not(:disabled) .ti-plus,
+.secondary-action:hover:not(:disabled) .ti-plus,
+.primary-action:hover:not(:disabled) .ti-plus {
+  transform: rotate(90deg);
+}
+
+.production-plan-button:hover:not(:disabled) .ti-printer,
+.production-plan-button:hover:not(:disabled) .ti-device-floppy,
+.production-plan-button:hover:not(:disabled) .ti-calendar {
+  transform: translateY(-1px) scale(1.08);
+}
+
 /* =========================================================
-   Inbound Submit CTA (#inboundSubmitButton)
+   4. Work Management Date Controls & View Segmented Switch
+      (생산계획 · 입출고 계획)
+   ========================================================= */
+.production-plan-date-control > button,
+.production-plan-date-control .production-plan-today,
+.production-plan-date-control .movement-date-trigger {
+  border-radius: 10px;
+  border: 1px solid rgba(15, 34, 64, 0.13);
+  background: #ffffff;
+  color: #172234;
+  box-shadow: 0 1px 2px rgba(15, 42, 98, 0.04);
+}
+
+.production-plan-date-control > button:hover:not(:disabled),
+.production-plan-date-control .production-plan-today:hover:not(:disabled),
+.production-plan-date-control .movement-date-trigger:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.34);
+  background: #f6faff;
+  color: #082a62;
+  box-shadow: 0 5px 12px -9px rgba(37, 99, 235, 0.34);
+}
+
+.production-plan-date-control > button:active:not(:disabled),
+.production-plan-date-control .production-plan-today:active:not(:disabled),
+.production-plan-date-control .movement-date-trigger:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-duration: 90ms;
+}
+
+.production-plan-date-control > button i {
+  display: inline-block;
+  transition: transform 340ms var(--ux-btn-spring);
+}
+
+.production-plan-date-control > button:hover:not(:disabled) .ti-chevron-left {
+  transform: translateX(-1.5px);
+}
+
+.production-plan-date-control > button:hover:not(:disabled) .ti-chevron-right {
+  transform: translateX(1.5px);
+}
+
+.movement-plan-views {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 34, 64, 0.1);
+  background: #f1f5fb;
+}
+
+.movement-plan-views button {
+  min-height: 2.15rem;
+  padding: 0 13px;
+  border-radius: 9px;
+  color: #526075;
+  font-weight: 600;
+}
+
+.movement-plan-views button:hover:not([aria-pressed="true"]) {
+  color: #082a62;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.movement-plan-views button[aria-pressed="true"] {
+  color: #082a62;
+  background: #ffffff;
+  box-shadow:
+    0 2px 6px -2px rgba(15, 42, 98, 0.16),
+    0 0 0 1px rgba(15, 34, 64, 0.07);
+}
+
+.movement-plan-views button:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+
+/* =========================================================
+   5. Inbound Submit CTA (#inboundSubmitButton)
    ========================================================= */
 .inbound-submit.ux-action-btn {
   position: relative;
@@ -123,7 +364,6 @@
   }
 }
 
-/* Animated bottom progress bar when uploading / saving */
 .inbound-submit.ux-action-btn::after {
   content: "";
   position: absolute;
@@ -222,7 +462,6 @@
     letter-spacing 180ms var(--ux-btn-ease);
 }
 
-/* Busy / Uploading state — rich animated blue, crisp spinner, never wraps awkwardly */
 .inbound-submit.ux-action-btn.is-busy,
 .inbound-submit.ux-action-btn.is-busy:disabled {
   opacity: 1;
@@ -262,7 +501,6 @@
   letter-spacing: -0.025em;
 }
 
-/* Success state — Lucian #403 mint checkmark draw */
 .inbound-submit.ux-action-btn.is-ok,
 .inbound-submit.ux-action-btn.is-ok:hover:not(:disabled) {
   opacity: 1;
@@ -296,7 +534,6 @@
   font-size: 0.85rem;
 }
 
-/* Validation error shake (Lucian #403 rhythm) */
 .inbound-submit.ux-action-btn.is-err {
   animation: ux-btn-shake 440ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
   box-shadow:
@@ -306,7 +543,7 @@
 }
 
 /* =========================================================
-   Refined White-Mood Refresh Buttons (#refreshInboundListButton & friends)
+   6. Unified Refresh Buttons (All Views: 입고 · 발주 · 재고 · 생산계획 · 입출고 계획 · 알림)
    ========================================================= */
 .compact-action,
 .inventory-refresh-button,
@@ -356,12 +593,17 @@
 }
 
 .inventory-refresh-button svg,
-#refreshPurchaseOrdersButton .ti-refresh {
+#refreshPurchaseOrdersButton .ti-refresh,
+.production-plan-button .ti-refresh,
+.backup-notification-refresh .ti-refresh {
+  display: inline-block;
   transition: transform 460ms var(--ux-btn-spring);
 }
 
 .inventory-refresh-button:hover:not(:disabled) svg,
-#refreshPurchaseOrdersButton:hover:not(:disabled) .ti-refresh {
+#refreshPurchaseOrdersButton:hover:not(:disabled) .ti-refresh,
+.production-plan-button:hover:not(:disabled) .ti-refresh,
+.backup-notification-refresh:hover:not(:disabled) .ti-refresh {
   transform: rotate(90deg);
 }
 
@@ -370,7 +612,11 @@
 .inventory-refresh-button.is-loading,
 .inventory-refresh-button.is-loading:disabled,
 #refreshPurchaseOrdersButton.is-loading,
-#refreshPurchaseOrdersButton.is-loading:disabled {
+#refreshPurchaseOrdersButton.is-loading:disabled,
+.production-plan-button.secondary.is-loading,
+.production-plan-button.secondary.is-loading:disabled,
+.backup-notification-refresh.is-loading,
+.backup-notification-refresh.is-loading:disabled {
   opacity: 1;
   cursor: progress;
   transform: none;
@@ -388,13 +634,17 @@
 
 .compact-action.is-loading .refresh-action-icon svg,
 .inventory-refresh-button.is-loading svg,
-#refreshPurchaseOrdersButton.is-loading .ti-refresh {
+#refreshPurchaseOrdersButton.is-loading .ti-refresh,
+.production-plan-button.is-loading .ti-refresh,
+.backup-notification-refresh.is-loading .ti-refresh {
   animation: ux-btn-spin 720ms linear infinite;
 }
 
 .compact-action.is-done,
 .inventory-refresh-button.is-done,
-#refreshPurchaseOrdersButton.is-done {
+#refreshPurchaseOrdersButton.is-done,
+.production-plan-button.secondary.is-done,
+.backup-notification-refresh.is-done {
   border-color: rgba(17, 156, 114, 0.34);
   background: #f0fdf8;
   color: #0f7656;
@@ -456,7 +706,27 @@
   .primary-action,
   .secondary-action,
   .primary-modal-action,
+  .secondary-modal-action,
+  .primary-button,
+  .production-plan-button,
+  .production-plan-button i,
+  .production-plan-today,
+  .production-plan-date-control > button,
+  .production-plan-date-control > button i,
+  .movement-date-trigger,
+  .movement-plan-views button,
+  .shipping-row-button,
+  .row-action,
+  .backup-notification-refresh,
+  .backup-notification-refresh .ti-refresh,
+  .fp-btn,
   .primary-action::before,
+  .primary-modal-action::before,
+  .primary-button::before,
+  .production-plan-button.primary::before,
+  .shipping-row-button.primary::before,
+  .common-shipping-submit::before,
+  .fp-btn.primary::before,
   .inbound-submit.ux-action-btn,
   .inbound-submit.ux-action-btn::after,
   .inbound-submit.ux-action-btn .ux-btn-visual,
