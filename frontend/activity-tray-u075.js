@@ -9,6 +9,26 @@
     "ping"
   ]);
 
+  // Only genuinely heavy full-dataset reads should surface the bottom-right activity tray.
+  // Routine list reads, tab switches, and background/incremental polls stay quiet.
+  const HEAVY_READ_ACTIONS = new Set([
+    "getInventoryDashboard",
+    "getMobileInventory"
+  ]);
+
+  const HEAVY_LOAD_DELAY_MS = 1000;
+  const SLOW_SAVE_DELAY_MS = 2500;
+
+  function isIncrementalOrScopedRead(payload) {
+    if (!payload || typeof payload !== "object") return false;
+    if (payload.silent === true || payload.background === true) return true;
+    if (payload.allowInventoryDelta === true || payload.deltaSinceVersion != null) return true;
+    if (payload.knownVersion != null || payload.since != null) return true;
+    if (payload.scope && payload.scope !== "all" && payload.scope !== "full") return true;
+    if (payload.productId || (Array.isArray(payload.managementIds) && payload.managementIds.length)) return true;
+    return false;
+  }
+
   const ACTION_META = {
     uploadInboundInvoice: { label: "거래명세서 업로드", badge: "IMG", kind: "upload", color: "linear-gradient(140deg,#7B61FF,#2563EB)" },
     uploadInboundDefectPhotos: { label: "입고 불량 사진 업로드", badge: "IMG", kind: "upload", color: "linear-gradient(140deg,#8E4EC6,#3D8BFF)" },
@@ -71,19 +91,33 @@
         badge: extractExtBadge(first, base?.badge || "IMG"),
         kind: "upload",
         color: base?.color || "linear-gradient(140deg,#7B61FF,#2563EB)",
-        immediate: true
+        immediate: true,
+        delayMs: 0
       };
     }
-    if (base) {
-      return { ...base, immediate: false };
+
+    const isRead = base ? base.kind === "load" : (action.startsWith("get") || action.startsWith("list"));
+    if (isRead) {
+      if (!HEAVY_READ_ACTIONS.has(action) || isIncrementalOrScopedRead(payload)) {
+        return null;
+      }
+      return {
+        ...(base || { label: "데이터 불러오는 중", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" }),
+        immediate: false,
+        delayMs: HEAVY_LOAD_DELAY_MS
+      };
     }
-    const isRead = action.startsWith("get");
+
+    if (base) {
+      return { ...base, immediate: false, delayMs: SLOW_SAVE_DELAY_MS };
+    }
     return {
-      label: isRead ? "데이터 불러오는 중" : "변경 사항 저장 중",
-      badge: isRead ? "DATA" : "SAVE",
-      kind: isRead ? "load" : "save",
-      color: isRead ? "linear-gradient(140deg,#3D8BFF,#2563EB)" : "linear-gradient(140deg,#082A62,#2563EB)",
-      immediate: false
+      label: "변경 사항 저장 중",
+      badge: "SAVE",
+      kind: "save",
+      color: "linear-gradient(140deg,#082A62,#2563EB)",
+      immediate: false,
+      delayMs: SLOW_SAVE_DELAY_MS
     };
   }
 
@@ -297,7 +331,7 @@
       const anyActive = visibleTasks.some((t) => t.state === "up");
       const anyBad = visibleTasks.some((t) => t.state === "bad");
       if (anyActive || anyBad || isHovered) return;
-      hideTimer = global.setTimeout(() => dismiss(), prefersReducedMotion() ? 700 : 1650);
+      hideTimer = global.setTimeout(() => dismiss(), prefersReducedMotion() ? 650 : 1150);
     }
 
     function loop(now) {
@@ -396,6 +430,23 @@
         root?.classList.remove("is-done", "is-err");
       }
 
+      // Avoid duplicate active rows for the same heavy load action
+      if (options.kind === "load" && options.action) {
+        const existing = tasks.find((t) => t.action === options.action && t.state === "up");
+        if (existing) {
+          return {
+            done: (doneLabel) => completeTask(existing, doneLabel),
+            fail: () => failTask(existing),
+            setProgress: (ratio) => {
+              if (existing.state !== "up") return;
+              existing.manualProgress = true;
+              existing.p = Math.max(existing.p, Math.min(0.98, Number(ratio) || 0));
+              if (existing.shown) paint();
+            }
+          };
+        }
+      }
+
       const task = {
         id: nextId++,
         action: options.action || "",
@@ -419,7 +470,7 @@
       if (options.immediate) {
         revealTask(task);
       } else {
-        const delayMs = Number.isFinite(options.delayMs) ? options.delayMs : 220;
+        const delayMs = Number.isFinite(options.delayMs) ? options.delayMs : HEAVY_LOAD_DELAY_MS;
         task.revealTimer = global.setTimeout(() => {
           task.revealTimer = null;
           if (task.state === "up") revealTask(task);

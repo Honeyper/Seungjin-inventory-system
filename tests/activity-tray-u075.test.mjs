@@ -42,9 +42,19 @@ test("SeungjinActivityU075가 업로드·로딩 라벨을 분류하고 백그라
   const api = sandbox.SeungjinActivityU075;
   assert.ok(api);
 
-  // Silent background polls return null
+  // Silent background polls & routine small list reads return null (no spammy popups)
   assert.equal(api.describeAction("getInventoryVersion", {}), null);
   assert.equal(api.describeAction("getServerUsage", {}), null);
+  assert.equal(api.describeAction("getTodayInbounds", {}), null);
+  assert.equal(api.describeAction("getProducts", {}), null);
+  assert.equal(api.describeAction("getPurchaseOrders", {}), null);
+  assert.equal(api.describeAction("listFloorPlans", {}), null);
+  assert.equal(api.describeAction("getProductionPlanStaff", {}), null);
+
+  // Incremental delta or narrow scoped reads stay silent even for heavy endpoints
+  assert.equal(api.describeAction("getInventoryDashboard", { allowInventoryDelta: true, deltaSinceVersion: 12 }), null);
+  assert.equal(api.describeAction("getMobileInventory", { scope: "lots", managementIds: ["IN-1"] }), null);
+  assert.equal(api.describeAction("getMobileInventory", { scope: "overview", productId: "P-1" }), null);
 
   // File upload shows immediately with filename & extension badge
   const up = api.describeAction("uploadInboundInvoice", { invoiceFile: { name: "거래명세서.png" } });
@@ -60,9 +70,16 @@ test("SeungjinActivityU075가 업로드·로딩 라벨을 분류하고 백그라
   assert.equal(multi.label, "a.jpg 외 2개");
   assert.equal(multi.badge, "JPG");
 
-  // Data read uses delayed reveal (immediate: false)
+  // Full heavy dataset read uses long delayed reveal (1000ms) so fast reads never flash
   const load = api.describeAction("getInventoryDashboard", {});
   assert.equal(load.label, "재고 현황 불러오기");
   assert.equal(load.kind, "load");
   assert.equal(load.immediate, false);
+  assert.equal(load.delayMs, 1000);
+
+  // Saves only surface when genuinely slow (2500ms)
+  const save = api.describeAction("createInbound", {});
+  assert.equal(save.kind, "save");
+  assert.equal(save.immediate, false);
+  assert.equal(save.delayMs, 2500);
 });
