@@ -249,6 +249,24 @@
     return { x: nextX, y: nextY, snapX, snapY };
   }
 
+  function moveItemsByDelta(items, selectedSet, dxMm, dyMm, floorW, floorH) {
+    const dx = Math.round(Number(dxMm) || 0);
+    const dy = Math.round(Number(dyMm) || 0);
+    if (!dx && !dy) return { movedCount: 0, items };
+    let movedCount = 0;
+    const nextItems = items.map((item) => {
+      if (!selectedSet.has(item.id) || item.locked) return item;
+      const next = { ...item, x: item.x + dx, y: item.y + dy };
+      place(next, floorW, floorH);
+      if (next.x !== item.x || next.y !== item.y) {
+        movedCount += 1;
+        return next;
+      }
+      return item;
+    });
+    return { movedCount, items: nextItems };
+  }
+
   function findItemsInSelectionBox(items, boxMm) {
     if (!Array.isArray(items) || !boxMm) return [];
     const minX = Math.min(boxMm.x1, boxMm.x2);
@@ -2335,6 +2353,14 @@
             <div>선택된 항목: <strong>${picked.length}개</strong>${lockedCount ? ` (잠금 ${lockedCount}개)` : ""}</div>
             <div>이동 가능: <strong>${unlockedCount}개</strong> · 드래그/방향키로 함께 이동</div>
           </div>
+          <form class="fp-form-group fp-move-group" data-fp-move-form>
+            <label for="fpMoveDx">위치 이동 (mm) <small>+우/하 · -좌/상</small></label>
+            <div class="fp-move-row">
+              <input id="fpMoveDx" class="fp-input" type="number" step="1" placeholder="X 이동" aria-label="X 위치 이동 (mm)" data-fp-move-dx />
+              <input id="fpMoveDy" class="fp-input" type="number" step="1" placeholder="Y 이동" aria-label="Y 위치 이동 (mm)" data-fp-move-dy />
+              <button type="submit" class="fp-btn primary" ${unlockedCount ? "" : "disabled"}>이동</button>
+            </div>
+          </form>
           <div class="fp-form-group">
             <label>일괄 색상 변경</label>
             <div class="fp-swatches">
@@ -2453,6 +2479,14 @@
             <input id="fpItemAngle" class="fp-input" type="number" step="1" value="${item.angle || 0}" data-fp-prop="angle" />
           </div>
         </div>
+        <form class="fp-form-group fp-move-group" data-fp-move-form>
+          <label for="fpMoveDx">위치 이동 (mm) <small>+우/하 · -좌/상</small></label>
+          <div class="fp-move-row">
+            <input id="fpMoveDx" class="fp-input" type="number" step="1" placeholder="X 이동" aria-label="X 위치 이동 (mm)" data-fp-move-dx />
+            <input id="fpMoveDy" class="fp-input" type="number" step="1" placeholder="Y 이동" aria-label="Y 위치 이동 (mm)" data-fp-move-dy />
+            <button type="submit" class="fp-btn primary">이동</button>
+          </div>
+        </form>
         <div class="fp-form-group">
           <label>색상</label>
           <div class="fp-swatches">
@@ -2846,6 +2880,38 @@
       }, { passive: false });
 
       rootEl.addEventListener("submit", (event) => {
+        const moveForm = event.target.closest("[data-fp-move-form]");
+        if (moveForm) {
+          event.preventDefault();
+          const picked = selectedItems();
+          if (!picked.length) return;
+          const dxInput = moveForm.querySelector("[data-fp-move-dx]");
+          const dyInput = moveForm.querySelector("[data-fp-move-dy]");
+          const dx = Math.round(Number(dxInput?.value) || 0);
+          const dy = Math.round(Number(dyInput?.value) || 0);
+          if (!dx && !dy) {
+            setStatus("이동할 X 또는 Y 값(mm)을 입력해 주세요.");
+            return;
+          }
+          const result = moveItemsByDelta(layout.items, selectedIds, dx, dy, layout.cols * GRID_MM, layout.rows * GRID_MM);
+          if (!result.movedCount) {
+            setStatus("도면 경계에 닿았거나 잠겨 있어 이동할 수 없습니다.");
+            return;
+          }
+          pushHistory();
+          layout.items = result.items;
+          markDirty();
+          renderAll();
+          const dxLabel = dx ? `X ${dx > 0 ? `+${dx}` : dx}mm` : "";
+          const dyLabel = dy ? `Y ${dy > 0 ? `+${dy}` : dy}mm` : "";
+          const deltaText = [dxLabel, dyLabel].filter(Boolean).join(", ");
+          setStatus(
+            result.movedCount > 1
+              ? `선택한 ${result.movedCount}개 항목을 ${deltaText} 이동했습니다.`
+              : `${picked[0].name}을(를) ${deltaText} 이동했습니다.`
+          );
+          return;
+        }
         const newForm = event.target.closest("[data-fp-save-new-form]");
         if (!newForm) return;
         event.preventDefault();
@@ -3592,6 +3658,7 @@
     computeZoomPan,
     computeEdgeResize,
     computeDragMove,
+    moveItemsByDelta,
     findItemsInSelectionBox,
     computeItemLabelLayout,
     buildPrintDocumentHtml,

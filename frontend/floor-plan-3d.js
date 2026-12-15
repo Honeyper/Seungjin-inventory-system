@@ -2100,19 +2100,20 @@
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Architectural floor grid lines
+    // Architectural floor grid lines (uniform 1-cell 455mm grid matching 2D, with 5-cell major lines)
     ctx.save();
     ctx.clip();
-    const step = layout.cols > 50 || layout.rows > 50 ? 2 : 1;
     ctx.beginPath();
-    for (let c = step; c < layout.cols; c += step) {
+    for (let c = 1; c < layout.cols; c += 1) {
+      if (c % 5 === 0) continue;
       const xMm = c * GRID_MM;
       const a = camera.project(xMm, 0, 0);
       const b = camera.project(xMm, fh, 0);
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
-    for (let r = step; r < layout.rows; r += step) {
+    for (let r = 1; r < layout.rows; r += 1) {
+      if (r % 5 === 0) continue;
       const yMm = r * GRID_MM;
       const a = camera.project(0, yMm, 0);
       const b = camera.project(fw, yMm, 0);
@@ -2123,7 +2124,7 @@
     ctx.lineWidth = clamp(0.75 * camera.zoom, 0.5, 1);
     ctx.stroke();
 
-    // Subtle 5-cell major grid lines
+    // Crisp 5-cell major grid lines (aligned cleanly to 1-cell grid)
     ctx.beginPath();
     for (let c = 5; c < layout.cols; c += 5) {
       const xMm = c * GRID_MM;
@@ -2139,7 +2140,7 @@
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
-    ctx.strokeStyle = "rgba(100, 116, 139, 0.20)";
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
     ctx.lineWidth = clamp(0.95 * camera.zoom, 0.6, 1.2);
     ctx.stroke();
     ctx.restore();

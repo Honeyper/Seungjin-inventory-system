@@ -1224,4 +1224,43 @@ test("사무실 3D 모델은 창문·유리문 없이 4면 단색 벽으로 렌�
       assert.ok(monitors[i].layer > tabletops[i].layer && monitors[i].layer < nearWalls[0].layer);
     }
   }
+
+  // 4) 3D floor grid always draws uniform 1-cell lines (even when cols > 50 like 65x41) without 2-vs-5 half-cell mismatch
+  const fp3dSrc = fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8");
+  assert.doesNotMatch(fp3dSrc, /layout\.cols\s*>\s*50\s*\|\|\s*layout\.rows\s*>\s*50\s*\?\s*2\s*:\s*1/);
+  assert.match(fp3dSrc, /for\s*\(let c = 1; c < layout\.cols; c \+= 1\)\s*\{\s*if \(c % 5 === 0\) continue;/);
+});
+
+test("인스펙터 위치 이동(ΔX·ΔY) 입력으로 단일·다중 선택 애셋을 경계 내에서 정확히 상대 이동할 수 있다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { moveItemsByDelta } = sandbox.SeungjinFloorPlan;
+
+  const items = [
+    { id: "a", x: 1000, y: 2000, w: 700, h: 700, angle: 0, locked: false },
+    { id: "b", x: 3000, y: 4000, w: 910, h: 910, angle: 0, locked: true },
+    { id: "c", x: 5000, y: 6000, w: 1365, h: 910, angle: 0, locked: false }
+  ];
+
+  // Single-item positive & negative relative delta
+  const res1 = moveItemsByDelta(items, new Set(["a"]), 500, -350, 14560, 10010);
+  assert.equal(res1.movedCount, 1);
+  assert.equal(res1.items[0].x, 1500);
+  assert.equal(res1.items[0].y, 1650);
+  assert.equal(res1.items[2].x, 5000);
+
+  // Multi-select moves unlocked items while skipping locked item and clamping at boundary
+  const res2 = moveItemsByDelta(items, new Set(["a", "b", "c"]), -1500, 5000, 14560, 10010);
+  assert.equal(res2.movedCount, 2);
+  assert.equal(res2.items[0].x, 0);
+  assert.equal(res2.items[0].y, 7000);
+  assert.equal(res2.items[1].x, 3000);
+  assert.equal(res2.items[1].y, 4000);
+  assert.equal(res2.items[2].x, 3500);
+  assert.equal(res2.items[2].y, 10010 - 910);
+
+  // UI wires data-fp-move-form, data-fp-move-dx, data-fp-move-dy
+  assert.match(fpJs, /data-fp-move-form/);
+  assert.match(fpJs, /data-fp-move-dx/);
+  assert.match(fpJs, /data-fp-move-dy/);
 });
