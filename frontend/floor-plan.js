@@ -1,6 +1,7 @@
 /* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
 (function initSeungjinFloorPlan(global) {
   const GRID_MM = 455;
+  const QUARTER_GRID_MM = GRID_MM / 4;
   const FINE_STEP_MM = 150;
   const BASE_CELL_PX = 20;
   const MIN_ZOOM = 0.25;
@@ -223,30 +224,57 @@
     const rawY = clamp(original.y + dyMm, 0, maxY);
 
     if (useGridSnap) {
-      const nextX = clamp(snapValue(rawX, GRID_MM), 0, maxX);
-      const nextY = clamp(snapValue(rawY, GRID_MM), 0, maxY);
+      let nextX = clamp(snapValue(rawX, GRID_MM), 0, maxX);
+      let nextY = clamp(snapValue(rawY, GRID_MM), 0, maxY);
       let snapX = null;
       let snapY = null;
+      let snapXKind = null;
+      let snapYKind = null;
       if (useAlignGuides) {
-        const aligned = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 2);
-        snapX = aligned.snapX;
-        snapY = aligned.snapY;
+        const centerSnap = findCenterSnap({ ...box, x: rawX, y: rawY }, others, floorW, floorH, 80);
+        const gridAligned = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 2);
+        if (centerSnap.snapX !== null && (centerSnap.x !== nextX || gridAligned.snapX === null)) {
+          nextX = clamp(centerSnap.x, 0, maxX);
+          snapX = centerSnap.snapX;
+          snapXKind = "center";
+        } else if (gridAligned.snapX !== null) {
+          snapX = gridAligned.snapX;
+          snapXKind = gridAligned.snapXKind;
+        }
+        if (centerSnap.snapY !== null && (centerSnap.y !== nextY || gridAligned.snapY === null)) {
+          nextY = clamp(centerSnap.y, 0, maxY);
+          snapY = centerSnap.snapY;
+          snapYKind = "center";
+        } else if (gridAligned.snapY !== null) {
+          snapY = gridAligned.snapY;
+          snapYKind = gridAligned.snapYKind;
+        }
       }
-      return { x: nextX, y: nextY, snapX, snapY };
+      return { x: nextX, y: nextY, snapX, snapY, snapXKind, snapYKind };
     }
 
     let nextX = rawX;
     let nextY = rawY;
     let snapX = null;
     let snapY = null;
+    let snapXKind = null;
+    let snapYKind = null;
     if (useAlignGuides) {
-      const snapped = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 120);
-      if (snapped.snapX !== null) { nextX = snapped.x; snapX = snapped.snapX; }
-      if (snapped.snapY !== null) { nextY = snapped.y; snapY = snapped.snapY; }
+      const snapped = findSmartSnap({ ...box, x: nextX, y: nextY }, others, floorW, floorH, 90);
+      if (snapped.snapX !== null) {
+        nextX = clamp(Math.round(snapped.x), 0, maxX);
+        snapX = snapped.snapX;
+        snapXKind = snapped.snapXKind;
+      }
+      if (snapped.snapY !== null) {
+        nextY = clamp(Math.round(snapped.y), 0, maxY);
+        snapY = snapped.snapY;
+        snapYKind = snapped.snapYKind;
+      }
     }
-    nextX = snapX === null ? clamp(snapValue(nextX, FINE_STEP_MM), 0, maxX) : nextX;
-    nextY = snapY === null ? clamp(snapValue(nextY, FINE_STEP_MM), 0, maxY) : nextY;
-    return { x: nextX, y: nextY, snapX, snapY };
+    nextX = snapX === null ? clamp(snapValue(rawX, QUARTER_GRID_MM), 0, maxX) : nextX;
+    nextY = snapY === null ? clamp(snapValue(rawY, QUARTER_GRID_MM), 0, maxY) : nextY;
+    return { x: nextX, y: nextY, snapX, snapY, snapXKind, snapYKind };
   }
 
   function moveItemsByDelta(items, selectedSet, dxMm, dyMm, floorW, floorH) {
@@ -956,7 +984,16 @@
   }
 
   function snapValue(mm, stepMm) {
-    return Math.round(mm / stepMm) * stepMm;
+    return Math.round(Math.round(mm / stepMm) * stepMm);
+  }
+
+  function nudgeAxisByStep(currentMm, dir, stepMm) {
+    const idx = currentMm / stepMm;
+    const nearest = Math.round(idx);
+    const nextIdx = Math.abs(idx - nearest) < 0.015
+      ? nearest + (dir > 0 ? 1 : -1)
+      : (dir > 0 ? Math.ceil(idx) : Math.floor(idx));
+    return Math.round(nextIdx * stepMm);
   }
 
   function clamp(value, min, max) {
@@ -1171,50 +1208,38 @@
     };
   }
 
-  function findSmartSnap(candidate, others, floorW, floorH, thresholdMm = 180) {
+  function findCenterSnap(candidate, others, floorW, floorH, thresholdMm = 80) {
     let x = candidate.x;
     let y = candidate.y;
     let snapX = null;
     let snapY = null;
 
-    const xTargets = [floorW / 2];
-    const yTargets = [floorH / 2];
+    const xCenters = [floorW / 2];
+    const yCenters = [floorH / 2];
     others.forEach((other) => {
-      xTargets.push(other.x, other.x + other.w, other.x + other.w / 2);
-      yTargets.push(other.y, other.y + other.h, other.y + other.h / 2);
+      xCenters.push(other.x + other.w / 2);
+      yCenters.push(other.y + other.h / 2);
     });
 
-    const xEdges = [
-      { offset: 0, pos: candidate.x },
-      { offset: candidate.w / 2, pos: candidate.x + candidate.w / 2 },
-      { offset: candidate.w, pos: candidate.x + candidate.w }
-    ];
+    const candCx = candidate.x + candidate.w / 2;
     let bestDx = thresholdMm + 1;
-    for (const edge of xEdges) {
-      for (const target of xTargets) {
-        const diff = Math.abs(edge.pos - target);
-        if (diff < bestDx) {
-          bestDx = diff;
-          x = target - edge.offset;
-          snapX = target;
-        }
+    for (const target of xCenters) {
+      const diff = Math.abs(candCx - target);
+      if (diff <= thresholdMm && diff < bestDx) {
+        bestDx = diff;
+        x = Math.round(target - candidate.w / 2);
+        snapX = target;
       }
     }
 
-    const yEdges = [
-      { offset: 0, pos: candidate.y },
-      { offset: candidate.h / 2, pos: candidate.y + candidate.h / 2 },
-      { offset: candidate.h, pos: candidate.y + candidate.h }
-    ];
+    const candCy = candidate.y + candidate.h / 2;
     let bestDy = thresholdMm + 1;
-    for (const edge of yEdges) {
-      for (const target of yTargets) {
-        const diff = Math.abs(edge.pos - target);
-        if (diff < bestDy) {
-          bestDy = diff;
-          y = target - edge.offset;
-          snapY = target;
-        }
+    for (const target of yCenters) {
+      const diff = Math.abs(candCy - target);
+      if (diff <= thresholdMm && diff < bestDy) {
+        bestDy = diff;
+        y = Math.round(target - candidate.h / 2);
+        snapY = target;
       }
     }
 
@@ -1223,6 +1248,75 @@
       y: clamp(Math.round(y), 0, Math.max(0, floorH - candidate.h)),
       snapX,
       snapY
+    };
+  }
+
+  function findSmartSnap(candidate, others, floorW, floorH, thresholdMm = 180) {
+    let x = candidate.x;
+    let y = candidate.y;
+    let snapX = null;
+    let snapY = null;
+    let snapXKind = null;
+    let snapYKind = null;
+
+    const xTargets = [{ pos: floorW / 2, isCenter: true }];
+    const yTargets = [{ pos: floorH / 2, isCenter: true }];
+    others.forEach((other) => {
+      xTargets.push(
+        { pos: other.x, isCenter: false },
+        { pos: other.x + other.w, isCenter: false },
+        { pos: other.x + other.w / 2, isCenter: true }
+      );
+      yTargets.push(
+        { pos: other.y, isCenter: false },
+        { pos: other.y + other.h, isCenter: false },
+        { pos: other.y + other.h / 2, isCenter: true }
+      );
+    });
+
+    const xEdges = [
+      { offset: 0, pos: candidate.x, isCenter: false },
+      { offset: candidate.w / 2, pos: candidate.x + candidate.w / 2, isCenter: true },
+      { offset: candidate.w, pos: candidate.x + candidate.w, isCenter: false }
+    ];
+    let bestDx = thresholdMm + 1;
+    for (const edge of xEdges) {
+      for (const target of xTargets) {
+        const diff = Math.abs(edge.pos - target.pos);
+        if (diff <= thresholdMm && diff < bestDx) {
+          bestDx = diff;
+          x = target.pos - edge.offset;
+          snapX = target.pos;
+          snapXKind = edge.isCenter || target.isCenter ? "center" : "edge";
+        }
+      }
+    }
+
+    const yEdges = [
+      { offset: 0, pos: candidate.y, isCenter: false },
+      { offset: candidate.h / 2, pos: candidate.y + candidate.h / 2, isCenter: true },
+      { offset: candidate.h, pos: candidate.y + candidate.h, isCenter: false }
+    ];
+    let bestDy = thresholdMm + 1;
+    for (const edge of yEdges) {
+      for (const target of yTargets) {
+        const diff = Math.abs(edge.pos - target.pos);
+        if (diff <= thresholdMm && diff < bestDy) {
+          bestDy = diff;
+          y = target.pos - edge.offset;
+          snapY = target.pos;
+          snapYKind = edge.isCenter || target.isCenter ? "center" : "edge";
+        }
+      }
+    }
+
+    return {
+      x: clamp(Math.round(x), 0, Math.max(0, floorW - candidate.w)),
+      y: clamp(Math.round(y), 0, Math.max(0, floorH - candidate.h)),
+      snapX,
+      snapY,
+      snapXKind,
+      snapYKind
     };
   }
 
@@ -1964,8 +2058,8 @@
               <span class="fp-scale-pill">격자 1칸 = <strong>${GRID_MM} × ${GRID_MM} mm</strong></span>
             </div>
             <div class="fp-toolbar-group">
-              <button type="button" class="fp-btn" data-fp-toggle="gridSnap" aria-pressed="true">격자 스냅</button>
-              <button type="button" class="fp-btn" data-fp-toggle="alignGuides" aria-pressed="true">정렬 가이드</button>
+              <button type="button" class="fp-btn" data-fp-toggle="gridSnap" aria-pressed="true" title="켜면 1칸(455mm), 끄면 1/4칸(약 114mm) 단위로 이동·크기 조절">격자 스냅</button>
+              <button type="button" class="fp-btn" data-fp-toggle="alignGuides" aria-pressed="true" title="다른 애셋의 테두리 및 센터(중앙선)에 자동 스냅">정렬 가이드</button>
               <button type="button" class="fp-btn" data-fp-action="undo" disabled>실행 취소</button>
               <span class="fp-3d-controls">
                 <button type="button" class="fp-btn" data-fp-action="rot3d-l" aria-label="3D 왼쪽 회전">↺ 회전</button>
@@ -3017,8 +3111,13 @@
 
         const toggleBtn = event.target.closest("[data-fp-toggle]");
         if (toggleBtn) {
-          if (toggleBtn.dataset.fpToggle === "gridSnap") gridSnap = !gridSnap;
-          else if (toggleBtn.dataset.fpToggle === "alignGuides") alignGuides = !alignGuides;
+          if (toggleBtn.dataset.fpToggle === "gridSnap") {
+            gridSnap = !gridSnap;
+            setStatus(gridSnap ? `격자 스냅 켜짐 (1칸 · ${GRID_MM}mm 단위)` : `격자 스냅 꺼짐 (1/4칸 · 약 ${Math.round(QUARTER_GRID_MM)}mm 단위)`);
+          } else if (toggleBtn.dataset.fpToggle === "alignGuides") {
+            alignGuides = !alignGuides;
+            setStatus(alignGuides ? "정렬 가이드 켜짐 (테두리·센터 스냅)" : "정렬 가이드 꺼짐");
+          }
           updateToolbarState();
           return;
         }
@@ -3350,7 +3449,7 @@
 
         const floorW = layout.cols * GRID_MM;
         const floorH = layout.rows * GRID_MM;
-        const step = gridSnap ? GRID_MM : FINE_STEP_MM;
+        const step = gridSnap ? GRID_MM : QUARTER_GRID_MM;
 
         if (dragState.groupEntries) {
           let rawDx = pxToMm(dxPx);
@@ -3360,12 +3459,12 @@
           const minDy = Math.max(...dragState.groupEntries.map((g) => -g.origY));
           const maxDy = Math.min(...dragState.groupEntries.map((g) => floorH - g.box.h - g.origY));
           let dxMm = clamp(
-            gridSnap ? snapValue(dragState.origX + rawDx, step) - dragState.origX : snapValue(rawDx, step),
+            snapValue(dragState.origX + rawDx, step) - dragState.origX,
             minDx,
             maxDx
           );
           let dyMm = clamp(
-            gridSnap ? snapValue(dragState.origY + rawDy, step) - dragState.origY : snapValue(rawDy, step),
+            snapValue(dragState.origY + rawDy, step) - dragState.origY,
             minDy,
             maxDy
           );
@@ -3443,7 +3542,7 @@
           const box = footprint(original);
           const x = original.x + pxToMm(dxPx), y = original.y + pxToMm(dyPx);
           const snap = !event.altKey && snapDoor(item, layout.items, x + box.w / 2, y + box.h / 2, floorW, floorH);
-          const stepPosition = (v) => gridSnap && !event.altKey ? snapValue(v, GRID_MM) : v;
+          const stepPosition = (v) => event.altKey ? v : snapValue(v, step);
           Object.assign(item, snap || { x: stepPosition(x), y: stepPosition(y), angle: original.angle });
           place(item, floorW, floorH);
           const pos = canvasPosition(item, BASE_CELL_PX);
@@ -3476,9 +3575,14 @@
 
         dragState.canvasEl.classList.toggle("snapx", snapX !== null);
         dragState.canvasEl.classList.toggle("snapy", snapY !== null);
+        dragState.canvasEl.classList.toggle("snapx-center", movedPos.snapXKind === "center");
+        dragState.canvasEl.classList.toggle("snapy-center", movedPos.snapYKind === "center");
         if (snapX !== null) dragState.canvasEl.style.setProperty("--gx", `${mmToPx(snapX)}px`);
         if (snapY !== null) dragState.canvasEl.style.setProperty("--gy", `${mmToPx(snapY)}px`);
-        setStatus(`${item.name} 위치: X ${item.x.toLocaleString()}mm, Y ${item.y.toLocaleString()}mm${snapX !== null || snapY !== null ? " · 스냅 정렬" : ""}`);
+        const snapNote = movedPos.snapXKind === "center" || movedPos.snapYKind === "center"
+          ? " · 센터 맞춤"
+          : (snapX !== null || snapY !== null ? " · 스냅 정렬" : "");
+        setStatus(`${item.name} 위치: X ${item.x.toLocaleString()}mm, Y ${item.y.toLocaleString()}mm${snapNote}`);
       });
 
       function finishDrag(event) {
@@ -3489,7 +3593,7 @@
         dragState = null;
         st.itemEl.classList.remove("is-drag", "is-rotating");
         st.groupEntries?.forEach((g) => g.el?.classList.remove("is-drag"));
-        st.canvasEl.classList.remove("snapx", "snapy");
+        st.canvasEl.classList.remove("snapx", "snapy", "snapx-center", "snapy-center");
         if (!st.moved) return;
         if (event.type === "pointercancel" || event.key === "Escape") {
           layout = JSON.parse(st.snapshot);
@@ -3547,18 +3651,17 @@
           return;
         }
 
-        const step = event.shiftKey ? FINE_STEP_MM : GRID_MM;
-        const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-        if (moves[event.key]) {
+        const arrowStep = (!gridSnap || event.shiftKey) ? QUARTER_GRID_MM : GRID_MM;
+        const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        if (dirs[event.key]) {
           event.preventDefault();
           pushHistory();
-          const [dx, dy] = moves[event.key];
+          const [dirX, dirY] = dirs[event.key];
           const floorW = layout.cols * GRID_MM;
           const floorH = layout.rows * GRID_MM;
-          const snapAxis = !event.shiftKey && gridSnap;
           unlocked.forEach((it) => {
-            if (dx) it.x = snapAxis ? snapValue(it.x + dx, GRID_MM) : it.x + dx;
-            if (dy) it.y = snapAxis ? snapValue(it.y + dy, GRID_MM) : it.y + dy;
+            if (dirX) it.x = nudgeAxisByStep(it.x, dirX, arrowStep);
+            if (dirY) it.y = nudgeAxisByStep(it.y, dirY, arrowStep);
             place(it, floorW, floorH);
           });
           markDirty();
@@ -3644,7 +3747,10 @@
 
   global.SeungjinFloorPlan = {
     GRID_MM,
+    QUARTER_GRID_MM,
     FINE_STEP_MM,
+    nudgeAxisByStep,
+    findCenterSnap,
     ASSET_CATALOG,
     defaultPlanName,
     nextLayoutSlot,

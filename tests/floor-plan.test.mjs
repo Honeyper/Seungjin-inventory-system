@@ -932,7 +932,7 @@ test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이�
   assert.equal(rotEast.y, 1820);
   assert.equal((rotEast.y + rotEast.w) % GRID_MM, 0);
 
-  // 4) Drag move with gridSnap=true stays uniformly on 455mm multiples even near legacy 450mm neighbors & odd cols (65x41)
+  // 4) Pure 455mm grid snap (alignGuides=false) stays uniformly on 455mm multiples even near legacy 450mm neighbors & odd cols (65x41)
   const floorW = 65 * GRID_MM;
   const floorH = 41 * GRID_MM;
   const legacyNeighbors = [
@@ -942,7 +942,7 @@ test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이�
   ];
   const dragged = { x: 910, y: 910, w: 1365, h: 910, angle: 0 };
   for (let dx = 0; dx <= 14000; dx += 137) {
-    const res = computeDragMove(dragged, dx, 310, legacyNeighbors, floorW, floorH, { gridSnap: true, alignGuides: true });
+    const res = computeDragMove(dragged, dx, 310, legacyNeighbors, floorW, floorH, { gridSnap: true, alignGuides: false });
     assert.equal(res.x % GRID_MM, 0, `expected uniform 455mm snap for dx=${dx}, got x=${res.x}`);
     assert.equal(res.y % GRID_MM, 0, `expected uniform 455mm snap for dx=${dx}, got y=${res.y}`);
   }
@@ -1263,4 +1263,50 @@ test("인스펙터 위치 이동(ΔX·ΔY) 입력으로 단일·다중 선택 �
   assert.match(fpJs, /data-fp-move-form/);
   assert.match(fpJs, /data-fp-move-dx/);
   assert.match(fpJs, /data-fp-move-dy/);
+});
+
+test("격자 스냅 ON은 1칸(455mm), OFF는 1/4칸(113.75mm)으로 이동하고 애셋 센터에 정확히 스냅된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { GRID_MM, QUARTER_GRID_MM, computeDragMove, computeEdgeResize, nudgeAxisByStep } = sandbox.SeungjinFloorPlan;
+
+  assert.equal(QUARTER_GRID_MM, GRID_MM / 4);
+  const floorW = 32 * GRID_MM;
+  const floorH = 22 * GRID_MM;
+  const silk = { x: 910, y: 910, w: 1365, h: 910, angle: 0 };
+
+  // 1) gridSnap=false moves cleanly in 1/4-cell steps (0 -> 114 -> 228 -> 341 -> 455) with zero drift
+  const q1 = computeDragMove({ ...silk, x: 0, y: 0 }, 110, 0, [], floorW, floorH, { gridSnap: false, alignGuides: false });
+  const q2 = computeDragMove({ ...silk, x: 0, y: 0 }, 225, 0, [], floorW, floorH, { gridSnap: false, alignGuides: false });
+  const q3 = computeDragMove({ ...silk, x: 0, y: 0 }, 340, 0, [], floorW, floorH, { gridSnap: false, alignGuides: false });
+  const q4 = computeDragMove({ ...silk, x: 0, y: 0 }, 455, 0, [], floorW, floorH, { gridSnap: false, alignGuides: false });
+  assert.deepEqual([q1.x, q2.x, q3.x, q4.x], [114, 228, 341, 455]);
+
+  // 2) Arrow-key nudge in 1/4-cell mode: 4 presses reach exact 455mm and 4 reverse presses return to 0
+  let pos = 0;
+  for (let i = 0; i < 4; i++) pos = nudgeAxisByStep(pos, 1, QUARTER_GRID_MM);
+  assert.equal(pos, GRID_MM);
+  for (let i = 0; i < 4; i++) pos = nudgeAxisByStep(pos, -1, QUARTER_GRID_MM);
+  assert.equal(pos, 0);
+
+  // 3) Center-to-center snap works BOTH with gridSnap=true and gridSnap=false!
+  // UV dryer: x=1820, w=2730 -> center X = 3185. Silk (w=1365) centered on 3185 => x = 2503 (half-cell!)
+  const uvDryer = { x: 1820, y: 3640, w: 2730, h: 910 };
+  const centeredOn = computeDragMove(silk, 1580, 0, [uvDryer], floorW, floorH, { gridSnap: true, alignGuides: true });
+  assert.equal(centeredOn.x, 2503);
+  assert.equal(centeredOn.snapX, 3185);
+  assert.equal(centeredOn.snapXKind, "center");
+
+  const centeredOff = computeDragMove(silk, 1580, 0, [uvDryer], floorW, floorH, { gridSnap: false, alignGuides: true });
+  assert.equal(centeredOff.x, 2503);
+  assert.equal(centeredOff.snapX, 3185);
+  assert.equal(centeredOff.snapXKind, "center");
+
+  // 4) Edge resize with 1/4-cell step snaps cleanly to 1/4-cell intervals
+  const resized = computeEdgeResize({ x: 910, y: 910, w: 910, h: 910, angle: 0 }, "e", 114, 0, floorW, floorH, QUARTER_GRID_MM);
+  assert.equal(resized.w, 1024); // 910 + 114 = 1024 (2.25 cells)
+
+  // 5) Center guide CSS styling exists
+  assert.match(fpCss, /\.fp-canvas\.snapx-center\s+\.fp-vline/);
+  assert.match(fpCss, /\.fp-canvas\.snapy-center\s+\.fp-hline/);
 });

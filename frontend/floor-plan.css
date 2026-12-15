@@ -727,6 +727,20 @@
   opacity: 1;
 }
 
+.fp-canvas.snapx-center .fp-vline {
+  width: 0;
+  background: none;
+  border-left: 1.5px dashed #e11d48;
+  box-shadow: 0 0 0 0.5px rgba(225, 29, 72, 0.22);
+}
+
+.fp-canvas.snapy-center .fp-hline {
+  height: 0;
+  background: none;
+  border-top: 1.5px dashed #e11d48;
+  box-shadow: 0 0 0 0.5px rgba(225, 29, 72, 0.22);
+}
+
 /* Placed floor items (combining #105 architectural rooms & #125 draggable objects) */
 .fp-item {
   position: absolute;
