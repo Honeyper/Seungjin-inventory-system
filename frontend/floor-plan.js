@@ -86,6 +86,59 @@
     };
   }
 
+  function computeEdgeResize(original, edge, dxMm, dyMm, floorW, floorH, step = GRID_MM) {
+    const dir = String(edge || "se");
+    const hasE = dir.includes("e");
+    const hasW = dir.includes("w");
+    const hasS = dir.includes("s");
+    const hasN = dir.includes("n");
+    if (!hasE && !hasW && !hasS && !hasN) return null;
+
+    const rad = ((Number(original.angle) || 0) * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    const localDx = c * dxMm + s * dyMm;
+    const localDy = -s * dxMm + c * dyMm;
+
+    let w = original.w;
+    let h = original.h;
+    if (hasE) w = Math.max(FINE_STEP_MM, snapValue(original.w + localDx, step));
+    else if (hasW) w = Math.max(FINE_STEP_MM, snapValue(original.w - localDx, step));
+    if (hasS) h = Math.max(FINE_STEP_MM, snapValue(original.h + localDy, step));
+    else if (hasN) h = Math.max(FINE_STEP_MM, snapValue(original.h - localDy, step));
+
+    if (!original.angle) {
+      if (hasE) w = clamp(w, FINE_STEP_MM, Math.max(FINE_STEP_MM, floorW - original.x));
+      if (hasW) w = clamp(w, FINE_STEP_MM, Math.max(FINE_STEP_MM, original.x + original.w));
+      if (hasS) h = clamp(h, FINE_STEP_MM, Math.max(FINE_STEP_MM, floorH - original.y));
+      if (hasN) h = clamp(h, FINE_STEP_MM, Math.max(FINE_STEP_MM, original.y + original.h));
+    }
+
+    const next = { ...original, w, h };
+    const before = footprint(original);
+    const after = footprint(next);
+    const dw = w - original.w;
+    const dh = h - original.h;
+    const scx = hasE ? dw / 2 : hasW ? -dw / 2 : 0;
+    const scy = hasS ? dh / 2 : hasN ? -dh / 2 : 0;
+    const wcx = c * scx - s * scy;
+    const wcy = s * scx + c * scy;
+    const rawX = original.x + (before.w - after.w) / 2 + wcx;
+    const rawY = original.y + (before.h - after.h) / 2 + wcy;
+
+    if (
+      Math.round(rawX) < 0
+      || Math.round(rawY) < 0
+      || Math.round(rawX) + after.w > floorW
+      || Math.round(rawY) + after.h > floorH
+    ) {
+      return null;
+    }
+    next.x = Math.round(rawX);
+    next.y = Math.round(rawY);
+    return place(next, floorW, floorH) ? next : null;
+  }
+
   function findItemsInSelectionBox(items, boxMm) {
     if (!Array.isArray(items) || !boxMm) return [];
     const minX = Math.min(boxMm.x1, boxMm.x2);
@@ -1582,12 +1635,12 @@
               </div>
               <div class="fp-help-strip fp-help-2d">
                 <span><kbd>스크롤</kbd> 확대/축소</span>
-                <span><kbd>빈 곳 드래그</kbd> 다중 선택</span>
+                <span><kbd>빈 곳 드래그</kbd> 도면 이동</span>
+                <span><kbd>Shift+드래그</kbd> 다중 선택</span>
                 <span><kbd>Shift+클릭</kbd> 선택 추가</span>
-                <span><kbd>Alt+드래그</kbd> 도면 이동</span>
                 <span><kbd>애셋 드래그</kbd> 이동</span>
                 <span><kbd>왼쪽 위 ↻</kbd> 회전 (<kbd>Shift</kbd> 15°씩)</span>
-                <span><kbd>오른쪽 아래</kbd> 크기 조절</span>
+                <span><kbd>테두리 드래그</kbd> 크기 조절</span>
                 <span><kbd>방향키</kbd> ${GRID_MM}mm 이동 (<kbd>Shift</kbd> ${FINE_STEP_MM}mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
                 <span><kbd>Delete</kbd> 삭제</span>
@@ -1855,7 +1908,14 @@
                   <path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/>
                 </svg>
               </span>
-              <span class="fp-resize-handle" data-fp-resize="${escapeHtml(item.id)}" title="크기 조절"></span>`}
+              <span class="fp-resize-edge is-n" data-fp-resize="n" title="위쪽 테두리 크기 조절"></span>
+              <span class="fp-resize-edge is-s" data-fp-resize="s" title="아래쪽 테두리 크기 조절"></span>
+              <span class="fp-resize-edge is-e" data-fp-resize="e" title="오른쪽 테두리 크기 조절"></span>
+              <span class="fp-resize-edge is-w" data-fp-resize="w" title="왼쪽 테두리 크기 조절"></span>
+              <span class="fp-resize-corner is-nw" data-fp-resize="nw" title="왼쪽 위 모서리 크기 조절"></span>
+              <span class="fp-resize-corner is-ne" data-fp-resize="ne" title="오른쪽 위 모서리 크기 조절"></span>
+              <span class="fp-resize-corner is-sw" data-fp-resize="sw" title="왼쪽 아래 모서리 크기 조절"></span>
+              <span class="fp-resize-corner is-se" data-fp-resize="se" title="오른쪽 아래 모서리 크기 조절"></span>`}
           </div>
           ${lockButton(item, `left:${lockX}px;top:${lockY}px`)}
         `;
@@ -2230,7 +2290,7 @@
           startClientX: event.clientX,
           startClientY: event.clientY,
           startMm,
-          additive: event.shiftKey,
+          additive: false,
           baseSelection: new Set(selectedIds),
           moved: false
         };
@@ -2353,12 +2413,6 @@
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
         const dx = event.deltaX * unit;
         const dy = event.deltaY * unit;
-        if (mode === "3d" && event.altKey) {
-          view3d.yaw += dx * 0.45;
-          view3d.tilt = clamp(view3d.tilt - dy * 0.3, 5, 85);
-          updateView();
-          return;
-        }
         const scene = viewport.firstElementChild;
         if (!scene) return;
         const view = views[mode];
@@ -2726,12 +2780,13 @@
         if (dragState || cameraDrag || marqueeState || (event.button !== 0 && event.button !== 1)) return;
         skipViewClick = false;
         if (!viewport.contains(event.target)) return;
-        if (mode === "3d" || event.button === 1 || (mode === "2d" && event.altKey && !event.target.closest(".fp-item, [data-fp-lock]"))) {
+        if (mode === "3d" || event.button === 1) {
           beginViewDrag(event);
           return;
         }
         if (mode === "2d" && !event.target.closest(".fp-item, [data-fp-lock]")) {
-          beginMarquee(event);
+          if (event.shiftKey) beginMarquee(event);
+          else beginViewDrag(event);
           return;
         }
         const rotateHandle = event.target.closest("[data-fp-rotate]");
@@ -2785,6 +2840,7 @@
         }
         dragState = {
           mode: rotateHandle ? "rotate" : resizeHandle ? "resize" : "move",
+          resizeEdge: resizeHandle?.dataset.fpResize || "se",
           pointerId: event.pointerId,
           original: { ...item },
           cx, cy,
@@ -2866,28 +2922,31 @@
             if (angleInput) angleInput.value = item.angle;
             setStatus(`${item.name} · ${item.angle}° · Shift로 15°씩 회전`);
           } else {
-            // Project pointer motion onto the asset axes, keeping the opposite corner fixed.
-            const rad = (item.angle || 0) * Math.PI / 180;
-            const c = Math.cos(rad), s = Math.sin(rad);
-            let w = Math.max(FINE_STEP_MM, snapValue(original.w + pxToMm(c * dxPx + s * dyPx), step));
-            let h = Math.max(FINE_STEP_MM, snapValue(original.h + pxToMm(c * dyPx - s * dxPx), step));
-            if (!original.angle) {
-              w = Math.min(w, floorW - original.x);
-              h = Math.min(h, floorH - original.y);
-            }
-            const next = { ...original, w, h };
-            const before = footprint(original), after = footprint(next);
-            const dw = w - original.w, dh = h - original.h;
-            next.x += (before.w - after.w + c * dw - s * dh) / 2;
-            next.y += (before.h - after.h + s * dw + c * dh) / 2;
-            if (!place(next, floorW, floorH)) return;
+            const next = computeEdgeResize(
+              original,
+              dragState.resizeEdge,
+              pxToMm(dxPx),
+              pxToMm(dyPx),
+              floorW,
+              floorH,
+              step
+            );
+            if (!next) return;
             Object.assign(item, next);
-            el.style.width = `${Math.max(8, mmToPx(w))}px`;
-            el.style.height = `${Math.max(8, mmToPx(h))}px`;
+            el.style.width = `${Math.max(8, mmToPx(item.w))}px`;
+            el.style.height = `${Math.max(8, mmToPx(item.h))}px`;
             const dim = el.querySelector(".fp-item-dim");
-            if (dim) dim.textContent = `${w.toLocaleString()}×${h.toLocaleString()}`;
-            el.title = `${item.name} (${w.toLocaleString()}×${h.toLocaleString()}mm)`;
-            setStatus(`${item.name} 크기: ${w.toLocaleString()} × ${h.toLocaleString()} mm`);
+            if (dim) dim.textContent = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
+            el.title = `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`;
+            const wIn = rootEl.querySelector("#fpItemW");
+            const hIn = rootEl.querySelector("#fpItemH");
+            const xIn = rootEl.querySelector("#fpItemX");
+            const yIn = rootEl.querySelector("#fpItemY");
+            if (wIn) wIn.value = item.w;
+            if (hIn) hIn.value = item.h;
+            if (xIn) xIn.value = item.x;
+            if (yIn) yIn.value = item.y;
+            setStatus(`${item.name} 크기: ${item.w.toLocaleString()} × ${item.h.toLocaleString()} mm`);
           }
           applyItemLabelLayout(el, item);
           const pos = canvasPosition(item, BASE_CELL_PX);
@@ -3103,6 +3162,7 @@
     apply3dOrbitDrag,
     computeWheelZoom,
     computeZoomPan,
+    computeEdgeResize,
     findItemsInSelectionBox,
     computeItemLabelLayout,
     buildPrintDocumentHtml,

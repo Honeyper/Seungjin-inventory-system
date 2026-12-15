@@ -524,7 +524,7 @@
   overflow: clip;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  cursor: default;
+  cursor: grab;
   touch-action: none;
   user-select: none;
   padding: 36px 36px 40px 44px;
@@ -779,20 +779,10 @@
   left: calc(-18px - var(--offset));
 }
 
-.fp-item[data-shape="door"] .fp-resize-handle {
-  right: -10px;
-  bottom: -10px;
-}
-
 @media (pointer: coarse) {
   .fp-item[data-shape="door"] .fp-rotate-handle {
     top: -29px;
     left: calc(-29px - var(--offset));
-  }
-
-  .fp-item[data-shape="door"] .fp-resize-handle {
-    right: -21px;
-    bottom: -21px;
   }
 }
 
@@ -1056,11 +1046,11 @@
 
 .fp-item + .fp-lock {
   position: absolute;
-  z-index: 7;
+  z-index: 9;
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  transform: translate(-50%, -50%);
+  transform: translate(-20%, -85%);
   opacity: 0;
   pointer-events: none;
 }
@@ -1085,8 +1075,9 @@
 
 .fp-rotate-handle {
   position: absolute;
-  top: -12px;
-  left: calc(-12px - var(--offset));
+  z-index: 8;
+  top: -20px;
+  left: calc(-20px - var(--offset));
   width: 22px;
   height: 22px;
   border: 1px solid var(--ux-accent);
@@ -1125,7 +1116,8 @@
   background: var(--ux-accent);
 }
 
-.fp-item.is-rotating .fp-resize-handle {
+.fp-item.is-rotating .fp-resize-edge,
+.fp-item.is-rotating .fp-resize-corner {
   visibility: hidden;
 }
 
@@ -1138,24 +1130,165 @@
   }
 }
 
-/* Corner Resize Handle on selected item */
-.fp-resize-handle {
+/* 4-Edge & 4-Corner Resize Handles on selected item */
+.fp-resize-edge,
+.fp-resize-corner {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
-  z-index: 6;
-  width: 13px;
-  height: 13px;
-  border: 2px solid var(--ux-accent);
-  border-radius: 3px;
-  background: #ffffff;
-  cursor: nwse-resize;
-  box-shadow: 0 2px 6px rgba(15, 34, 64, 0.25);
   display: none;
+  touch-action: none;
 }
 
-.fp-item.is-sel .fp-resize-handle {
+.fp-item.is-sel .fp-resize-edge,
+.fp-item.is-sel .fp-resize-corner {
   display: block;
+}
+
+.fp-resize-edge {
+  z-index: 6;
+}
+
+.fp-resize-edge::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid var(--ux-accent);
+  box-shadow: 0 1px 4px rgba(15, 34, 64, 0.22);
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.fp-resize-edge:hover::after {
+  background: var(--ux-accent);
+  transform: translate(-50%, -50%) scale(1.18);
+}
+
+.fp-resize-edge.is-n {
+  top: -4px;
+  left: 5px;
+  right: 5px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.fp-resize-edge.is-s {
+  bottom: -4px;
+  left: 5px;
+  right: 5px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.fp-resize-edge.is-n::after,
+.fp-resize-edge.is-s::after {
+  width: min(22px, max(8px, calc(100% - 4px)));
+  height: 4px;
+}
+
+.fp-resize-edge.is-e {
+  right: -4px;
+  top: 5px;
+  bottom: 5px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.fp-resize-edge.is-w {
+  left: -4px;
+  top: 5px;
+  bottom: 5px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.fp-resize-edge.is-e::after,
+.fp-resize-edge.is-w::after {
+  width: 4px;
+  height: min(22px, max(8px, calc(100% - 4px)));
+}
+
+.fp-resize-corner {
+  z-index: 7;
+  width: 9px;
+  height: 9px;
+}
+
+.fp-resize-corner::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%) scale(0.7);
+  border-radius: 50%;
+  background: var(--ux-accent);
+  opacity: 0;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.fp-resize-corner:hover::after {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.fp-resize-corner.is-nw {
+  top: -4px;
+  left: -4px;
+  cursor: nwse-resize;
+}
+
+.fp-resize-corner.is-ne {
+  top: -4px;
+  right: -4px;
+  cursor: nesw-resize;
+}
+
+.fp-resize-corner.is-sw {
+  bottom: -4px;
+  left: -4px;
+  cursor: nesw-resize;
+}
+
+.fp-resize-corner.is-se {
+  bottom: -4px;
+  right: -4px;
+  cursor: nwse-resize;
+}
+
+@media (pointer: coarse) {
+  .fp-resize-edge.is-n,
+  .fp-resize-edge.is-s {
+    height: 12px;
+  }
+
+  .fp-resize-edge.is-n {
+    top: -6px;
+  }
+
+  .fp-resize-edge.is-s {
+    bottom: -6px;
+  }
+
+  .fp-resize-edge.is-e,
+  .fp-resize-edge.is-w {
+    width: 12px;
+  }
+
+  .fp-resize-edge.is-e {
+    right: -6px;
+  }
+
+  .fp-resize-edge.is-w {
+    left: -6px;
+  }
+
+  .fp-resize-corner {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 /* Architectural Isometric 3D Studio Viewport */

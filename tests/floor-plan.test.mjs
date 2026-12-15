@@ -647,3 +647,44 @@ test("3D 도면에서 팔레트가 있을 때만 텍스처를 한 번 로드하�
   }
   assert.equal(images.length, 1);
 });
+
+test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 회전 상태와 도면 경계를 지킨다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { computeEdgeResize } = sandbox.SeungjinFloorPlan;
+  const base = { x: 1800, y: 1800, w: 1800, h: 900, angle: 0 };
+
+  // East edge grows right, West edge stays at x=1800
+  const east = computeEdgeResize(base, "e", 455, 0, 14560, 10010, 455);
+  assert.equal(east.x, 1800);
+  assert.equal(east.w, 2275);
+  assert.equal(east.h, 900);
+
+  // West edge grows left, East edge stays fixed at x+w=3600
+  const west = computeEdgeResize(base, "w", -455, 0, 14560, 10010, 455);
+  assert.equal(west.x, 1325);
+  assert.equal(west.w, 2275);
+  assert.equal(west.x + west.w, 3600);
+
+  // North edge grows up, South edge stays fixed at y+h=2700
+  const north = computeEdgeResize(base, "n", 0, -455, 14560, 10010, 455);
+  assert.equal(north.y, 1335);
+  assert.equal(north.h, 1365);
+  assert.equal(north.y + north.h, 2700);
+
+  // South edge grows down, North edge stays fixed at y=1800
+  const south = computeEdgeResize(base, "s", 0, 455, 14560, 10010, 455);
+  assert.equal(south.y, 1800);
+  assert.equal(south.h, 1365);
+
+  // 90deg rotated item: East edge points down (+Y), grows local w while top stays fixed
+  const rot90 = { x: 1800, y: 1800, w: 1820, h: 910, angle: 90 };
+  const rotEast = computeEdgeResize(rot90, "e", 0, 455, 14560, 10010, 455);
+  assert.equal(rotEast.w, 2275);
+  assert.equal(rotEast.h, 910);
+  assert.equal(rotEast.y, 1800);
+
+  // 3D Alt+wheel tilt branch is removed; 2D empty-drag pans while Shift+drag does marquee
+  assert.doesNotMatch(fpJs, /if\s*\(\s*mode\s*===\s*"3d"\s*&&\s*event\.altKey\s*\)\s*\{\s*view3d\.yaw/);
+  assert.match(fpJs, /if\s*\(\s*event\.shiftKey\s*\)\s*beginMarquee\(event\);\s*else\s*beginViewDrag\(event\);/);
+});
