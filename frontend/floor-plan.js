@@ -584,6 +584,7 @@
     { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
     { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
+    { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
     { type: "conveyor", category: "machine", name: "컨베이어", w: 6 * GRID_MM, h: GRID_MM, z: 900, color: "#475569", shape: "machine", icon: "ti-arrows-right" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
@@ -688,6 +689,20 @@
         });
         add({ x: bw * 0.76, y: bh * 0.02, w: bw * 0.22, h: bh * 0.16, z0: bz * 0.38, zh: bz * 0.5, tone: "steel" });
         add({ x: bw * 0.82, y: bh * 0.07, w: 5, h: 5, z0: bz * 0.88, zh: bz * 0.22, tone: "lamp" });
+      }
+      return parts;
+    }
+
+    if (item.type === "led_dryer") {
+      const part = (x, y, w, h, z0, zh, color) => add({
+        x: bw * (isVert ? y : x), y: bh * (isVert ? x : y),
+        w: bw * (isVert ? h : w), h: bh * (isVert ? w : h), z0: bz * z0, zh: bz * zh, color
+      });
+      part(0.26, 0.03, 0.48, 0.94, 0.055, 0.855, "#eee8d7");
+      part(0.26, 0.085, 0.46, 0.83, 0.91, 0.09, c);
+      for (const x of [0, 0.74]) {
+        part(x, 0.23, 0.26, 0.54, 0.436, 0.052, "#e1e5ec");
+        for (const y of [0.11, 0.77]) part(x, y, 0.26, 0.12, 0.39, 0.117, "#eee8d7");
       }
       return parts;
     }

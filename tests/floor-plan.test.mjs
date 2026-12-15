@@ -728,6 +728,67 @@ test("UV 건조기 회전·세로 배치에서 투입구 조작반과 점검문,
   assert.equal(images.length, 1);
 });
 
+test("신형 LED 건조기는 별도 애셋으로 저장하고 회전 시 조작판과 투입구를 함께 돌린다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
+  const led = ASSET_CATALOG.find(a => a.type === "led_dryer");
+  assert.equal(led.name, "신형 LED 건조기");
+  const { draw, images, calls, layout } = textureScene();
+  const [machine] = normalizeFloorPlanLayout({
+    cols: 10, rows: 10, items: [{ ...led, id: "led", x: 910, y: 1820, angle: 180 }]
+  }).items;
+  assert.equal(machine.type, led.type);
+  assert.equal(machine.angle, 180);
+  layout.items.push(machine);
+  draw(40);
+  assert.equal(images[0].src, "https://example.org/app/assets/led-dryer-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/led-dryer-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  for (const vertical of [false, true]) {
+    const [w, h] = vertical ? [led.h, led.w] : [led.w, led.h];
+    assert.ok(build3dModelParts(led, w, h, led.z).some(part => part.includes(led.color)));
+    Object.assign(machine, {w, h, x:(4550-w)/2, y:(4550-h)/2});
+    for (const [yaw, inlet] of [[40,true], [-40,false], [140,true], [-140,false]]) {
+      calls.length = 0;
+      draw(yaw - (vertical ? 90 : 0));
+      const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
+      assert.ok(painted(2,2) && painted(2,250) && painted(446,2));
+      assert.equal(painted(682,310), inlet);
+      if (inlet) assert.ok(painted(446,310));
+    }
+  }
+  assert.equal(images.length, 1);
+});
+
+test("LED 건조기 양쪽 벨트에 롤러와 두 줄의 핀이 맞닿고 회전해도 가이드 사이에 보인다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const item = { type:"led_dryer", id:"led", w:2730, h:910, z:2000, x:910, y:1820 };
+  const layout = {cols:10, rows:10, items:[item]};
+  for (const yaw of [-140, -40, 40, 140]) {
+    const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3.5));
+    const belts = primitives.filter(p => p.color === "#e1e5ec");
+    assert.equal(belts.length, 2);
+    const top = belts[0].pts[4].rz;
+    const pins = primitives.filter(p => p.kind === "tube" && Math.abs(p.pts[0].rz - top) < 1e-6 && p.pts[1].rz > top + 1);
+    const drums = primitives.filter(p => p.kind === "cylinder" && p.color === "#d4d8e0");
+    assert.equal(drums.length, 2);
+    for (const drum of drums) assert.ok(Math.abs(Math.max(...drum.pA.map(p => p.rz)) - top) < 1e-6);
+    const rails = primitives.filter(p => p.kind === "box" && p.pts[4].rz > top && p.pts[0].rz < top && !p.textures);
+    for (const belt of belts) {
+      const nearby = rails.filter(r => Math.abs(r.layer - belt.layer) < 5);
+      const front = nearby.filter(r => r.layer > belt.layer);
+      assert.equal(front.length, 2);
+      assert.equal(nearby.length, 4);
+      assert.equal(pins.filter(p => p.layer > belt.layer && p.layer < front[0].layer).length, 10);
+    }
+  }
+});
+
 test("UV 컨베이어는 앞뒤 가이드 사이에 벨트를 그리고 핀 밑면과 롤러 윗면을 벨트에 맞춘다", () => {
   const sandbox = {};
   vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);

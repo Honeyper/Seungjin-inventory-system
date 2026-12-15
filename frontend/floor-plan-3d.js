@@ -185,8 +185,8 @@
 
     for (let itemIndex = 0; itemIndex < layout.items.length; itemIndex++) {
       const item = layout.items[itemIndex];
-      // Keep a single long-axis model for UV dryers saved with either footprint orientation.
-      const verticalDryer = item.type === "uv_dryer" && item.h > item.w * 1.05;
+      // Keep a single long-axis model for dryers saved with either footprint orientation.
+      const verticalDryer = (item.type === "uv_dryer" || item.type === "led_dryer") && item.h > item.w * 1.05;
       const model = verticalDryer ? { ...item, w: item.h, h: item.w, angle: (Number(item.angle) || 0) + 90 } : item;
       const xf = makeItemTransform(model);
       const w = Math.max(80, Number(model.w) || 900);
@@ -199,16 +199,17 @@
         const x1 = x0 + Math.max(4, bw);
         const y1 = y0 + Math.max(4, bh);
         const z1 = z0 + Math.max(4, bz);
-        const rise = opts.rise || 0; // Change in height across a flat span of foil.
+        const topRise = opts.topRise ?? opts.rise ?? 0;
+        const bottomRise = opts.bottomRise ?? opts.rise ?? 0;
         const frontZ = z1 - (opts.drop || 0);
         const cornersWorld = [
           xf.toWorld(x0, y0, z0),
-          xf.toWorld(x1, y0, z0 + rise),
-          xf.toWorld(x1, y1, z0 + rise),
+          xf.toWorld(x1, y0, z0 + bottomRise),
+          xf.toWorld(x1, y1, z0 + bottomRise),
           xf.toWorld(x0, y1, z0),
           xf.toWorld(x0, y0, z1),
-          xf.toWorld(x1, y0, z1 + rise),
-          xf.toWorld(x1, y1, frontZ + rise),
+          xf.toWorld(x1, y0, z1 + topRise),
+          xf.toWorld(x1, y1, frontZ + topRise),
           xf.toWorld(x0, y1, frontZ)
         ];
         const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
@@ -869,6 +870,92 @@
           });
         }
         labelZ = beltZ + z * 0.72 + 120;
+      } else if (item.type === "led_dryer") {
+        const first = primitives.length;
+        const { pt, box, pipe, cap, scale } = machineParts(2000, ledDryer, 2730);
+        const cream = "#eee8d7", blue = "#459ed2", iron = "#45464a", uv = LED_DRYER_UV;
+        const fromFront = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const fromInlet = camera.rotateNormal(...xf.dirWorld(-1, 0, 0))[1] >= 0;
+        pushShadowRect(0.26 * w, 0.03 * h, 0.48 * w, 0.94 * h, z, 0.115);
+
+        function wedge(x, y, b, dx, dy, dz, topRise, bottomRise, color, textures) {
+          pushBox(...pt(x, y, b), w * dx, h * dy, z * dz, {
+            color, textures, material: ledDryer, layer, topRise: z * topRise, bottomRise: z * bottomRise,
+            strokeWidth: 0.24, stroke: "rgba(44,42,31,0.84)"
+          });
+        }
+
+        // Short unsupported conveyors. Keep the far end behind the cabinet, and
+        // each pair of guards on opposite sides of its own belt in paint order.
+        const beltTop = 0.488, railTop = 0.507, end = 0.023;
+        const radius = Math.min(z * 0.026, w * 0.018);
+        for (const inlet of [true, false]) {
+          const near = inlet === fromInlet;
+          const base = near ? 13 : 1;
+          pushShadowRect(inlet ? 0 : 0.74 * w, 0.11 * h, 0.26 * w, 0.78 * h, railTop * z, 0.09);
+          for (const y of [0.11, 0.77]) {
+            layer = base + ((y > 0.5) === fromFront ? 6 : 0);
+            box(inlet ? 0.13 : 0.74, y, 0.34, 0.13, 0.12, railTop - 0.34, cream);
+            const bottom = inlet ? 0.43 : 0.34;
+            wedge(inlet ? 0 : 0.87, y, bottom, 0.13, 0.12, railTop - bottom, 0, inlet ? -0.09 : 0.09, cream);
+          }
+          layer = base + 2;
+          const thickness = 2 * radius / z;
+          box(inlet ? end : 0.74, 0.23, beltTop - thickness, 0.26 - end, 0.54, thickness, "#e1e5ec");
+          const drumX = w * (inlet ? end : 1 - end);
+          for (const y of [0.24, 0.76]) {
+            pushCylinder(drumX, h * y, beltTop * z - radius, radius, h * 0.02, "y", {
+              color: iron, segments: 20, minRadius: 1, layer: base + (near ? 3 : 1)
+            });
+          }
+          pushCylinder(drumX, h * 0.5, beltTop * z - radius, radius, h * 0.50, "y", {
+            color: "#d4d8e0", segments: 20, minRadius: 1, layer: base + (near ? 3 : 1)
+          });
+          layer = base + 5;
+          for (const y of [0.405, 0.595]) {
+            for (let i = 0; i < 5; i++) {
+              const offset = 0.055 + i * 0.044;
+              const x = inlet ? offset : 1 - offset;
+              const foot = pt(x, y, beltTop);
+              pushTube([foot, pt(x + 0.009, y + 0.017, beltTop)], 6 * scale, "#a2a6af",
+                { layer: base + 4, fine: true, outline: false });
+              pushTube([foot, pt(x, y, beltTop + 0.002)], 12 * scale, "#7f8185", { layer: base + 4, fine: true });
+              pipe([foot, pt(x, y, beltTop + 0.032)], 7, "#c2c6cd");
+            }
+          }
+        }
+
+        layer = 8;
+        for (const x of [0.283, 0.717]) {
+          for (const y of [0.105, 0.895]) {
+            cap(x, y, 0, 46, 20, iron);
+            pipe([pt(x, y, 0.01), pt(x, y, 0.061)], 15, "#909298");
+            cap(x < 0.5 ? 0.336 : 0.664, y, 0.027, 51, 45, iron, "y");
+          }
+        }
+        layer = 9;
+        box(0.26, 0.03, 0.055, 0.48, 0.94, 0.45, cream, { front: uv.base, back: uv.base });
+        layer++;
+        box(0.26, 0.03, 0.505, 0.48, 0.94, 0.405, cream, { front: uv.vents, back: uv.vents });
+
+        // Sliding inlet shield and recessed exit above the two rows of pins.
+        layer = 11;
+        box(fromInlet ? 0.257 : 0.739, 0.31, beltTop, 0.004, 0.38, 0.094, "#34363b");
+        if (fromInlet) {
+          for (const y of [0.31, 0.65]) box(0.23, y, beltTop, 0.03, 0.04, 0.22, cream);
+          layer++;
+          box(0.226, 0.31, 0.565, 0.034, 0.38, 0.218, cream, { left: uv.shield, front: uv.knob, back: uv.knob });
+        }
+
+        // Sloped operator panel, flat vented roof and short bevel at the outlet.
+        layer = 20;
+        for (const [y, depth, trim] of [[0.03, 0.055, true], [0.085, 0.83, false], [0.915, 0.055, true]]) {
+          wedge(0.26, y, 0.91, 0.06, depth, 0.016, 0.074, 0, trim ? cream : blue, trim ? null : { top: uv.controls });
+          box(0.32, y, 0.91, 0.40, depth, 0.09, trim ? cream : blue, trim ? null : { top: uv.lid });
+          wedge(0.72, y, 0.91, 0.02, depth, 0.09, -0.074, 0, cream);
+        }
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z + 80;
       } else if (item.type === "uv_dryer") {
         const first = primitives.length;
         const { pt, box, pipe, cap, scale } = machineParts(1400, dryer, 2700);
@@ -1676,6 +1763,11 @@
     junction: [638, 458, 122, 71], belt: [439, 539, 174, 93], buttons: [691, 541, 66, 95]
   };
 
+  const LED_DRYER_UV = {
+    vents: [2, 2, 436, 240], base: [2, 250, 436, 264], lid: [446, 2, 316, 300],
+    controls: [446, 310, 132, 324], knob: [586, 310, 88, 218], shield: [682, 310, 80, 218]
+  };
+
   function createAtlas(file, types) {
     const url = scriptUrl && new URL("./assets/" + file, scriptUrl).href;
     return { url, types, image: null, ready: null, failed: false };
@@ -1684,8 +1776,9 @@
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
   const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
   const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
+  const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -2163,7 +2256,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer]) {
+      for (const material of [pallets, silk, foil, dryer, ledDryer]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
