@@ -1,0 +1,473 @@
+/* Seungjin White-Mood Tactile Action Buttons (Lucian #403 / #432 motion language) */
+:root {
+  --ux-btn-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-btn-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+/* Base tactile spring polish for primary / secondary / modal actions */
+.primary-action,
+.secondary-action,
+.primary-modal-action {
+  border-radius: 10px;
+  transition:
+    transform 360ms var(--ux-btn-spring),
+    box-shadow 220ms var(--ux-btn-ease),
+    background 220ms var(--ux-btn-ease),
+    border-color 200ms var(--ux-btn-ease),
+    color 180ms var(--ux-btn-ease),
+    opacity 180ms var(--ux-btn-ease);
+}
+
+.primary-action {
+  position: relative;
+  overflow: hidden;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #103d8a 0%, #082a62 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 8px 18px -12px rgba(8, 42, 98, 0.55),
+    0 2px 5px -1px rgba(8, 42, 98, 0.16);
+}
+
+.primary-action::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 76%
+  );
+  transform: translateX(-115%);
+  transition: transform 560ms var(--ux-btn-ease);
+  pointer-events: none;
+}
+
+.primary-action:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  background: linear-gradient(180deg, #1549a0 0%, #0a3172 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 12px 24px -12px rgba(8, 42, 98, 0.58),
+    0 3px 8px -2px rgba(37, 99, 235, 0.22);
+}
+
+.primary-action:hover:not(:disabled)::before {
+  transform: translateX(115%);
+}
+
+.primary-action:active:not(:disabled) {
+  transform: scale(0.97, 0.95);
+  transition-duration: 90ms;
+}
+
+.primary-action:focus-visible,
+.secondary-action:focus-visible,
+.primary-modal-action:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.secondary-action {
+  background: #ffffff;
+  border: 1px solid rgba(15, 34, 64, 0.13);
+  color: #172234;
+  box-shadow:
+    0 1px 2px rgba(15, 42, 98, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.secondary-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.34);
+  background: #f6faff;
+  color: #082a62;
+  box-shadow:
+    0 6px 14px -10px rgba(37, 99, 235, 0.34),
+    0 1px 3px rgba(15, 42, 98, 0.05);
+}
+
+.secondary-action:active:not(:disabled) {
+  transform: scale(0.97, 0.95);
+  transition-duration: 90ms;
+}
+
+/* =========================================================
+   Inbound Submit CTA (#inboundSubmitButton)
+   ========================================================= */
+.inbound-submit.ux-action-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+@media (min-width: 1101px) {
+  .inbound-submit.ux-action-btn {
+    flex-direction: column;
+    gap: 6px;
+    min-height: 4.8rem;
+    padding: 12px 10px;
+    border-radius: 14px;
+    font-size: 0.92rem;
+  }
+}
+
+/* Animated bottom progress bar when uploading / saving */
+.inbound-submit.ux-action-btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(191, 219, 254, 0.95) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 55% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ux-btn-ease);
+}
+
+.inbound-submit.ux-action-btn .ux-btn-visual {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transition:
+    transform 380ms var(--ux-btn-spring),
+    background-color 240ms var(--ux-btn-ease),
+    box-shadow 240ms var(--ux-btn-ease);
+}
+
+.inbound-submit.ux-action-btn:hover:not(:disabled) .ux-btn-visual {
+  transform: translateY(-1px) scale(1.06);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.inbound-submit.ux-action-btn .ux-btn-visual > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms var(--ux-btn-ease),
+    transform 380ms var(--ux-btn-spring);
+}
+
+.inbound-submit.ux-action-btn .ux-btn-icon {
+  color: #ffffff;
+  font-size: 1.15rem !important;
+  line-height: 1;
+  opacity: 1;
+  transform: none;
+}
+
+.inbound-submit.ux-action-btn .ux-btn-spinner {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-right-color: transparent;
+  opacity: 0;
+  transform: scale(0.45);
+  animation: ux-btn-spin 720ms linear infinite;
+}
+
+.inbound-submit.ux-action-btn .ux-btn-check {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.45);
+}
+
+.inbound-submit.ux-action-btn .ux-btn-check path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 380ms var(--ux-btn-ease) 80ms;
+}
+
+.inbound-submit.ux-action-btn .ux-btn-label {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+  transition:
+    font-size 180ms var(--ux-btn-ease),
+    letter-spacing 180ms var(--ux-btn-ease);
+}
+
+/* Busy / Uploading state — rich animated blue, crisp spinner, never wraps awkwardly */
+.inbound-submit.ux-action-btn.is-busy,
+.inbound-submit.ux-action-btn.is-busy:disabled {
+  opacity: 1;
+  cursor: progress;
+  transform: none;
+  background: linear-gradient(125deg, #1e40af 0%, #2563eb 50%, #1d4ed8 100%);
+  background-size: 200% 200%;
+  animation: ux-btn-bg-flow 1.8s ease-in-out infinite;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 22px -12px rgba(37, 99, 235, 0.65);
+}
+
+.inbound-submit.ux-action-btn.is-busy::after {
+  opacity: 1;
+  animation: ux-btn-bar-sweep 1.25s var(--ux-btn-ease) infinite;
+}
+
+.inbound-submit.ux-action-btn.is-busy .ux-btn-visual {
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+.inbound-submit.ux-action-btn.is-busy .ux-btn-icon {
+  opacity: 0;
+  transform: scale(0.45);
+}
+
+.inbound-submit.ux-action-btn.is-busy .ux-btn-spinner {
+  opacity: 1;
+  transform: none;
+}
+
+.inbound-submit.ux-action-btn.is-busy .ux-btn-label {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+/* Success state — Lucian #403 mint checkmark draw */
+.inbound-submit.ux-action-btn.is-ok,
+.inbound-submit.ux-action-btn.is-ok:hover:not(:disabled) {
+  opacity: 1;
+  background: linear-gradient(180deg, #14b082 0%, #0f946c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 12px 24px -12px rgba(17, 156, 114, 0.62);
+}
+
+.inbound-submit.ux-action-btn.is-ok .ux-btn-visual {
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.06);
+}
+
+.inbound-submit.ux-action-btn.is-ok .ux-btn-icon,
+.inbound-submit.ux-action-btn.is-ok .ux-btn-spinner {
+  opacity: 0;
+  transform: scale(0.45);
+}
+
+.inbound-submit.ux-action-btn.is-ok .ux-btn-check {
+  opacity: 1;
+  transform: none;
+}
+
+.inbound-submit.ux-action-btn.is-ok .ux-btn-check path {
+  stroke-dashoffset: 0;
+}
+
+.inbound-submit.ux-action-btn.is-ok .ux-btn-label {
+  font-size: 0.85rem;
+}
+
+/* Validation error shake (Lucian #403 rhythm) */
+.inbound-submit.ux-action-btn.is-err {
+  animation: ux-btn-shake 440ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.3),
+    0 0 0 3px rgba(217, 58, 85, 0.22),
+    0 8px 18px -10px rgba(217, 58, 85, 0.45);
+}
+
+/* =========================================================
+   Refined White-Mood Refresh Buttons (#refreshInboundListButton & friends)
+   ========================================================= */
+.compact-action,
+.inventory-refresh-button,
+#refreshPurchaseOrdersButton {
+  gap: 7px;
+  border-radius: 10px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.compact-action {
+  min-height: 2.35rem;
+  padding: 0 12px 0 9px;
+}
+
+.refresh-action-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: #1d4ed8;
+  background: #f1f5fb;
+  box-shadow: none;
+  transition:
+    background-color 200ms var(--ux-btn-ease),
+    color 200ms var(--ux-btn-ease),
+    transform 420ms var(--ux-btn-spring);
+}
+
+.compact-action .refresh-action-icon svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+  transition: transform 460ms var(--ux-btn-spring);
+}
+
+.compact-action:hover:not(:disabled) .refresh-action-icon {
+  background: #e4efff;
+  color: #1d4ed8;
+  box-shadow: none;
+}
+
+.compact-action:hover:not(:disabled) .refresh-action-icon svg {
+  transform: rotate(90deg);
+}
+
+.inventory-refresh-button svg,
+#refreshPurchaseOrdersButton .ti-refresh {
+  transition: transform 460ms var(--ux-btn-spring);
+}
+
+.inventory-refresh-button:hover:not(:disabled) svg,
+#refreshPurchaseOrdersButton:hover:not(:disabled) .ti-refresh {
+  transform: rotate(90deg);
+}
+
+.compact-action.is-loading,
+.compact-action.is-loading:disabled,
+.inventory-refresh-button.is-loading,
+.inventory-refresh-button.is-loading:disabled,
+#refreshPurchaseOrdersButton.is-loading,
+#refreshPurchaseOrdersButton.is-loading:disabled {
+  opacity: 1;
+  cursor: progress;
+  transform: none;
+  border-color: rgba(37, 99, 235, 0.34);
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.compact-action.is-loading .refresh-action-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+  box-shadow: none;
+}
+
+.compact-action.is-loading .refresh-action-icon svg,
+.inventory-refresh-button.is-loading svg,
+#refreshPurchaseOrdersButton.is-loading .ti-refresh {
+  animation: ux-btn-spin 720ms linear infinite;
+}
+
+.compact-action.is-done,
+.inventory-refresh-button.is-done,
+#refreshPurchaseOrdersButton.is-done {
+  border-color: rgba(17, 156, 114, 0.34);
+  background: #f0fdf8;
+  color: #0f7656;
+}
+
+.compact-action.is-done .refresh-action-icon {
+  background: rgba(17, 156, 114, 0.14);
+  color: #119c72;
+  transform: scale(1.06);
+}
+
+/* Harmonize adjacent date-range & search inputs with the 10px button radius */
+.inbound-list-tools .date-range-field,
+.inbound-list-tools .inbound-list-search input {
+  border-radius: 10px;
+}
+
+@keyframes ux-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ux-btn-bg-flow {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes ux-btn-bar-sweep {
+  0% {
+    background-position: -65% 0;
+  }
+  100% {
+    background-position: 165% 0;
+  }
+}
+
+@keyframes ux-btn-shake {
+  15% {
+    transform: translateX(-6px);
+  }
+  35% {
+    transform: translateX(5px);
+  }
+  55% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary-action,
+  .secondary-action,
+  .primary-modal-action,
+  .primary-action::before,
+  .inbound-submit.ux-action-btn,
+  .inbound-submit.ux-action-btn::after,
+  .inbound-submit.ux-action-btn .ux-btn-visual,
+  .inbound-submit.ux-action-btn .ux-btn-visual > *,
+  .inbound-submit.ux-action-btn .ux-btn-check path,
+  .refresh-action-icon,
+  .compact-action .refresh-action-icon svg,
+  .inventory-refresh-button svg,
+  #refreshPurchaseOrdersButton .ti-refresh {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

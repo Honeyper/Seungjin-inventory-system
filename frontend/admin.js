@@ -1996,11 +1996,17 @@ toggleCompletedPurchaseOrdersButton?.addEventListener("click", () => {
 });
 refreshPurchaseOrdersButton?.addEventListener("click", async () => {
   refreshPurchaseOrdersButton.disabled = true;
+  refreshPurchaseOrdersButton.classList.add("is-loading");
+  refreshPurchaseOrdersButton.setAttribute("aria-busy", "true");
+  let loaded = false;
   try {
-    const loaded = await loadPurchaseOrders();
+    loaded = await loadPurchaseOrders();
     if (loaded) showToast("발주 목록을 새로고침했습니다.");
   } finally {
     refreshPurchaseOrdersButton.disabled = false;
+    refreshPurchaseOrdersButton.classList.remove("is-loading");
+    refreshPurchaseOrdersButton.setAttribute("aria-busy", "false");
+    if (loaded) flashRefreshButtonDone(refreshPurchaseOrdersButton);
   }
 });
 purchaseOrderTableBody?.addEventListener("click", async (event) => {
@@ -9362,6 +9368,7 @@ async function saveInbound() {
   const validationMessage = validateInboundPayload(payload);
 
   if (validationMessage) {
+    if (typeof flashInboundSubmitError === "function") flashInboundSubmitError();
     showToast(validationMessage, { type: "error" });
     return;
   }
@@ -9389,6 +9396,7 @@ async function saveInbound() {
     showToast(saved ? "입고는 등록됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 등록 저장에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {
     setInboundSaving(false);
+    if (saved && typeof flashInboundSubmitSuccess === "function") flashInboundSubmitSuccess();
   }
 }
 
@@ -9900,11 +9908,58 @@ function applyConfirmedInboundRegistration(record) {
   return true;
 }
 
+let inboundSubmitFeedbackTimer = 0;
+
+function clearInboundSubmitFeedback() {
+  if (inboundSubmitFeedbackTimer) {
+    clearTimeout(inboundSubmitFeedbackTimer);
+    inboundSubmitFeedbackTimer = 0;
+  }
+  inboundSubmitButton?.classList.remove("is-ok", "is-err");
+}
+
+function flashInboundSubmitError() {
+  if (!inboundSubmitButton) return;
+  clearInboundSubmitFeedback();
+  void inboundSubmitButton.offsetWidth;
+  inboundSubmitButton.classList.add("is-err");
+  inboundSubmitFeedbackTimer = setTimeout(() => {
+    inboundSubmitButton.classList.remove("is-err");
+    inboundSubmitFeedbackTimer = 0;
+  }, 460);
+}
+
+function flashInboundSubmitSuccess() {
+  if (!inboundSubmitButton || state.isSavingInbound) return;
+  clearInboundSubmitFeedback();
+  inboundSubmitButton.classList.add("is-ok");
+  const label = inboundSubmitButton.querySelector("span:last-child");
+  if (label) label.textContent = "등록 완료";
+  inboundSubmitFeedbackTimer = setTimeout(() => {
+    inboundSubmitButton.classList.remove("is-ok");
+    if (label && !state.isSavingInbound) label.textContent = "등록";
+    inboundSubmitFeedbackTimer = 0;
+  }, 1350);
+}
+
+function flashRefreshButtonDone(button) {
+  if (!button) return;
+  if (button._uxDoneTimer) clearTimeout(button._uxDoneTimer);
+  button.classList.add("is-done");
+  button._uxDoneTimer = setTimeout(() => {
+    button.classList.remove("is-done");
+    button._uxDoneTimer = 0;
+  }, 680);
+}
+
 function setInboundSaving(isSaving) {
   state.isSavingInbound = isSaving;
 
   if (inboundSubmitButton) {
+    if (isSaving) clearInboundSubmitFeedback();
     inboundSubmitButton.disabled = isSaving;
+    inboundSubmitButton.classList.toggle("is-busy", isSaving);
+    inboundSubmitButton.setAttribute("aria-busy", String(isSaving));
     const label = inboundSubmitButton.querySelector("span:last-child");
     if (label) {
       label.textContent = isSaving ? "등록 중" : "등록";
@@ -11627,12 +11682,16 @@ function setInventoryRefreshButtonLoading(isLoading) {
     return;
   }
 
+  const wasLoading = refreshInventoryButton.classList.contains("is-loading");
   refreshInventoryButton.disabled = isLoading;
   refreshInventoryButton.classList.toggle("is-loading", isLoading);
   refreshInventoryButton.setAttribute("aria-busy", String(isLoading));
   const label = refreshInventoryButton.querySelector("span");
   if (label) {
     label.textContent = isLoading ? "새로고침 중" : "새로고침";
+  }
+  if (wasLoading && !isLoading && typeof flashRefreshButtonDone === "function") {
+    flashRefreshButtonDone(refreshInventoryButton);
   }
 }
 
@@ -13275,12 +13334,16 @@ function setInboundRefreshButtonLoading(isLoading) {
     return;
   }
 
+  const wasLoading = refreshInboundListButton.classList.contains("is-loading");
   refreshInboundListButton.disabled = isLoading;
   refreshInboundListButton.classList.toggle("is-loading", isLoading);
   refreshInboundListButton.setAttribute("aria-busy", String(isLoading));
   const label = refreshInboundListButton.querySelector("span:last-child");
   if (label) {
     label.textContent = isLoading ? "새로고침 중" : "새로고침";
+  }
+  if (wasLoading && !isLoading && typeof flashRefreshButtonDone === "function") {
+    flashRefreshButtonDone(refreshInboundListButton);
   }
 }
 
