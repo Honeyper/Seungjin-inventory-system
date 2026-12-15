@@ -1123,3 +1123,67 @@ test("파티션(office_partition) 애셋은 높이 1800mm의 상단 유리·하�
   assert.equal(saved.items[0].type, "office_partition");
   assert.equal(saved.items[0].z, 1800);
 });
+
+test("초기 진입 시 기본 레이아웃을 우선 불러오고, 불러오기 목록에서 기본으로 지정한 레이아웃이 서버에 저장되어 우선 열린다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { resolveInitialPlanKey, BASE_PLAN_KEY, DEFAULT_REF_KEY, BASE_BACKUP_KEY } = sandbox.SeungjinFloorPlan;
+
+  const plansWithBaseAndNamed = [
+    { planKey: "base", name: "기본 레이아웃", isBase: true, itemCount: 5 },
+    { planKey: "main", name: "레이아웃 1", isBase: false, itemCount: 0 },
+    { planKey: "layout-2", name: "레이아웃 2", isBase: false, itemCount: 8 },
+    { planKey: DEFAULT_REF_KEY, name: "layout-2", isBase: false, itemCount: 0 },
+    { planKey: BASE_BACKUP_KEY, name: "직전 기본 레이아웃 백업", isBase: false, itemCount: 5 }
+  ];
+
+  // 1) Without explicit designation, base layout ALWAYS opens first instead of layout-1/main
+  assert.equal(resolveInitialPlanKey(plansWithBaseAndNamed, ""), BASE_PLAN_KEY);
+
+  // 2) When user designates layout-2 as default, layout-2 opens first
+  assert.equal(resolveInitialPlanKey(plansWithBaseAndNamed, "layout-2"), "layout-2");
+
+  // 3) If designated layout was deleted, falls back cleanly to base
+  assert.equal(resolveInitialPlanKey(plansWithBaseAndNamed, "layout-99"), BASE_PLAN_KEY);
+
+  // 4) If only named plans exist (no base), opens first named plan; never opens internal meta keys
+  assert.equal(
+    resolveInitialPlanKey([
+      { planKey: DEFAULT_REF_KEY, name: "base", isBase: false },
+      { planKey: BASE_BACKUP_KEY, name: "백업", isBase: false },
+      { planKey: "layout-1", name: "레이아웃 1", isBase: false }
+    ], ""),
+    "layout-1"
+  );
+
+  // 5) Server saveFloorPlan accepts fp_default_ref and fp_base_backup with existing schema
+  const rows = new Map();
+  const fakeDb = async (path, init = {}) => {
+    const method = String(init.method || "GET").toUpperCase();
+    if (method === "POST") {
+      const body = JSON.parse(init.body);
+      rows.set(body.plan_key, { ...body });
+      return [{ revision: body.revision, updated_by: body.updated_by, updated_at: body.updated_at }];
+    }
+    if (path.startsWith("factory_floor_plans?select=")) {
+      return [...rows.values()];
+    }
+    return [];
+  };
+  await saveFloorPlan(fakeDb, {
+    planKey: DEFAULT_REF_KEY,
+    name: "layout-2",
+    overwrite: true,
+    revision: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    layout: { cols: 8, rows: 8, items: [], name: "layout-2" }
+  }, "강경모");
+  const listed = await listFloorPlans(fakeDb);
+  const refRow = listed.plans.find((p) => p.planKey === DEFAULT_REF_KEY);
+  assert.equal(refRow?.name, "layout-2");
+
+  // 6) Load modal UI wires 기본으로 지정, 이전 백업 복구, and empty-base overwrite guard
+  assert.match(fpJs, /data-fp-set-default-slot=/);
+  assert.match(fpJs, /기본으로 지정/);
+  assert.match(fpJs, /data-fp-restore-base-backup/);
+  assert.match(fpJs, /기존 기본 레이아웃\(항목/);
+});

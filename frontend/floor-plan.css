@@ -189,7 +189,7 @@
 
 /* White-mood layout save / load dialog */
 .fp-dialog {
-  width: min(460px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   padding: 0;
   border: 0;
@@ -297,6 +297,9 @@
 }
 
 .fp-slot-meta strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 700;
   color: #172234;
@@ -311,8 +314,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+.fp-default-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  flex: none;
+}
+
+.fp-btn.is-default-active {
+  background: rgba(37, 99, 235, 0.08);
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.24);
+  opacity: 0.92;
+  cursor: default;
+}
+
+.fp-slot-card.is-default {
+  background: #f5f9ff;
+}
+
 .fp-slot-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   flex: none;

@@ -7,6 +7,22 @@
   const MAX_ZOOM = 3;
   const BASE_PLAN_KEY = "base";
   const DEFAULT_PLAN_KEY = "layout-1";
+  const DEFAULT_REF_KEY = "fp_default_ref";
+  const BASE_BACKUP_KEY = "fp_base_backup";
+  const INTERNAL_PLAN_KEYS = new Set([DEFAULT_REF_KEY, BASE_BACKUP_KEY]);
+
+  function resolveInitialPlanKey(plans = [], designatedKey = "") {
+    const visible = (Array.isArray(plans) ? plans : []).filter((p) => p && !INTERNAL_PLAN_KEYS.has(p.planKey));
+    const trimmedRef = String(designatedKey || "").trim();
+    if (trimmedRef && visible.some((p) => p.planKey === trimmedRef)) {
+      return trimmedRef;
+    }
+    const basePlan = visible.find((p) => p.planKey === BASE_PLAN_KEY || p.isBase);
+    if (basePlan) return basePlan.planKey;
+    const firstNamed = visible.find((p) => !p.isBase);
+    if (firstNamed) return firstNamed.planKey;
+    return BASE_PLAN_KEY;
+  }
 
   function defaultPlanName(planKey) {
     if (planKey === BASE_PLAN_KEY) return "기본 레이아웃";
@@ -1220,9 +1236,11 @@
     let selectedId = null;
     let selectedIds = new Set();
     let history = [];
-    let currentPlanKey = DEFAULT_PLAN_KEY;
-    let currentPlanName = defaultPlanName(DEFAULT_PLAN_KEY);
+    let currentPlanKey = BASE_PLAN_KEY;
+    let currentPlanName = defaultPlanName(BASE_PLAN_KEY);
     let savedPlans = [];
+    let designatedDefaultKey = "";
+    let baseBackupPlan = null;
     let serverRevision = null;
     let lastSavedBy = "";
     let lastSavedAt = null;
@@ -1273,13 +1291,26 @@
       return savedPlans.find((p) => p.planKey === key) || null;
     }
 
+    function effectiveDefaultPlanKey() {
+      if (designatedDefaultKey && findSavedPlan(designatedDefaultKey)) {
+        return designatedDefaultKey;
+      }
+      if (findSavedPlan(BASE_PLAN_KEY)) {
+        return BASE_PLAN_KEY;
+      }
+      return resolveInitialPlanKey(savedPlans, designatedDefaultKey);
+    }
+
     async function refreshPlanList() {
       const gw = global.SeungjinDataGateway;
       if (!gw?.enabled || !gw.canRead?.("listFloorPlans")) return savedPlans;
       try {
         const res = await gw.requestRead("listFloorPlans", {});
         if (Array.isArray(res?.plans)) {
-          savedPlans = res.plans;
+          const defaultRef = res.plans.find((p) => p.planKey === DEFAULT_REF_KEY);
+          designatedDefaultKey = String(defaultRef?.name || "").trim();
+          baseBackupPlan = res.plans.find((p) => p.planKey === BASE_BACKUP_KEY) || null;
+          savedPlans = res.plans.filter((p) => !INTERNAL_PLAN_KEYS.has(p.planKey));
         }
       } catch (_) {
         // Keep last known plan list if listing fails transiently
@@ -1314,13 +1345,7 @@
         if (asNewFromBase) {
           targetKey = BASE_PLAN_KEY;
         } else if (!requestedKey && !hasLoadedFromServer) {
-          if (findSavedPlan(currentPlanKey)) {
-            targetKey = currentPlanKey;
-          } else {
-            const firstNamed = savedPlans.find((p) => !p.isBase);
-            const basePlan = findSavedPlan(BASE_PLAN_KEY);
-            targetKey = firstNamed?.planKey || basePlan?.planKey || DEFAULT_PLAN_KEY;
-          }
+          targetKey = resolveInitialPlanKey(savedPlans, designatedDefaultKey);
         }
         const data = await gw.requestRead("getFloorPlan", { planKey: targetKey });
         const wasInitialLoad = !hasLoadedFromServer;
@@ -1406,16 +1431,48 @@
       }
       if (isSavingServer) return false;
 
-      const targetKey = options.planKey || currentPlanKey || DEFAULT_PLAN_KEY;
+      const targetKey = options.planKey || currentPlanKey || BASE_PLAN_KEY;
       const targetName = String(options.name || (targetKey === currentPlanKey ? currentPlanName : defaultPlanName(targetKey))).trim().slice(0, 60) || defaultPlanName(targetKey);
       const isSameActiveSlot = targetKey === currentPlanKey;
       const overwrite = options.overwrite === true || !isSameActiveSlot;
       const baseRevision = overwrite ? null : serverRevision;
 
+      // Guard against accidentally wiping a populated base layout with an empty canvas
+      const existingBase = targetKey === BASE_PLAN_KEY ? findSavedPlan(BASE_PLAN_KEY) : null;
+      if (
+        targetKey === BASE_PLAN_KEY
+        && existingBase
+        && existingBase.itemCount > 0
+        && layout.items.length === 0
+        && global.confirm
+        && !global.confirm(`현재 도면이 비어 있습니다. 기존 기본 레이아웃(항목 ${existingBase.itemCount}개)을 빈 도면으로 덮어쓸까요?`)
+      ) {
+        return false;
+      }
+
       isSavingServer = true;
       updateToolbarState();
       setStatus(`'${targetName}'을(를) 서버에 저장하는 중입니다...`);
       try {
+        // Auto-backup previous non-empty base layout before overwriting
+        if (targetKey === BASE_PLAN_KEY && existingBase && existingBase.itemCount > 0 && gw.canRead?.("getFloorPlan")) {
+          try {
+            const prevBase = await gw.requestRead("getFloorPlan", { planKey: BASE_PLAN_KEY });
+            if (prevBase?.layout && Array.isArray(prevBase.layout.items) && prevBase.layout.items.length > 0) {
+              await gw.requestMutation("saveFloorPlan", {
+                planKey: BASE_BACKUP_KEY,
+                name: "직전 기본 레이아웃 백업",
+                overwrite: true,
+                baseRevision: null,
+                revision: createUuid(),
+                layout: sanitizeLayout(prevBase.layout)
+              });
+            }
+          } catch (_) {
+            // Backup failure must never block the main save
+          }
+        }
+
         const submittedEdit = editCount;
         const nextRevision = createUuid();
         const sanitized = sanitizeLayout(layout);
@@ -1427,6 +1484,20 @@
           revision: nextRevision,
           layout: { ...sanitized, name: targetName }
         });
+        if (targetKey === BASE_PLAN_KEY && designatedDefaultKey && designatedDefaultKey !== BASE_PLAN_KEY) {
+          try {
+            await gw.requestMutation("saveFloorPlan", {
+              planKey: DEFAULT_REF_KEY,
+              name: BASE_PLAN_KEY,
+              overwrite: true,
+              baseRevision: null,
+              revision: createUuid(),
+              layout: { cols: 8, rows: 8, items: [], name: BASE_PLAN_KEY }
+            });
+          } catch (_) {
+            // Non-fatal
+          }
+        }
         currentPlanKey = data?.planKey || targetKey;
         currentPlanName = data?.name || targetName;
         serverRevision = data?.revision || nextRevision;
@@ -1453,6 +1524,91 @@
       }
     }
 
+    async function setDefaultPlanOnServer(targetKey) {
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canMutate?.("saveFloorPlan")) {
+        global.showToast?.("서버 저장 기능이 설정되지 않았습니다.", { type: "warning" });
+        return false;
+      }
+      const plan = findSavedPlan(targetKey);
+      if (!plan) {
+        global.showToast?.("저장된 레이아웃만 기본으로 지정할 수 있습니다.", { type: "warning" });
+        return false;
+      }
+      isSavingServer = true;
+      updateToolbarState();
+      try {
+        await gw.requestMutation("saveFloorPlan", {
+          planKey: DEFAULT_REF_KEY,
+          name: targetKey,
+          overwrite: true,
+          baseRevision: null,
+          revision: createUuid(),
+          layout: { cols: 8, rows: 8, items: [], name: targetKey }
+        });
+        designatedDefaultKey = targetKey;
+        await refreshPlanList();
+        updateToolbarState();
+        const label = plan.name || defaultPlanName(targetKey);
+        const msg = `'${label}'을(를) 기본 레이아웃으로 지정했습니다. 다음 접속 시 바로 열립니다.`;
+        setStatus(msg);
+        global.showToast?.(msg, { type: "success" });
+        return true;
+      } catch (error) {
+        const msg = error?.message || "기본 레이아웃 지정에 실패했습니다.";
+        setStatus(msg);
+        global.showToast?.(msg, { type: "error" });
+        return false;
+      } finally {
+        isSavingServer = false;
+        updateToolbarState();
+      }
+    }
+
+    async function restoreBaseBackupOnServer() {
+      const gw = global.SeungjinDataGateway;
+      if (!gw?.enabled || !gw.canRead?.("getFloorPlan") || !gw.canMutate?.("saveFloorPlan")) {
+        return false;
+      }
+      if (!baseBackupPlan || !baseBackupPlan.itemCount) {
+        global.showToast?.("복구할 직전 기본 레이아웃 백업이 없습니다.", { type: "warning" });
+        return false;
+      }
+      if (global.confirm && !global.confirm(`직전 기본 레이아웃 백업(항목 ${baseBackupPlan.itemCount}개)으로 복구할까요?`)) {
+        return false;
+      }
+      isSavingServer = true;
+      updateToolbarState();
+      try {
+        const backup = await gw.requestRead("getFloorPlan", { planKey: BASE_BACKUP_KEY });
+        if (!backup?.layout || !Array.isArray(backup.layout.items)) {
+          global.showToast?.("백업 데이터를 불러오지 못했습니다.", { type: "error" });
+          return false;
+        }
+        const restored = sanitizeLayout(backup.layout);
+        await gw.requestMutation("saveFloorPlan", {
+          planKey: BASE_PLAN_KEY,
+          name: "기본 레이아웃",
+          overwrite: true,
+          baseRevision: null,
+          revision: createUuid(),
+          layout: { ...restored, name: "기본 레이아웃" }
+        });
+        isSavingServer = false;
+        await loadFromServer({ planKey: BASE_PLAN_KEY, force: true });
+        global.showToast?.("직전 기본 레이아웃 백업을 복구했습니다.", { type: "success" });
+        return true;
+      } catch (error) {
+        const msg = error?.message || "기본 레이아웃 백업 복구에 실패했습니다.";
+        setStatus(msg);
+        global.showToast?.(msg, { type: "error" });
+        return false;
+      } finally {
+        isSavingServer = false;
+        updateToolbarState();
+      }
+    }
+
     async function deletePlanOnServer(targetKey) {
       const gw = global.SeungjinDataGateway;
       if (!gw?.enabled || !gw.canMutate?.("deleteFloorPlan")) {
@@ -1468,15 +1624,24 @@
       updateToolbarState();
       try {
         await gw.requestMutation("deleteFloorPlan", { planKey: targetKey });
+        if (designatedDefaultKey === targetKey) {
+          try {
+            await gw.requestMutation("deleteFloorPlan", { planKey: DEFAULT_REF_KEY });
+          } catch (_) {
+            // Non-fatal
+          }
+          designatedDefaultKey = "";
+        }
         await refreshPlanList();
         if (currentPlanKey === targetKey) {
-          const fallback = savedPlans.find((p) => !p.isBase) || findSavedPlan(BASE_PLAN_KEY);
+          const fallbackKey = resolveInitialPlanKey(savedPlans, designatedDefaultKey);
+          const fallback = findSavedPlan(fallbackKey);
           if (fallback) {
             isSavingServer = false;
             await loadFromServer({ planKey: fallback.planKey, force: true });
           } else {
-            currentPlanKey = DEFAULT_PLAN_KEY;
-            currentPlanName = defaultPlanName(DEFAULT_PLAN_KEY);
+            currentPlanKey = BASE_PLAN_KEY;
+            currentPlanName = defaultPlanName(BASE_PLAN_KEY);
             serverRevision = null;
             lastSavedBy = "";
             lastSavedAt = null;
@@ -1630,6 +1795,8 @@
       await refreshPlanList();
       const basePlan = findSavedPlan(BASE_PLAN_KEY);
       const namedPlans = savedPlans.filter((p) => !p.isBase);
+      const activeDefaultKey = effectiveDefaultPlanKey();
+      const isBaseDefault = Boolean(basePlan) && activeDefaultKey === BASE_PLAN_KEY;
 
       dlg.innerHTML = `
         <div class="fp-dialog-inner">
@@ -1642,32 +1809,42 @@
               <p class="fp-dialog-label">건물 기본 레이아웃</p>
               <div class="fp-slot-card is-base${currentPlanKey === BASE_PLAN_KEY ? " is-active" : ""}">
                 <div class="fp-slot-meta">
-                  <strong>기본 레이아웃 (건물)</strong>
+                  <strong>기본 레이아웃 (건물)${isBaseDefault ? ' <span class="fp-default-badge">기본</span>' : ""}</strong>
                   <small>${basePlan ? `${basePlan.cols}×${basePlan.rows}칸 · 항목 ${basePlan.itemCount}개 · ${formatSavedAt(basePlan.updatedAt) || "저장됨"}${basePlan.updatedBy ? ` · ${basePlan.updatedBy}` : ""}` : "아직 저장된 건물 기본 레이아웃이 없습니다."}</small>
                 </div>
                 <div class="fp-slot-actions">
                   ${basePlan ? `
+                    ${isBaseDefault
+                      ? '<button type="button" class="fp-btn is-default-active" disabled>기본 지정됨</button>'
+                      : `<button type="button" class="fp-btn" data-fp-set-default-slot="${BASE_PLAN_KEY}">기본으로 지정</button>`}
                     <button type="button" class="fp-btn" data-fp-load-slot="${BASE_PLAN_KEY}">불러오기</button>
                     <button type="button" class="fp-btn primary" data-fp-load-base-new>새 배치 시작</button>
                   ` : ""}
+                  ${baseBackupPlan && baseBackupPlan.itemCount > 0 ? `<button type="button" class="fp-btn" data-fp-restore-base-backup title="직전에 덮어쓴 기본 레이아웃(${baseBackupPlan.itemCount}개 항목)을 복구합니다">이전 백업 복구</button>` : ""}
                 </div>
               </div>
             </div>
 
             <div class="fp-dialog-section">
               <p class="fp-dialog-label">저장된 레이아웃 (${namedPlans.length}개)</p>
-              ${namedPlans.length ? namedPlans.map((plan) => `
-                <div class="fp-slot-card${plan.planKey === currentPlanKey ? " is-active" : ""}">
+              ${namedPlans.length ? namedPlans.map((plan) => {
+                const isDefault = plan.planKey === activeDefaultKey;
+                return `
+                <div class="fp-slot-card${plan.planKey === currentPlanKey ? " is-active" : ""}${isDefault ? " is-default" : ""}">
                   <div class="fp-slot-meta">
-                    <strong>${escapeHtml(plan.name)}</strong>
+                    <strong>${escapeHtml(plan.name)}${isDefault ? ' <span class="fp-default-badge">기본</span>' : ""}</strong>
                     <small>${plan.cols}×${plan.rows}칸 · 항목 ${plan.itemCount}개 · ${formatSavedAt(plan.updatedAt) || "저장됨"}${plan.updatedBy ? ` · ${plan.updatedBy}` : ""}</small>
                   </div>
                   <div class="fp-slot-actions">
+                    ${isDefault
+                      ? '<button type="button" class="fp-btn is-default-active" disabled>기본 지정됨</button>'
+                      : `<button type="button" class="fp-btn" data-fp-set-default-slot="${escapeHtml(plan.planKey)}">기본으로 지정</button>`}
                     <button type="button" class="fp-btn primary" data-fp-load-slot="${escapeHtml(plan.planKey)}">불러오기</button>
                     <button type="button" class="fp-btn danger" data-fp-delete-slot="${escapeHtml(plan.planKey)}">삭제</button>
                   </div>
                 </div>
-              `).join("") : '<p class="fp-slot-empty">저장된 레이아웃이 없습니다. 배치 후 저장 버튼으로 레이아웃 1, 2를 저장해 보세요.</p>'}
+              `;
+              }).join("") : '<p class="fp-slot-empty">저장된 레이아웃이 없습니다. 배치 후 저장 버튼으로 레이아웃 1, 2를 저장해 보세요.</p>'}
             </div>
           </div>
           <div class="fp-dialog-foot">
@@ -1837,13 +2014,19 @@
       if (!select) return;
       const options = [];
       const baseSaved = findSavedPlan(BASE_PLAN_KEY);
+      const activeDefaultKey = effectiveDefaultPlanKey();
       options.push({
         value: BASE_PLAN_KEY,
-        label: baseSaved ? "기본 레이아웃 (건물)" : "기본 레이아웃 (건물 · 미저장)"
+        label: baseSaved
+          ? (activeDefaultKey === BASE_PLAN_KEY ? "기본 레이아웃 (건물 · 기본)" : "기본 레이아웃 (건물)")
+          : "기본 레이아웃 (건물 · 미저장)"
       });
       const named = savedPlans.filter((p) => !p.isBase);
       for (const p of named) {
-        options.push({ value: p.planKey, label: p.name });
+        options.push({
+          value: p.planKey,
+          label: p.planKey === activeDefaultKey ? `${p.name} (기본)` : p.name
+        });
       }
       if (!options.some((o) => o.value === currentPlanKey)) {
         options.push({ value: currentPlanKey, label: `${currentPlanName} (미저장)` });
@@ -2710,6 +2893,19 @@
           void loadFromServer({ asNewFromBase: true, force: true });
           return;
         }
+        const setDefaultSlotBtn = event.target.closest("[data-fp-set-default-slot]");
+        if (setDefaultSlotBtn) {
+          const planKey = setDefaultSlotBtn.dataset.fpSetDefaultSlot;
+          void setDefaultPlanOnServer(planKey).then((ok) => {
+            if (ok && dlg?.open) void openLoadDialog();
+          });
+          return;
+        }
+        if (event.target.closest("[data-fp-restore-base-backup]")) {
+          closeDialog();
+          void restoreBaseBackupOnServer();
+          return;
+        }
         const deleteSlotBtn = event.target.closest("[data-fp-delete-slot]");
         if (deleteSlotBtn) {
           const planKey = deleteSlotBtn.dataset.fpDeleteSlot;
@@ -3386,6 +3582,10 @@
     ASSET_CATALOG,
     defaultPlanName,
     nextLayoutSlot,
+    resolveInitialPlanKey,
+    BASE_PLAN_KEY,
+    DEFAULT_REF_KEY,
+    BASE_BACKUP_KEY,
     computeFitZoom,
     apply3dOrbitDrag,
     computeWheelZoom,
