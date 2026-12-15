@@ -728,6 +728,31 @@ test("UV 건조기 회전·세로 배치에서 투입구 조작반과 점검문,
   assert.equal(images.length, 1);
 });
 
+test("UV 컨베이어는 앞뒤 가이드 사이에 벨트를 그리고 핀 밑면과 롤러 윗면을 벨트에 맞춘다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  for (const [w, h] of [[2730, 910], [910, 2730]]) {
+    const item = {type:"uv_dryer", id:"d", w, h, z:1400, x:910, y:910};
+    const layout = { cols:10, rows:10, items:[item] };
+    for (const yaw of [-140, -40, 40, 140]) {
+      const camera = createCamera(layout, 960, 600, {yaw, tilt:66}, 3.5);
+      const { primitives } = buildSceneGeometry(layout, camera);
+      const belt = primitives.find(p => p.textures?.top);
+      const top = belt.pts[4].rz;
+      const rails = primitives.filter(p => p.textures?.front && p.textures.front === p.textures.back && !p.warning && !p.vent);
+      assert.equal(rails.filter(r => r.layer < belt.layer).length, 3);
+      assert.equal(rails.filter(r => r.layer > belt.layer).length, 3);
+      const rollers = primitives.filter(p => p.kind === "cylinder" && p.axis === "y");
+      assert.equal(rollers.length, 2);
+      for (const roller of rollers) assert.ok(Math.abs(Math.max(...roller.pA.map(p => p.rz)) - top) < 1e-6);
+      const pins = primitives.filter(p => p.kind === "tube" && p.outline && p.pts[0].rz === top);
+      assert.equal(pins.length, 24);
+      assert.ok(pins.every(p => p.layer > belt.layer && p.layer < rails.at(-1).layer));
+    }
+  }
+});
+
 test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이동한 변을 455mm 격자선에 정확히 맞춘다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);

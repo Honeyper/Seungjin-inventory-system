@@ -377,8 +377,8 @@
       }
 
       function pushCylinder(cx, cy, z0, radius, length, axis = "z", opts = {}) {
-        const segs = opts.roll ? 24 : 10;
-        const r = Math.max(12, radius);
+        const segs = opts.segments || (opts.roll ? 24 : 10);
+        const r = Math.max(opts.minRadius ?? 12, radius);
         const len = Math.max(12, length);
         const ringA = [];
         const ringB = [];
@@ -909,41 +909,64 @@
         }
         box(0.295, 0.143, 0.394, 0.405, 0.714, 0.036, ink);
 
-        // The belt passes beneath both tunnel openings. Draw its near guard last.
-        layer = 3;
-        box(0.011, 0.19, 0.43, 0.978, 0.62, 0.08, iron, { top: uv.belt });
-        for (const x of [0.016, 0.984]) {
-          pipe([pt(x, 0.191, 0.472), pt(x, 0.809, 0.472)], 46, "#8b8c90");
-        }
+        // The full belt and the short rails have different depth centres.
+        // Paint each side in its own band so the far rail never covers the belt.
+        const beltTop = 0.51, railTop = 0.54, openingTop = 0.604;
+        const rollerRadius = Math.min(z * 0.035, w * 0.019);
+        const end = 0.024;
         for (const y of [0.102, 0.81]) {
-          layer = (y > 0.5) === fromFront ? 6 : 3;
+          layer = (y > 0.5) === fromFront ? 9 : 3;
           for (const [x, length] of [[0, 0.264], [0.264, 0.205], [0.469, 0.235], [0.704, 0.296]]) {
-            box(x, y, 0.43, length, 0.088, 0.11, cream, x ? { front: uv.rail, back: uv.rail } : null);
+            box(x, y, 0.43, length, 0.088, railTop - 0.43, cream, x ? { front: uv.rail, back: uv.rail } : null);
           }
         }
-        layer = fromInlet ? 9 : 4;
-        for (const y of [0.375, 0.625]) {
+
+        // Wrap the belt around transverse drums tangent to its upper surface.
+        layer = 5;
+        box(end, 0.19, 0.44, 1 - 2 * end, 0.62, beltTop - 0.44, iron, { top: uv.belt });
+        for (const x of [end, 1 - end]) {
+          pushCylinder(w * x, h * 0.5, z * beltTop - rollerRadius, rollerRadius, h * 0.62, "y", {
+            color: "#919092", segments: 20, minRadius: 1, layer: (x === end) === fromInlet ? 6 : 4
+          });
+        }
+
+        // Leave clearances at the return drum and at the tunnel lip.
+        layer = 8;
+        for (const y of [0.385, 0.615]) {
           for (let i = 0; i < 12; i++) {
-            const x = 0.039 + i * 0.019;
-            pipe([pt(x, y, 0.512), pt(x, y, 0.563)], 8, steel);
+            const x = 0.047 + i * 0.017;
+            const foot = pt(x, y, beltTop);
+            pushTube([foot, pt(x + 0.008, y + 0.017, beltTop)], 6 * scale, "#767578",
+              { layer: 7, fine: true, outline: false });
+            pipe([foot, pt(x, y, beltTop + 0.045)], 7, steel);
           }
         }
-        // Curing chamber, inset access door, inspection cover and dark tunnel interior.
-        layer = 7;
-        pushBox(...pt(0.407, 0.105, 0.54), w * 0.297, h * 0.79, z * 0.425, {
+
+        // Recess the dark interior behind the lintel and the two jambs.
+        // Draw the opposite end first as the camera moves around the machine.
+        function tunnel(x, length, roof, inlet) {
+          const base = inlet === fromInlet ? 14 : 10;
+          layer = base;
+          const recess = 0.019;
+          box(inlet ? x + recess : x, 0.19, beltTop, length - recess, 0.62, openingTop - beltTop, ink);
+          layer++;
+          for (const y of [0.105, 0.81]) {
+            box(x, y, railTop, length, 0.085, openingTop - railTop, cream);
+          }
+          layer++;
+          box(x, 0.105, openingTop, length, 0.79, roof - openingTop, cream, inlet ? null : { front: uv.cover });
+        }
+        tunnel(0.704, 0.109, 0.798, false);
+        tunnel(0.267, 0.14, 0.786, true);
+        layer = 13;
+        pushBox(...pt(0.407, 0.105, railTop), w * 0.297, h * 0.79, z * (0.965 - railTop), {
           color: cream, topColor: "#f5efdd", layer, warning: true, material: dryer,
           textures: { front: uv.hood, back: uv.hood }, strokeWidth: 0.3
         });
-        layer = fromInlet ? 6 : 8;
-        box(0.704, 0.112, 0.54, 0.109, 0.776, 0.258, cream, { front: uv.cover });
-        box(0.812, 0.193, 0.512, 0.003, 0.614, 0.089, ink);
-        layer = fromInlet ? 8 : 6;
-        box(0.267, 0.105, 0.54, 0.14, 0.79, 0.246, cream);
-        box(0.336, 0.102, 0.785, 0.071, 0.796, 0.042, "#e4e4e4");
-        box(0.265, 0.19, 0.512, 0.004, 0.62, 0.086, ink);
-        layer = fromInlet ? 10 : 7;
+        layer = fromInlet ? 17 : 12;
+        box(0.336, 0.102, 0.786, 0.071, 0.796, 0.041, "#e4e4e4");
         box(0.264, 0.101, 0.786, 0.072, 0.798, 0.305, cream, { left: uv.panel, front: uv.switches });
-        layer = fromFront ? 11 : 2;
+        layer = fromFront ? 18 : 2;
         box(0.275, 0.899, 0.753, 0.051, 0.04, 0.117, "#b78d58", { front: uv.junction });
         box(0.809, 0.887, 0.352, 0.019, 0.058, 0.082, cream, { front: uv.buttons });
         const lead = [], returnLead = [];
@@ -957,17 +980,16 @@
         pipe(lead, 8, ink);
         pipe(returnLead, 7, ink);
         // Gauge, arched leads and a small angled lamp above the exit.
-        layer = 12;
         for (const y of [0.36, 0.451, 0.605]) {
           const arch = [];
-          layer = 12;
+          layer = 19;
           for (let i = 0; i <= 12; i++) {
             const a = Math.PI * i / 12;
             arch.push(pt(0.279 + 0.045 * (1 - Math.cos(a)) / 2, y, 1.094 + 0.048 * Math.sin(a)));
           }
           const cableColor = y === 0.451 ? "#9d6547" : iron;
           pipe(arch, 8, cableColor);
-          layer = 13;
+          layer = 20;
           for (const x of [0.279, 0.324]) cap(x, y, 1.091, 14, 12, steel);
         }
         pipe([pt(0.3, 0.797, 1.091), pt(0.3, 0.797, 1.14)], 9, iron);
@@ -985,12 +1007,12 @@
         pipe([pt(0.757, 0.722, 0.894), pt(0.751, 0.722, 0.878)], 35, steel);
 
         // Twin collars, blower and ribbed S-bend with a vertical end.
-        layer = 13;
+        layer = 20;
         box(0.568, 0.378, 0.965, 0.078, 0.244, 0.027, cream);
         layer++;
         box(0.581, 0.408, 0.992, 0.052, 0.184, 0.178, "#959ea6");
         cap(0.607, 0.5, 1.104, 103, 142, "#8d979f", "x");
-        layer = fromInlet ? 15 : 13;
+        layer = fromInlet ? 22 : 20;
         const elbow = [pt(0.513, 0.5, 0.984)];
         for (let i = 0; i <= 9; i++) {
           const a = i * Math.PI / 18;
@@ -1000,7 +1022,7 @@
         const flexDuct = points => pushTube(points, 72 * scale, steel,
           { layer, fine: true, duct: true, corrugated: true });
         flexDuct(elbow);
-        layer = 16;
+        layer = 23;
         cap(0.513, 0.5, 0.965, 86, 32, steel);
         box(0.572, 0.389, 1.192, 0.07, 0.222, 0.012, steel);
         layer++;
