@@ -190,6 +190,144 @@
     const floorPads = [];
     const labelAnchors = [];
     const doors = layout.items.filter((it) => it.type === "swing_door");
+    const officeHostedDoors = new Map();
+    const hostedDoorIds = new Set();
+    if (typeof doorOpeningsFn === "function" && doors.length) {
+      for (const candidateHost of layout.items) {
+        if (candidateHost.type !== "office" && candidateHost.shape !== "room") continue;
+        const matched = [];
+        for (const door of doors) {
+          if (hostedDoorIds.has(door.id)) continue;
+          const cuts = doorOpeningsFn(candidateHost, [door]);
+          if (cuts && cuts.length) {
+            matched.push({ door, side: cuts[0].side });
+            hostedDoorIds.add(door.id);
+          }
+        }
+        if (matched.length) officeHostedDoors.set(candidateHost.id, matched);
+      }
+    }
+
+    function emitSwingDoorPrimitives(door, opts = {}) {
+      const doorXf = makeItemTransform(door);
+      const dw = Math.max(80, Number(door.w) || 900);
+      const dh = Math.max(80, Number(door.h) || 900);
+      const doorH = clamp(Number(door.z) || 2100, 1800, 2400);
+      const frameLayer = opts.frameLayer ?? 2;
+      const leafLayer = opts.leafLayer ?? 2;
+      const frameD = clamp(opts.wallT || 120, 100, 165);
+      const jambW = clamp(dw * 0.06, 42, 58);
+      const headerH = 62;
+      const leafThick = 46;
+      const leafH = Math.max(1200, doorH - headerH);
+      const leafLen = Math.max(120, dh - frameD / 2);
+      const frameY0 = dh - frameD / 2;
+      const leafX0 = Math.max(jambW, dw - jambW - leafThick);
+
+      const pushDoorBox = (x0, y0, z0, bw, bh, bz, boxOpts = {}) => {
+        const x1 = x0 + Math.max(4, bw);
+        const y1 = y0 + Math.max(4, bh);
+        const z1 = z0 + Math.max(4, bz);
+        const cornersWorld = [
+          doorXf.toWorld(x0, y0, z0),
+          doorXf.toWorld(x1, y0, z0),
+          doorXf.toWorld(x1, y1, z0),
+          doorXf.toWorld(x0, y1, z0),
+          doorXf.toWorld(x0, y0, z1),
+          doorXf.toWorld(x1, y0, z1),
+          doorXf.toWorld(x1, y1, z1),
+          doorXf.toWorld(x0, y1, z1)
+        ];
+        const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
+        const midW = doorXf.toWorld((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        const camMid = camera.toCam(midW[0], midW[1], midW[2]);
+        primitives.push({
+          kind: "box",
+          itemId: door.id,
+          pts,
+          xf: doorXf,
+          color: boxOpts.color || "#949ca6",
+          topColor: boxOpts.topColor || null,
+          alpha: 1,
+          stroke: boxOpts.stroke ?? "rgba(42, 54, 72, 0.56)",
+          strokeWidth: boxOpts.strokeWidth ?? 0.85,
+          tape: false,
+          wrap: false,
+          window: false,
+          glass: false,
+          glow: null,
+          waffle: false,
+          vent: false,
+          warning: false,
+          layer: boxOpts.layer ?? frameLayer,
+          sortKey: camMid.ry + camMid.rz * 0.24
+        });
+      };
+
+      const quadPts = [
+        doorXf.toWorld(0, 0, 2),
+        doorXf.toWorld(dw, 0, 2),
+        doorXf.toWorld(dw, dh, 2),
+        doorXf.toWorld(0, dh, 2)
+      ].map((p) => camera.project(p[0], p[1], p[2]));
+      floorPads.push({
+        pts: quadPts,
+        fill: "rgba(37, 99, 235, 0.03)",
+        stroke: "rgba(59, 130, 246, 0.34)",
+        lineWidth: 1,
+        dashed: true
+      });
+
+      const shiftX = doorH * 0.44;
+      const shiftY = doorH * 0.30;
+      const shBase = [
+        doorXf.toWorld(leafX0, 0, 1),
+        doorXf.toWorld(leafX0 + leafThick, 0, 1),
+        doorXf.toWorld(leafX0 + leafThick, leafLen, 1),
+        doorXf.toWorld(leafX0, leafLen, 1)
+      ];
+      const shCast = shBase.map((p) => [p[0] + shiftX, p[1] + shiftY, 1]);
+      shadows.push({
+        basePts: shBase.map((p) => camera.project(p[0], p[1], p[2])),
+        castPts: shCast.map((p) => camera.project(p[0], p[1], p[2])),
+        strength: 0.09
+      });
+
+      const first = primitives.length;
+      // Door jambs, top header beam, and slim floor threshold
+      pushDoorBox(0, frameY0, 0, jambW, frameD, doorH, { color: "#949ca6", topColor: "#b8c0ca", layer: frameLayer });
+      pushDoorBox(dw - jambW, frameY0, 0, jambW, frameD, doorH, { color: "#949ca6", topColor: "#b8c0ca", layer: frameLayer });
+      pushDoorBox(jambW, frameY0, leafH, Math.max(20, dw - jambW * 2), frameD, headerH, { color: "#949ca6", topColor: "#b8c0ca", layer: frameLayer });
+      pushDoorBox(jambW, dh - frameD * 0.32, 0, Math.max(20, dw - jambW * 2), frameD * 0.64, 14, { color: "#cbd5e1", topColor: "#e2e8f0", layer: frameLayer });
+
+      // Open wooden door leaf cleanly recessed inside the hinge jamb
+      pushDoorBox(leafX0, 0, 12, leafThick, leafLen, leafH - 12, {
+        color: "#d4b48c",
+        topColor: "#e6caa4",
+        stroke: "rgba(74, 58, 40, 0.56)",
+        strokeWidth: 0.85,
+        layer: leafLayer
+      });
+      // Metallic lever handle on both sides of the door leaf
+      const handleY = clamp(leafLen * 0.14, 70, 130);
+      pushDoorBox(leafX0 - 20, handleY, 940, leafThick + 40, 110, 34, {
+        color: "#64748b",
+        topColor: "#94a3b8",
+        stroke: "rgba(30, 41, 59, 0.5)",
+        strokeWidth: 0.65,
+        layer: leafLayer
+      });
+
+      if (opts.useAssembly) {
+        const center = camera.toCam(...doorXf.toWorld(dw / 2, dh / 2, 0));
+        const key = center.ry + center.rz * 0.24;
+        for (let i = first; i < primitives.length; i++) {
+          const part = primitives[i];
+          part.layer = part.layer + Math.atan(part.sortKey - key) / Math.PI;
+          part.sortKey = key;
+        }
+      }
+    }
 
     for (let itemIndex = 0; itemIndex < layout.items.length; itemIndex++) {
       const item = layout.items[itemIndex];
@@ -541,15 +679,9 @@
       let labelX = w / 2, labelY = h / 2, labelZ = z + 150;
 
       if (item.type === "swing_door") {
-        // Architectural open door leaf + floor swing arc
-        const leafThick = 55;
-        pushFloorQuad(0, 0, w, h, { fill: "rgba(37,99,235,0.04)", stroke: "rgba(59,130,246,0.45)", lineWidth: 1, dashed: true });
-        pushBox(w - leafThick, 0, 0, leafThick, h, Math.min(z, 2150), {
-          color: "#d4b48c",
-          topColor: "#e6caa4",
-          strokeWidth: 0.85
-        });
-        pushShadowRect(w - leafThick, 0, leafThick, h, Math.min(z, 2150), 0.1);
+        if (!hostedDoorIds.has(item.id)) {
+          emitSwingDoorPrimitives(item, { frameLayer: 2, leafLayer: 2, useAssembly: true });
+        }
         continue;
       }
 
@@ -594,18 +726,73 @@
         const rightLayer = rightIsNear ? 30 : 1;
 
         // 4 clean solid walls (no windows or glass facade); left/right inset by wallT to avoid corner overlap
+        const doorHeaderZ = clamp(2100, 1800, wallH);
+        const addDoorHeaders = (side, totalLen, minStart, maxEnd, makeHeader) => {
+          if (wallH <= doorHeaderZ + 40) return;
+          const cuts = openings.filter((o) => o.side === side);
+          for (const cut of cuts) {
+            const s0 = Math.max(minStart, cut.from * totalLen);
+            const s1 = Math.min(maxEnd, cut.to * totalLen);
+            if (s1 - s0 >= 20) makeHeader(s0, s1 - s0);
+          }
+        };
         addWallSegments("top", w, 0, w, (start, len) => {
           pushBox(start, 0, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop, layer: topLayer });
+        });
+        addDoorHeaders("top", w, 0, w, (start, len) => {
+          pushBox(start, 0, doorHeaderZ, len, wallT, wallH - doorHeaderZ, { color: wallCol, topColor: wallTop, layer: topLayer });
         });
         addWallSegments("bottom", w, 0, w, (start, len) => {
           pushBox(start, h - wallT, 0, len, wallT, wallH, { color: wallCol, topColor: wallTop, layer: bottomLayer });
         });
+        addDoorHeaders("bottom", w, 0, w, (start, len) => {
+          pushBox(start, h - wallT, doorHeaderZ, len, wallT, wallH - doorHeaderZ, { color: wallCol, topColor: wallTop, layer: bottomLayer });
+        });
         addWallSegments("left", h, wallT, h - wallT, (start, len) => {
           pushBox(0, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop, layer: leftLayer });
+        });
+        addDoorHeaders("left", h, wallT, h - wallT, (start, len) => {
+          pushBox(0, start, doorHeaderZ, wallT, len, wallH - doorHeaderZ, { color: wallCol, topColor: wallTop, layer: leftLayer });
         });
         addWallSegments("right", h, wallT, h - wallT, (start, len) => {
           pushBox(w - wallT, start, 0, wallT, len, wallH, { color: wallCol, topColor: wallTop, layer: rightLayer });
         });
+        addDoorHeaders("right", h, wallT, h - wallT, (start, len) => {
+          pushBox(w - wallT, start, doorHeaderZ, wallT, len, wallH - doorHeaderZ, { color: wallCol, topColor: wallTop, layer: rightLayer });
+        });
+
+        // Hosted swing doors attached to this office: strictly layered with their host wall & interior
+        const attachedDoors = officeHostedDoors.get(item.id) || [];
+        if (attachedDoors.length) {
+          const rad = ((Number(model.angle) || 0) * Math.PI) / 180;
+          const cosA = Math.cos(rad);
+          const sinA = Math.sin(rad);
+          const offBox = {
+            w: Math.ceil(w * Math.abs(cosA) + h * Math.abs(sinA) - 1e-8),
+            h: Math.ceil(w * Math.abs(sinA) + h * Math.abs(cosA) - 1e-8)
+          };
+          const offCx = (Number(model.x) || 0) + offBox.w / 2;
+          const offCy = (Number(model.y) || 0) + offBox.h / 2;
+
+          for (const { door, side } of attachedDoors) {
+            const dXf = makeItemTransform(door);
+            const dW = Math.max(80, Number(door.w) || 900);
+            const dH = Math.max(80, Number(door.h) || 900);
+            const leafMidW = dXf.toWorld(dW - 40, dH * 0.45, 0);
+            const relX = leafMidW[0] - offCx;
+            const relY = leafMidW[1] - offCy;
+            const locX = (relX * cosA + relY * sinA) * (model.flipX ? -1 : 1) + w / 2;
+            const locY = (-relX * sinA + relY * cosA) * (model.flipY ? -1 : 1) + h / 2;
+            const isInward = locX >= -10 && locX <= w + 10 && locY >= -10 && locY <= h + 10;
+            const sideIsNear = (side === "bottom" && bottomIsNear)
+              || (side === "top" && !bottomIsNear)
+              || (side === "right" && rightIsNear)
+              || (side === "left" && !rightIsNear);
+            const frameLayer = sideIsNear ? 30 : 1;
+            const leafLayer = sideIsNear ? (isInward ? 28 : 32) : (isInward ? 3 : -1);
+            emitSwingDoorPrimitives(door, { wallT, frameLayer, leafLayer, useAssembly: false });
+          }
+        }
 
         // Interior Office Furniture (strictly layered back-to-front between far walls and near walls)
         const innerW = w - wallT * 2;
@@ -688,7 +875,7 @@
           // Sort furniture units strictly back-to-front so nearer desks/chairs never clip behind farther ones
           furnitureUnits.sort((a, b) => a.depth - b.depth);
           furnitureUnits.forEach((unit, idx) => {
-            unit.draw(3 + idx * 4);
+            unit.draw(4 + idx * 4);
           });
         }
 

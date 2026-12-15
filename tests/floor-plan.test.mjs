@@ -1310,3 +1310,44 @@ test("격자 스냅 ON은 1칸(455mm), OFF는 1/4칸(113.75mm)으로 이동하�
   assert.match(fpCss, /\.fp-canvas\.snapx-center\s+\.fp-vline/);
   assert.match(fpCss, /\.fp-canvas\.snapy-center\s+\.fp-hline/);
 });
+
+test("3D 도어(swing_door)는 문틀·손잡이를 갖추고 사무실 벽·외부 파티션과 깊이 깨짐 없이 정렬된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { doorOpenings, GRID_MM } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+
+  // Office at top-left, door snapped to south wall swinging inward, partition right outside south wall
+  const office = { id: "fp-off", type: "office", name: "사무실", x: 0, y: 0, w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, angle: 0, color: "#475569", shape: "room", note: "" };
+  const doorInward = { id: "fp-door", type: "swing_door", name: "문", x: 910, y: 8 * GRID_MM - 900, w: 900, h: 900, z: 2100, angle: 0, color: "#475569", shape: "entry", note: "" };
+  const partOutside = { id: "fp-part", type: "office_partition", name: "파티션", x: 0, y: 8 * GRID_MM + 455, w: 6 * GRID_MM, h: 150, z: 1800, angle: 0, color: "#D6CEB8", shape: "wall", note: "" };
+
+  const layout = { cols: 20, rows: 16, items: [office, doorInward, partOutside] };
+  assert.equal(doorOpenings(office, [doorInward]).length, 1, "문이 사무실 남쪽 벽 개구부에 스냅되어야 합니다");
+
+  for (const yaw of [-140, -40, 40, 140]) {
+    const cam = createCamera(layout, 960, 640, { yaw, tilt: 54 }, 1.2);
+    const { primitives, shadows } = buildSceneGeometry(layout, cam, doorOpenings);
+    for (const sh of shadows) {
+      assert.equal(sh.basePts?.length, 4);
+      assert.equal(sh.castPts?.length, 4);
+      assert.equal(typeof sh.strength, "number");
+    }
+    const doorPrims = primitives.filter((p) => p.itemId === "fp-door");
+    const officePrims = primitives.filter((p) => p.itemId === "fp-off");
+    assert.ok(doorPrims.length >= 6, "도어는 문틀 2개·상부 프레임·문턱·문짝·손잡이로 구성되어야 합니다");
+
+    // Hosted door shares the office's assembly sortKey so it sorts strictly inside the office walls
+    assert.equal(doorPrims[0].sortKey, officePrims[0].sortKey);
+
+    // At default angle (-40), south wall is near: inward door leaf sits behind near wall, and partition outside sits in front of office+door
+    if (yaw === -40) {
+      const leaf = doorPrims.find((p) => p.color === "#d4b48c");
+      const nearWalls = officePrims.filter((p) => p.color === "#e3e1da" && p.layer > 29);
+      const partPrims = primitives.filter((p) => p.itemId === "fp-part");
+      assert.ok(leaf.layer < nearWalls[0].layer, "안쪽으로 열리는 문짝은 근거리 벽 뒤에 그려져야 합니다");
+      assert.ok(partPrims.every((p) => p.sortKey > leaf.sortKey), "사무실 앞 파티션은 문짝보다 앞에 그려져야 합니다");
+    }
+  }
+});
