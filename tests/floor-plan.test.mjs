@@ -990,3 +990,70 @@ test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이�
   assert.match(fpJs, /if\s*\(\s*event\.shiftKey\s*\)\s*beginMarquee\(event\);\s*else\s*beginViewDrag\(event\);/);
   assert.match(fpCss, /\.fp-canvas\s*\{[^}]*box-sizing:\s*content-box;/);
 });
+
+test("애셋 좌우·상하 반전이 2D·3D 변환·인쇄 SVG·서버 저장에서 일관되게 유지된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { flipped, doorOpenings, buildPrintDocumentHtml } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+
+  const base = { id: "fp-silk", type: "silk_printer", name: "실크 1호기", x: 1820, y: 910, w: 1365, h: 910, z: 1500, angle: 0, color: "#78B852", shape: "machine", note: "" };
+
+  // 1) Horizontal & vertical flip toggles cleanly and is an exact involution
+  const fx = flipped(base, "x");
+  assert.equal(fx.flipX, true);
+  assert.equal(fx.flipY, false);
+  assert.equal(fx.angle, 0);
+  const fxBack = flipped(fx, "x");
+  assert.equal(fxBack.flipX, false);
+  assert.equal(fxBack.flipY, false);
+
+  const fy = flipped(base, "y");
+  assert.equal(fy.flipX, false);
+  assert.equal(fy.flipY, true);
+
+  // 2) Rotated 45deg item mirrors angle across screen axis and returns cleanly on double flip
+  const rot45 = { ...base, angle: 45 };
+  const rot45Flip = flipped(rot45, "x");
+  assert.equal(rot45Flip.angle, 315);
+  assert.equal(rot45Flip.flipX, true);
+  assert.equal(flipped(rot45Flip, "x").angle, 45);
+  assert.equal(flipped(rot45Flip, "x").flipX, false);
+
+  // 3) Flipped swing_door preserves wall opening cut and emits scale(-1 1) in print SVG
+  const room = { id: "r1", type: "office", name: "사무실", shape: "room", x: 910, y: 910, w: 4550, h: 3640, angle: 0 };
+  const door = { id: "d1", type: "swing_door", name: "문", shape: "entry", x: 1820, y: 3650, w: 900, h: 900, z: 2100, angle: 0, flipX: true, flipY: false };
+  assert.equal(doorOpenings(room, [door]).length, 1);
+  const printHtml = buildPrintDocumentHtml({ cols: 20, rows: 16, items: [room, door] });
+  assert.match(printHtml, /scale\(-1 1\)/);
+
+  // 4) 3D renderer sets mirrored=true on single-axis flip and reflects box geometry without losing faces
+  const layout = { cols: 20, rows: 14, items: [base, { ...fx, id: "fp-silk-flipped", x: 4550 }] };
+  const cam = createCamera(layout, 900, 600, { x: 0, y: 0, yaw: -40, tilt: 54 }, 1);
+  const scene = buildSceneGeometry(layout, cam, doorOpenings);
+  const normalBox = scene.primitives.find((p) => p.itemId === "fp-silk" && p.kind === "box");
+  const flippedBox = scene.primitives.find((p) => p.itemId === "fp-silk-flipped" && p.kind === "box");
+  assert.equal(normalBox.xf.mirrored, false);
+  assert.equal(flippedBox.xf.mirrored, true);
+  assert.equal(flippedBox.xf.sx, -1);
+  assert.equal(flippedBox.xf.sy, 1);
+
+  // 5) Server normalizeFloorPlanLayout preserves flipX / flipY booleans
+  const saved = normalizeFloorPlanLayout({
+    cols: 20,
+    rows: 14,
+    items: [base, { ...fx, id: "fp-silk-fx" }, { ...fy, id: "fp-silk-fy" }]
+  });
+  assert.equal(saved.items[0].flipX, false);
+  assert.equal(saved.items[0].flipY, false);
+  assert.equal(saved.items[1].flipX, true);
+  assert.equal(saved.items[1].flipY, false);
+  assert.equal(saved.items[2].flipX, false);
+  assert.equal(saved.items[2].flipY, true);
+
+  // 6) Inspector UI & keyboard shortcuts H / V wired
+  assert.match(fpJs, /data-fp-item-action="flip-x"/);
+  assert.match(fpJs, /data-fp-item-action="flip-y"/);
+  assert.match(fpCss, /\.fp-door\s*\{[\s\S]*?scaleX\(var\(--fx, 1\)\) scaleY\(var\(--fy, 1\)\)/);
+});

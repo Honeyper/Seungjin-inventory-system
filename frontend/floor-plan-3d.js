@@ -132,6 +132,9 @@
     const rad = ((Number(item.angle) || 0) * Math.PI) / 180;
     const c = Math.cos(rad);
     const s = Math.sin(rad);
+    const sx = item.flipX ? -1 : 1;
+    const sy = item.flipY ? -1 : 1;
+    const mirrored = sx * sy < 0;
     const boxW = Math.ceil(item.w * Math.abs(c) + item.h * Math.abs(s) - 1e-8);
     const boxH = Math.ceil(item.w * Math.abs(s) + item.h * Math.abs(c) - 1e-8);
     const centerX = item.x + boxW / 2;
@@ -142,11 +145,14 @@
     return {
       c,
       s,
+      sx,
+      sy,
+      mirrored,
       centerX,
       centerY,
       toWorld(lx, ly, lz) {
-        const dx = lx - halfW;
-        const dy = ly - halfH;
+        const dx = (lx - halfW) * sx;
+        const dy = (ly - halfH) * sy;
         return [
           centerX + dx * c - dy * s,
           centerY + dx * s + dy * c,
@@ -154,7 +160,9 @@
         ];
       },
       dirWorld(nx, ny, nz) {
-        return [nx * c - ny * s, nx * s + ny * c, nz];
+        const mx = nx * sx;
+        const my = ny * sy;
+        return [mx * c - my * s, mx * s + my * c, nz];
       }
     };
   }
@@ -2052,8 +2060,9 @@
       const p1 = pts[face.idx[1]];
       const p2 = pts[face.idx[2]];
       const p3 = pts[face.idx[3]];
-      // Screen-space back-face culling (all outward faces wound with positive cross product)
-      const area = screenCross2D(p0, p1, p2);
+      // Screen-space back-face culling (negate signed area when reflected once)
+      const rawArea = screenCross2D(p0, p1, p2);
+      const area = prim.xf?.mirrored ? -rawArea : rawArea;
       if (area <= 0) continue;
 
       const worldN = prim.xf.dirWorld(face.n[0], face.n[1], face.n[2]);

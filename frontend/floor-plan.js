@@ -402,7 +402,12 @@
       if (item.type === "swing_door") {
         const s = w / 100;
         const sy = h / 100;
-        return `<g${rotAttr}>
+        const fx = item.flipX ? -1 : 1;
+        const fy = item.flipY ? -1 : 1;
+        const doorTransform = (angle || fx < 0 || fy < 0)
+          ? ` transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})${angle ? ` rotate(${angle})` : ""}${fx < 0 || fy < 0 ? ` scale(${fx} ${fy})` : ""} translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})"`
+          : "";
+        return `<g${doorTransform}>
           <line x1="${x.toFixed(1)}" y1="${(y + h).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#ffffff" stroke-width="5" />
           <path d="M ${x.toFixed(1)} ${(y + h).toFixed(1)} A ${(100 * s).toFixed(1)} ${(100 * sy).toFixed(1)} 0 0 1 ${(x + w).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${escapeHtml(c)}" stroke-width="1.4" stroke-dasharray="3 2" />
           <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="2.2" />
@@ -954,6 +959,15 @@
     return place(result, floorW, floorH) ? result : null;
   }
 
+  function flipped(item, axis = "x") {
+    if (!item) return null;
+    const nextAngle = degrees(-(Number(item.angle) || 0));
+    if (axis === "y") {
+      return { ...item, angle: nextAngle, flipX: item.flipX === true, flipY: item.flipY !== true };
+    }
+    return { ...item, angle: nextAngle, flipX: item.flipX !== true, flipY: item.flipY === true };
+  }
+
   function canvasPosition(item, cell) {
     const box = footprint(item);
     const scale = cell / GRID_MM;
@@ -980,10 +994,10 @@
       if (item.h > item.w) line("right", 90, item.h, 0);
       else line("bottom", 0, item.w, 0);
     } else if (item.shape === "room") {
-      line("bottom", 0, item.w, item.h / 2);
-      line("top", 180, item.w, item.h / 2);
-      line("left", 90, item.h, item.w / 2);
-      line("right", 270, item.h, item.w / 2);
+      line(item.flipY ? "top" : "bottom", 0, item.w, item.h / 2);
+      line(item.flipY ? "bottom" : "top", 180, item.w, item.h / 2);
+      line(item.flipX ? "right" : "left", 90, item.h, item.w / 2);
+      line(item.flipX ? "left" : "right", 270, item.h, item.w / 2);
     }
     return lines;
   }
@@ -1022,8 +1036,9 @@
         if ((door.angle - line.angle) % 180 !== 0) continue;
         const box = footprint(door);
         const rad = door.angle * Math.PI / 180;
-        const dx = door.x + box.w / 2 - Math.sin(rad) * door.h / 2 - line.x;
-        const dy = door.y + box.h / 2 + Math.cos(rad) * door.h / 2 - line.y;
+        const doorSy = door.flipY ? -1 : 1;
+        const dx = door.x + box.w / 2 - Math.sin(rad) * (door.h / 2) * doorSy - line.x;
+        const dy = door.y + box.h / 2 + Math.cos(rad) * (door.h / 2) * doorSy - line.y;
         if (Math.abs(dx * line.ty - dy * line.tx) > 2) continue;
         const sign = line.side === "top" || (line.side === "right" && host.shape !== "wall") ? -1 : 1;
         const center = line.length / 2 + sign * (dx * line.tx + dy * line.ty);
@@ -1058,7 +1073,9 @@
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
           note: String(item?.note || ""),
-          locked: item?.locked === true
+          locked: item?.locked === true,
+          flipX: item?.flipX === true,
+          flipY: item?.flipY === true
         };
         if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
         return next;
@@ -1768,6 +1785,7 @@
                 <span><kbd>테두리 드래그</kbd> 크기 조절</span>
                 <span><kbd>방향키</kbd> ${GRID_MM}mm 이동 (<kbd>Shift</kbd> ${FINE_STEP_MM}mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
+                <span><kbd>H</kbd>/<kbd>V</kbd> 좌우·상하 반전</span>
                 <span><kbd>Delete</kbd> 삭제</span>
               </div>
             </section>
@@ -1969,7 +1987,7 @@
           return `
             <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;--angle:${item.angle || 0}deg;transform:rotateZ(var(--angle));">
               <div class="fp-3d-sel-ring"></div>
-              ${partsHtml}
+              <div class="fp-3d-parts-wrap" style="position:absolute;inset:0;transform-style:preserve-3d;transform:scaleX(${item.flipX ? -1 : 1}) scaleY(${item.flipY ? -1 : 1});">${partsHtml}</div>
               ${showLabel ? `<span class="fp-3d-label">${item.locked ? lockIcon(true) : ""}${escapeHtml(item.name)}</span>` : ""}
             </div>
           `;
@@ -2004,18 +2022,23 @@
         const labelVars = lbl
           ? `--fp-avail-h:${Math.round(lbl.availH)}px;--lbl-name-size:${lbl.nameSize}px;--lbl-dim-size:${lbl.dimSize}px;`
           : "";
+        const flipBadge = item.type !== "swing_door" && (item.flipX || item.flipY)
+          ? `<span class="fp-flip-badge" aria-hidden="true" title="${item.flipX && item.flipY ? "좌우·상하 반전" : item.flipX ? "좌우 반전" : "상하 반전"}">${item.flipX ? "↔" : ""}${item.flipY ? "↕" : ""}</span>`
+          : "";
         return `
           <div
-            class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}${labelClasses}"
+            class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}${item.flipX ? " is-flip-x" : ""}${item.flipY ? " is-flip-y" : ""}${labelClasses}"
             role="button"
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
+            ${item.flipX ? 'data-flip-x="true"' : ""}
+            ${item.flipY ? 'data-flip-y="true"' : ""}
             ${lbl ? `data-label-mode="${lbl.mode}"` : ""}
             title="${escapeHtml(item.name)} (${dimLabel}mm)"
             aria-pressed="${isSel}"
-            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;${labelVars}"
+            aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.flipX ? ", 좌우 반전" : ""}${item.flipY ? ", 상하 반전" : ""}${item.locked ? ", 잠김" : ""}"
+            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}"
           >
             ${item.type === "swing_door" ? `
               <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -2026,7 +2049,8 @@
               <span class="fp-item-label"${lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
                 <span class="fp-item-name">${escapeHtml(item.name)}</span>
                 <span class="fp-item-dim"${lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
-              </span>`}
+              </span>
+              ${flipBadge}`}
             ${item.locked ? "" : `
               <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2101,6 +2125,8 @@
             </div>
           </div>
           <div class="fp-inspector-actions">
+            <button type="button" class="fp-btn" data-fp-item-action="flip-x">좌우 반전 (H)</button>
+            <button type="button" class="fp-btn" data-fp-item-action="flip-y">상하 반전 (V)</button>
             <button type="button" class="fp-btn" data-fp-item-action="lock-all">모두 잠금</button>
             <button type="button" class="fp-btn" data-fp-item-action="unlock-all">잠금 해제</button>
             <button type="button" class="fp-btn" data-fp-item-action="duplicate">일괄 복제</button>
@@ -2221,6 +2247,8 @@
           <input id="fpItemNote" class="fp-input" type="text" placeholder="예: 3상 전원, 배기 덕트" value="${escapeHtml(item.note || "")}" data-fp-prop="note" />
         </div>
         <div class="fp-inspector-actions">
+          <button type="button" class="fp-btn" data-fp-item-action="flip-x" aria-pressed="${!!item.flipX}">좌우 반전 (H)</button>
+          <button type="button" class="fp-btn" data-fp-item-action="flip-y" aria-pressed="${!!item.flipY}">상하 반전 (V)</button>
           <button type="button" class="fp-btn" data-fp-item-action="rotate">90° 회전 (R)</button>
           <button type="button" class="fp-btn" data-fp-item-action="duplicate">복제</button>
           <button type="button" class="fp-btn" data-fp-item-action="center">중앙 정렬</button>
@@ -2257,6 +2285,8 @@
         w: Math.min(def.w, floorW),
         h: Math.min(def.h, floorH),
         angle: 0,
+        flipX: false,
+        flipY: false,
         z: def.z,
         color: def.color,
         shape: def.shape,
@@ -2297,6 +2327,23 @@
       }
       renderAll();
       setStatus(next ? `${item.name} · ${next.angle}°` : "해당 각도에서는 애셋이 도면보다 큽니다.");
+    }
+
+    function flipSelected(axis = "x") {
+      const targets = selectedItems().filter((it) => !it.locked);
+      if (!targets.length) {
+        if (selectedIds.size) setStatus("선택한 항목이 잠겨 있습니다. 잠금을 해제한 뒤 반전하세요.");
+        return;
+      }
+      pushHistory();
+      targets.forEach((it) => {
+        const next = flipped(it, axis);
+        if (next) Object.assign(it, next);
+      });
+      markDirty();
+      renderAll();
+      const label = axis === "y" ? "상하 반전" : "좌우 반전";
+      setStatus(targets.length === 1 ? `${targets[0].name} · ${label}` : `선택 항목 ${targets.length}개 ${label}`);
     }
 
     function changeSize(item, key, value) {
@@ -2776,6 +2823,8 @@
         if (itemAct) {
           const act = itemAct.dataset.fpItemAction;
           if (act === "rotate") rotateSelected();
+          else if (act === "flip-x") flipSelected("x");
+          else if (act === "flip-y") flipSelected("y");
           else if (act === "duplicate") duplicateSelected();
           else if (act === "center") centerSelected();
           else if (act === "delete") deleteSelected();
@@ -3225,6 +3274,12 @@
         } else if (event.key.toLowerCase() === "r" && unlocked.length === 1) {
           event.preventDefault();
           rotateSelected();
+        } else if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "h") {
+          event.preventDefault();
+          flipSelected("x");
+        } else if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "v") {
+          event.preventDefault();
+          flipSelected("y");
         } else if (event.key === "Enter" && unlocked.length === 1) {
           event.preventDefault();
           centerSelected();
@@ -3308,6 +3363,7 @@
     createStarterLayout,
     findSmartSnap,
     rotated,
+    flipped,
     footprint,
     snapDoor,
     doorOpenings,
