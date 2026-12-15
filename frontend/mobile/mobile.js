@@ -138,6 +138,10 @@ const state = {
   user: null,
   dashboard: [],
   dashboardSnapshot: null,
+  manualShippingCatalog: null,
+  mobileInventoryVersion: null,
+  mobileInventoryRequest: 0,
+  mobileProductOverview: new Map(),
   dashboardLoadedAt: 0,
   dashboardStateVersion: null,
   pendingShippingStateVersion: null,
@@ -372,7 +376,7 @@ async function initializeMobileApp() {
     state.user = savedSession;
     state.scannedShippingRows = readSavedScannedRows();
     state.scannedMoveRows = readSavedMoveRows();
-    await restoreCachedDashboard();
+    if (!window.SeungjinDataGateway?.canRead("getMobileInventory")) await restoreCachedDashboard();
     if (state.user !== savedSession) return;
     restoreSavedRoute();
     return;
@@ -1147,7 +1151,7 @@ async function attemptAdminLogin() {
     if (loginU403) {
       await loginU403.setSuccess(loginResult.message || "로그인되었습니다.");
     }
-    await restoreCachedDashboard();
+    if (!window.SeungjinDataGateway?.canRead("getMobileInventory")) await restoreCachedDashboard();
     if (state.user !== loggedInUser) return;
     showHome();
   } catch (error) {
@@ -1236,6 +1240,9 @@ function logout() {
   sessionStorage.removeItem(MOVE_ROWS_KEY);
   clearPersistentMobileData();
   state.user = null;
+  state.manualShippingCatalog = null;
+  state.mobileInventoryVersion = null;
+  state.mobileProductOverview = new Map();
   state.dashboard = [];
   state.dashboardSnapshot = null;
   state.dashboardLoadedAt = 0;
@@ -1276,7 +1283,7 @@ function navigate(route) {
 function showHome() {
   elements.mobileUserName.textContent = state.user?.name || "관리자";
   showScreen("home");
-  void refreshDashboardInBackground();
+  if (!window.SeungjinDataGateway?.canRead("getMobileInventory")) void refreshDashboardInBackground();
 }
 
 function showShipping() {
@@ -1285,7 +1292,7 @@ function showShipping() {
   startShippingClock();
   applyShippingFilters();
   void refreshDashboardInBackground();
-  if (!state.scannedShippingRows.some(isShippingItemPending)) void restoreMobilePendingShipping();
+  if (!window.SeungjinDataGateway?.canRead("getMobileInventory") && !state.scannedShippingRows.some(isShippingItemPending)) void restoreMobilePendingShipping();
 }
 
 function showInventoryMove() {
@@ -1402,6 +1409,9 @@ function saveCurrentRoute(name) {
 }
 
 async function loadShippingDashboard(options = {}) {
+  if (options.scoped && window.SeungjinDataGateway?.canRead("getMobileInventory")) {
+    return refreshMobileInventory(options);
+  }
   if (state.dashboardLoadPromise) {
     return state.dashboardLoadPromise;
   }
@@ -1499,6 +1509,57 @@ async function restoreMobilePendingShipping() {
   }
 }
 
+// Only the lots used by this workflow belong in the mobile working set.
+// Never treat a partial result as a full snapshot or a delta baseline.
+async function refreshMobileInventory(options = {}) {
+  const user = state.user;
+  const shipping = state.activeWorkflow === "shipping";
+  const request = ++state.mobileInventoryRequest;
+  state.mobileProductOverview.clear();
+  if (options.afterWrite) {
+    invalidateShippingDashboardRead();
+    state.dashboard = [];
+    state.manualShippingCatalog = null;
+  }
+  const revision = state.shippingMutationRevision || 0;
+  const scans = shipping ? state.scannedShippingRows : state.scannedMoveRows;
+  const managementIds = [...new Set(scans.map(row => row.managementId).filter(Boolean))].sort();
+  if (!shipping && !managementIds.length) {
+    state.dashboard = [];
+    return true;
+  }
+  const previous = new Set(state.dashboard);
+  try {
+    const response = await requestApi("getMobileInventory", {
+      scope: shipping ? "shipping" : "lots", managementIds
+    });
+    if (request !== state.mobileInventoryRequest || user !== state.user || revision !== (state.shippingMutationRevision || 0) ||
+        shipping !== (state.activeWorkflow === "shipping") ||
+        !Number.isSafeInteger(response?.stateVersion) || response.stateVersion < state.mobileInventoryVersion ||
+        !Array.isArray(response.rows)) return false;
+    const rows = expandMobileDashboard(response);
+    // QR lookups that finished during this read already have the complete lot.
+    const fresh = state.dashboard.filter(row => !previous.has(row));
+    const lotKey = row => JSON.stringify([row.managementId, row.productId]);
+    const freshIds = new Set(fresh.map(lotKey));
+    state.dashboard = [...fresh, ...rows.filter(row => !freshIds.has(lotKey(row)))];
+    state.mobileInventoryVersion = response.stateVersion;
+    dashboardQrIndex = null;
+    if (shipping) {
+      syncPendingShippingRowsFromDashboard();
+      applyShippingFilters();
+    } else {
+      syncScannedMoveRowsFromDashboard();
+    }
+    return true;
+  } catch (error) {
+    if (!options.suppressToast && request === state.mobileInventoryRequest && user === state.user && revision === (state.shippingMutationRevision || 0)) {
+      showToast(error.message || "재고 정보를 불러오지 못했습니다.", { type: "error" });
+    }
+    return false;
+  }
+}
+
 async function refreshDashboardInBackground() {
   const cacheAge = Date.now() - state.dashboardLoadedAt;
   if (state.dashboardLoadedAt && cacheAge >= 0 && cacheAge < DASHBOARD_BACKGROUND_REFRESH_MS) {
@@ -1515,7 +1576,7 @@ async function refreshDashboardInBackground() {
   }
 
   try {
-    const refreshed = await loadShippingDashboard({ silent: true, suppressToast: true });
+    const refreshed = await loadShippingDashboard({ scoped: true, silent: true, suppressToast: true });
     if (inventoryMoveActive) {
       renderInventoryMoveList();
     }
@@ -1592,11 +1653,8 @@ async function handleRefreshShipping() {
   elements.refreshShippingButton.classList.add("is-loading");
 
   try {
-    const [didRefresh, restoredPending] = await Promise.all([
-      loadShippingDashboard({ silent: true, suppressToast: true }),
-      restoreMobilePendingShipping()
-    ]);
-    if (didRefresh || restoredPending) {
+    const didRefresh = await loadShippingDashboard({ scoped: true, silent: true, suppressToast: true });
+    if (didRefresh || (!window.SeungjinDataGateway?.canRead("getMobileInventory") && await restoreMobilePendingShipping())) {
       showToast("출고 목록을 새로고침했습니다.");
     } else {
       showToast("출고 목록을 불러오지 못했습니다.");
@@ -1616,7 +1674,7 @@ async function handleRefreshInventoryMove() {
   elements.refreshInventoryMoveButton.classList.add("is-loading");
 
   try {
-    const didRefresh = await loadShippingDashboard({ silent: true });
+    const didRefresh = await loadShippingDashboard({ scoped: true, silent: true });
     renderInventoryMoveList();
     if (didRefresh) {
       showToast("재고 수정 목록을 새로고침했습니다.");
@@ -2320,7 +2378,17 @@ async function openManualShippingPicker() {
   elements.manualShippingProductList.innerHTML = '<p class="box-picker-empty">제품 정보를 불러오는 중입니다.</p>';
 
   try {
-    await ensureDashboardLoaded();
+    state.manualShippingCatalog = null;
+    if (window.SeungjinDataGateway?.canRead("getMobileInventory")) {
+      state.manualShippingCatalog = [];
+      const user = state.user;
+      const catalog = await requestApi("getMobileInventory", { scope: "catalog" });
+      if (state.user !== user || elements.manualShippingModal.hidden) return;
+      if (!Array.isArray(catalog?.rows)) throw new Error("제품 목록을 다시 확인해주세요.");
+      state.manualShippingCatalog = catalog.rows;
+    } else {
+      await ensureDashboardLoaded();
+    }
   } catch (error) {
     elements.manualShippingProductList.innerHTML = '<p class="box-picker-empty">제품 정보를 불러오지 못했습니다.</p>';
     return;
@@ -2399,8 +2467,7 @@ function waitForManualShippingKeyboardClose(targetHeight) {
 }
 
 function getManualShippingProducts() {
-  return state.dashboard
-    .filter(hasManualShippingBoxes)
+  return (state.manualShippingCatalog ?? state.dashboard.filter(hasManualShippingBoxes))
     .filter((row) => {
       if (!state.manualShippingQuery) {
         return true;
@@ -2439,7 +2506,7 @@ async function handleManualShippingProductClick(event) {
     return;
   }
 
-  const item = state.dashboard.find((row) => getShippingProductGroupKey(row) === button.dataset.manualShippingProduct);
+  const item = (state.manualShippingCatalog ?? state.dashboard).find((row) => getShippingProductGroupKey(row) === button.dataset.manualShippingProduct);
   if (!item) {
     showToast("선택한 제품 정보를 찾지 못했습니다.");
     return;
@@ -2482,8 +2549,24 @@ async function openShippingBoxPicker(item, mode = "edit", source = "card") {
   elements.confirmShippingBoxPickerButton.textContent = "불러오는 중";
 
   try {
-    await ensureDashboardLoaded();
-    const product = findBoxPickerProduct(item);
+    let product;
+    if (window.SeungjinDataGateway?.canRead("getMobileInventory")) {
+      if (!item.managementId) throw new Error("입고 관리 ID를 확인해주세요.");
+      const user = state.user;
+      const revision = state.shippingMutationRevision;
+      const response = await requestApi("getMobileInventory", { scope: "lots", managementIds: [item.managementId] });
+      if (state.user !== user || elements.shippingBoxPickerModal.hidden ||
+          state.boxPickerEditingGroupKey !== getShippingProductGroupKey(item)) return;
+      if (revision !== state.shippingMutationRevision || !Number.isSafeInteger(response?.stateVersion) || response.stateVersion < state.mobileInventoryVersion) {
+        throw new Error("재고가 변경되었습니다. 박스를 다시 선택해주세요.");
+      }
+      const rows = expandMobileDashboard(response);
+      state.dashboard = [...rows, ...state.dashboard.filter(row => row.managementId !== item.managementId)];
+      product = findBoxPickerProduct(item);
+    } else {
+      await ensureDashboardLoaded();
+      product = findBoxPickerProduct(item);
+    }
     if (!product) {
       throw new Error("수정할 제품 정보를 찾지 못했습니다.");
     }
@@ -2974,11 +3057,6 @@ function renderInventoryMoveItem(item) {
       });
       return sum + getBoxCurrentQuantity(box, item);
     }, 0);
-  const boxScope = getInventoryMoveBoxScope(item);
-  const managementBoxOverview = buildInventoryMoveBoxOverview(item, "management");
-  const productBoxOverview = buildInventoryMoveBoxOverview(item, "product");
-  const boxOverview = boxScope === "product" ? productBoxOverview : managementBoxOverview;
-
   return `
     <article class="shipping-item shipping-product-card inventory-move-item ${getClientToneClass(item.clientName)}" data-inventory-move-item="${escapeHtml(key)}">
       <div class="shipping-card-head inventory-move-card-head">
@@ -3025,13 +3103,7 @@ function renderInventoryMoveItem(item) {
           </select>
         </label>
       </div>
-      ${renderInventoryMoveBoxOverview({
-        key,
-        scope: boxScope,
-        overview: boxOverview,
-        managementBoxCount: managementBoxOverview.boxCount,
-        productBoxCount: productBoxOverview.boxCount
-      })}
+      ${renderMoveOverview(item)}
       <div class="inventory-move-summary">
         <div class="item-metrics inventory-move-metrics">
           <span class="metric">
@@ -3087,14 +3159,7 @@ function handleInventoryMoveListClick(event) {
 
   const scopeButton = event.target.closest("[data-inventory-box-scope]");
   if (scopeButton) {
-    const key = scopeButton.dataset.inventoryMoveKey;
-    const item = findInventoryMoveGroupByKey(key);
-    if (!item) {
-      showToast("박스 현황을 확인할 제품을 찾지 못했습니다.");
-      return;
-    }
-    state.inventoryMoveBoxScopes[key] = normalizeInventoryMoveBoxScope(scopeButton.dataset.inventoryBoxScope);
-    renderInventoryMoveList();
+    void changeMoveOverviewScope(scopeButton, renderInventoryMoveList);
     return;
   }
 
@@ -3187,7 +3252,7 @@ async function handleInventoryMoveCardAction(item, mode = "single") {
         }
         renderInventoryMoveList();
         showToast(`${actionLabel}이 완료되었습니다.`);
-        void loadShippingDashboard({ silent: true });
+        void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
       } catch (error) {
         showToast(error.message || `${actionLabel} 중 문제가 발생했습니다.`, { type: "error" });
       }
@@ -3908,7 +3973,7 @@ async function handleReturnTransferredInventory(item) {
     }
 
     closeConfirmModal();
-    await loadShippingDashboard({ silent: true });
+    await loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
     showToast(error
       ? `${formatNumber(returnedCount)}개 박스 ${resultLabel} 완료 · ${error}`
       : targetStatus === "출고대기"
@@ -4061,7 +4126,7 @@ async function handleConfirmShipping() {
     } else {
       showToast(result.errors[0] || (action === "cancelCompleted" ? "출고가 취소된 박스가 없습니다." : action === "cancelPending" ? "출고대기가 취소된 박스가 없습니다." : action === "pending" ? "출고대기로 등록된 박스가 없습니다." : "출고 처리된 박스가 없습니다."));
     }
-    void loadShippingDashboard({ silent: true });
+    void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
   } catch (error) {
     showToast(error.message || (action === "cancelCompleted" ? "출고 취소 중 문제가 발생했습니다." : action === "cancelPending" ? "출고대기 취소 중 문제가 발생했습니다." : action === "pending" ? "출고대기 등록 중 문제가 발생했습니다." : "출고 처리 중 문제가 발생했습니다."), { type: "error" });
   } finally {
@@ -4114,7 +4179,7 @@ async function handleCompleteScannedShipping(action = "complete") {
       if (!failedItems.length) {
         closeScanner();
       }
-      void loadShippingDashboard({ silent: true });
+      void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
     } else {
       showToast(errors[0] || (isPendingAction ? "출고대기로 등록된 박스가 없습니다." : "출고 처리된 박스가 없습니다."));
     }
@@ -4422,7 +4487,59 @@ function getInventoryMoveBoxScope(item) {
   );
 }
 
-function buildInventoryMoveBoxOverview(anchorItem, scope = "management") {
+async function changeMoveOverviewScope(scopeButton, render) {
+  const key = scopeButton.dataset.inventoryMoveKey;
+  const item = findInventoryMoveGroupByKey(key);
+  if (!item) {
+    showToast("박스 현황을 확인할 제품을 찾지 못했습니다.");
+    return;
+  }
+  const scope = normalizeInventoryMoveBoxScope(scopeButton.dataset.inventoryBoxScope);
+  if (scope === "product" && window.SeungjinDataGateway?.canRead("getMobileInventory")) {
+    scopeButton.disabled = true;
+    const rows = await readInventoryOverview(item.productId);
+    scopeButton.disabled = false;
+    if (!rows) return;
+    state.mobileProductOverview.set(item.productId, rows);
+  }
+  state.inventoryMoveBoxScopes[key] = scope;
+  render();
+}
+
+function renderMoveOverview(item) {
+  const productRows = window.SeungjinDataGateway?.canRead("getMobileInventory")
+    ? state.mobileProductOverview.get(item.productId) : state.dashboard;
+  const boxScope = productRows ? getInventoryMoveBoxScope(item) : "management";
+  const managementBoxOverview = buildInventoryMoveBoxOverview(item, "management");
+  const productBoxOverview = productRows && buildInventoryMoveBoxOverview(item, "product", productRows);
+  const boxOverview = boxScope === "product" ? productBoxOverview : managementBoxOverview;
+
+  return renderInventoryMoveBoxOverview({
+    key: getInventoryMoveKey(item),
+    scope: boxScope,
+    overview: boxOverview,
+    managementBoxCount: managementBoxOverview.boxCount,
+    productBoxCount: productBoxOverview?.boxCount
+  });
+}
+
+async function readInventoryOverview(productId) {
+  const user = state.user;
+  const revision = state.shippingMutationRevision;
+  const request = state.mobileInventoryRequest;
+  try {
+    const response = await requestApi("getMobileInventory", { scope: "overview", productId });
+    if (user !== state.user || state.activeWorkflow !== "inventoryMove" ||
+        revision !== state.shippingMutationRevision || request !== state.mobileInventoryRequest) return null;
+    if (!Array.isArray(response?.rows)) throw new Error("재고 범위를 다시 확인해주세요.");
+    return response.rows;
+  } catch (error) {
+    if (user === state.user) showToast(error.message || "재고 현황을 불러오지 못했습니다.", {type:"error"});
+    return null;
+  }
+}
+
+function buildInventoryMoveBoxOverview(anchorItem, scope = "management", rows = state.dashboard) {
   const normalizedScope = normalizeInventoryMoveBoxScope(scope);
   const anchorManagementId = normalizeScanValue(anchorItem?.managementId);
   const anchorProductKey = getInventoryAuditProductKey(anchorItem);
@@ -4432,7 +4549,7 @@ function buildInventoryMoveBoxOverview(anchorItem, scope = "management") {
   const seenBoxKeys = new Set();
   const boxes = [];
 
-  state.dashboard.forEach((row) => {
+  rows.forEach((row) => {
     const isInScope = normalizedScope === "product"
       ? getInventoryAuditProductKey(row) === anchorProductKey
       : normalizeScanValue(row?.managementId) === anchorManagementId;
@@ -4518,7 +4635,7 @@ function renderInventoryMoveBoxOverview({
         </button>
         <button type="button" data-inventory-box-scope="product" data-inventory-move-key="${escapeHtml(key)}" aria-pressed="${scope === "product"}">
           <span>같은 SKU 전체</span>
-          <small>${formatNumber(productBoxCount)}박스</small>
+          <small>${productBoxCount == null ? "전체 보기" : formatNumber(productBoxCount) + "박스"}</small>
         </button>
       </div>
       <div class="inventory-remaining-box-list">${boxCards}</div>
@@ -4585,7 +4702,7 @@ function isInventoryAuditItemInScope(item, scope, anchorItem, scannedProductKeys
     === normalizeScanValue(anchorItem?.managementId);
 }
 
-function buildMissingInventoryAdjustmentPlan({ scope = "management", selectedItem = null } = {}) {
+function buildMissingInventoryAdjustmentPlan({ scope = "management", selectedItem = null, rows = state.dashboard } = {}) {
   const scannedRows = state.scannedMoveRows;
   const normalizedScope = normalizeInventoryAuditScope(scope);
   const anchorItem = getInventoryAuditAnchorItem(selectedItem);
@@ -4633,7 +4750,7 @@ function buildMissingInventoryAdjustmentPlan({ scope = "management", selectedIte
   let protectedBoxCount = 0;
   let activeBoxCount = 0;
 
-  state.dashboard.forEach((row) => {
+  rows.forEach((row) => {
     if (!isInScope(row)) {
       return;
     }
@@ -4792,7 +4909,7 @@ function renderInventoryAuditScopeOptions(anchorItem, preparedPlans = null) {
   return availablePlans;
 }
 
-function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferredScope = "scannedProducts") {
+async function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferredScope = "scannedProducts") {
   if (state.isCompletingShipping) {
     return;
   }
@@ -4802,12 +4919,15 @@ function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferre
     return;
   }
 
+  const rows = window.SeungjinDataGateway?.canRead("getMobileInventory")
+    ? await readInventoryOverview() : state.dashboard;
+  if (!rows || !state.scannedMoveRows.length || state.isCompletingShipping) return;
   const anchorItem = getInventoryAuditAnchorItem(selectedItem);
   state.selectedInventoryAuditAnchor = anchorItem;
   state.selectedInventoryAuditScope = normalizeInventoryAuditScope(preferredScope);
   const previewPlans = INVENTORY_AUDIT_SCOPE_DEFINITIONS.map((option) => ({
     ...option,
-    plan: buildMissingInventoryAdjustmentPlan({ scope: option.value, selectedItem: anchorItem })
+    plan: buildMissingInventoryAdjustmentPlan({ scope: option.value, selectedItem: anchorItem, rows })
   }));
   if (!previewPlans.some(({ plan }) => plan.confirmedBoxCount > 0 && plan.invalidBoxCount === 0)) {
     const protectedBoxCount = Math.max(...previewPlans.map(({ plan }) => plan.protectedBoxCount), 0);
@@ -4829,7 +4949,7 @@ function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferre
     acceptLabel: "확인 대상 보기",
     onConfirm: () => openMissingInventoryAdjustmentConfirm({
       scope: state.selectedInventoryAuditScope,
-      selectedItem: state.selectedInventoryAuditAnchor,
+      selectedItem: state.selectedInventoryAuditAnchor, rows,
       targetStorage: elements.mobileInventoryAuditStorage?.value || ""
     })
   });
@@ -4839,8 +4959,8 @@ function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferre
   }
 }
 
-function openMissingInventoryAdjustmentConfirm({ scope = "scannedProducts", selectedItem = null, targetStorage = "" } = {}) {
-  const plan = buildMissingInventoryAdjustmentPlan({ scope, selectedItem });
+function openMissingInventoryAdjustmentConfirm({ scope = "scannedProducts", selectedItem = null, targetStorage = "", rows = state.dashboard } = {}) {
+  const plan = buildMissingInventoryAdjustmentPlan({ scope, selectedItem, rows });
   plan.targetStorage = targetStorage;
   if (plan.invalidBoxCount > 0) {
     showToast("박스 번호를 확인할 수 없는 전산 재고가 있어 조정을 중단했습니다.");
@@ -4923,7 +5043,7 @@ async function completeMissingInventoryAdjustment(plan) {
     if (!state.scannedMoveRows.length && !elements.scannerScreen?.hidden) {
       closeScanner();
     }
-    await loadShippingDashboard({ silent: true });
+    await loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
   } catch (error) {
     showToast(error.message || "재고 실물 확인 중 문제가 발생했습니다.", { type: "error" });
   } finally {
@@ -5085,7 +5205,7 @@ async function handleCompleteScannedInventoryMove(mode = "single") {
       if (!failedItems.length) {
         closeScanner();
       }
-      void loadShippingDashboard({ silent: true });
+      void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
     } else {
       showToast(isInjectionAction ? "사출재고로 등록된 박스가 없습니다." : "이동 처리할 박스가 없습니다.");
     }
@@ -5228,7 +5348,7 @@ async function handleCompleteScannedInventoryShipping(mode) {
       if (!failedItems.length) {
         closeScanner();
       }
-      void loadShippingDashboard({ silent: true });
+      void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
     } else {
       showToast(errors[0] || `${actionLabel} 처리된 박스가 없습니다.`);
     }
@@ -5366,7 +5486,7 @@ async function completeScannedInboundCancellation(payload) {
     renderScannerScannedList();
     triggerScanFeedback(SCAN_COMPLETE_VIBRATION);
     showToast(result.alreadyCancelled ? "이미 입고 취소된 박스입니다." : `${result.boxNumber}번 박스 입고를 취소했습니다.`);
-    void loadShippingDashboard({ silent: true });
+    void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
   } catch (error) {
     showToast(error.message || "박스 입고 취소에 실패했습니다.", { type: "error" });
   } finally {
@@ -5403,7 +5523,7 @@ async function handleCompleteScannedInventoryDiscard(discardMemo) {
       if (!failedItems.length) {
         closeScanner();
       }
-      void loadShippingDashboard({ silent: true });
+      void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
     } else {
       showToast(errors[0] || "폐기 처리된 박스가 없습니다.");
     }
@@ -7049,7 +7169,7 @@ async function reopenCompletedShippingScan(item) {
     defectQuantity: 0, defectRate: 0, defectReason: "", defectPhotoFolderUrl: "", defectPhotoCount: 0 };
   const retained = patchReopenedShippingDashboard(item, pendingBox);
   invalidateShippingDashboardRead({ retainLoadedSnapshot: retained });
-  if (retained) saveDashboardCache({ rows: state.dashboard });
+  if (retained && state.dashboardLoadedAt) saveDashboardCache({ rows: state.dashboard });
   if (workflow !== state.activeWorkflow || session !== state.hardwareScannerSession) return null;
   const reopened = { ...item, scannedBox: pendingBox, stockStatus: "출고대기", processStatus: "출고대기",
     shippedShippingBoxes: (item.shippedShippingBoxes || []).filter((entry) => String(entry.number) !== String(box.number)),
@@ -7171,6 +7291,7 @@ function syncPendingShippingRowsFromDashboard(rows = state.dashboard) {
   const savedKeys = new Set(state.scannedShippingRows.map(getShippingCompositeBoxKey));
   const currentByKey = new Map();
   for (const record of rows) {
+    if (!savedKeys.size) break;
     for (const box of getKnownBoxes(record)) {
       const key = getBoxPickerBoxKey(box, record);
       if (!savedKeys.has(key)) continue;
@@ -7441,20 +7562,10 @@ function renderScannerScannedList() {
   let inventoryBoxOverview = "";
   if (isInventoryMove) {
     const latestGroup = groupScannedInventoryMoveRows(rows)[0];
-    const key = getInventoryMoveKey(latestGroup);
-    const scope = getInventoryMoveBoxScope(latestGroup);
-    const managementOverview = buildInventoryMoveBoxOverview(latestGroup, "management");
-    const productOverview = buildInventoryMoveBoxOverview(latestGroup, "product");
     inventoryBoxOverview = `
       <div class="scanner-inventory-box-overview">
         <p>방금 스캔한 제품의 재고를 확인해주세요.</p>
-        ${renderInventoryMoveBoxOverview({
-          key,
-          scope,
-          overview: scope === "product" ? productOverview : managementOverview,
-          managementBoxCount: managementOverview.boxCount,
-          productBoxCount: productOverview.boxCount
-        })}
+        ${renderMoveOverview(latestGroup)}
       </div>
     `;
   }
@@ -7508,14 +7619,7 @@ function handleScannerListClick(event) {
   }
   const scopeButton = event.target.closest("[data-inventory-box-scope]");
   if (scopeButton && state.activeWorkflow === "inventoryMove") {
-    const key = scopeButton.dataset.inventoryMoveKey;
-    const item = findInventoryMoveGroupByKey(key);
-    if (!item) {
-      showToast("박스 현황을 확인할 제품을 찾지 못했습니다.");
-      return;
-    }
-    state.inventoryMoveBoxScopes[key] = normalizeInventoryMoveBoxScope(scopeButton.dataset.inventoryBoxScope);
-    renderScannerScannedList();
+    void changeMoveOverviewScope(scopeButton, renderScannerScannedList);
     return;
   }
 

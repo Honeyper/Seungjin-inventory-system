@@ -18,6 +18,7 @@
     getPurchaseOrders: { label: "발주 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getTodayInbounds: { label: "입고 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getInventoryDashboard: { label: "재고 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
+    getMobileInventory: { label: "재고 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getMobilePendingShipping: { label: "출고 대기 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getMovementPlan: { label: "입출고 계획 불러오기", badge: "PLAN", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },
     getFloorPlan: { label: "현장 도면 불러오기", badge: "PLAN", kind: "load", color: "linear-gradient(140deg,#4F6DF5,#2563EB)" },

@@ -380,33 +380,30 @@ async function readInventoryBoxByQr(payload: JsonRecord) {
   return { box: row?.allShippingBoxes.find(item => item.boxId === box.boxId) || currentBox, row };
 }
 
-async function readMobilePendingShipping() {
-  const stateVersion = Number(await loadStateVersion());
-  const pending = encodeURIComponent("출고대기*");
-  const selected = await databaseRows(
-    `dev_inventory_boxes?or=(data->>rawStatus.like.${pending},data->>status.like.${pending})&select=management_id,product_id&order=box_id`
-  );
-  const ids = [...new Set(selected.map(box => String(box.management_id)))];
-  const lots = new Set(selected.map(box => JSON.stringify([box.management_id, box.product_id])));
-  const rows = [];
-  for (let offset = 0; offset < ids.length; offset += 50) {
-    const batch = new Set(ids.slice(offset, offset + 50));
-    const values = [...batch].map(id => JSON.stringify(id)).join(",");
-    const productIds = [...new Set(selected.filter(box => batch.has(String(box.management_id))).map(box => box.product_id))];
-    const filter = `management_id=in.${encodeURIComponent(`(${values})`)}`;
-    const productFilter = `product_id=in.${encodeURIComponent(`(${productIds.map(id => JSON.stringify(id)).join(",")})`)}`;
-    const [records, boxes, products] = await Promise.all([
-      databaseRows(`dev_inventory_records?${filter}&select=record_key,management_id,product_id,storage,data`),
-      databaseRows(`dev_inventory_boxes?${filter}&select=box_id,management_id,product_id,storage,box_number,data`),
-      databaseRows(`dev_products?${productFilter}&select=data`)
-    ]);
-    const matched = (row: JsonRecord) => lots.has(JSON.stringify([row.management_id, row.product_id]));
-    const dashboard = buildInventoryDashboard(
-      mapInventoryRecordRows(records.filter(matched)), mapInventoryBoxRows(boxes.filter(matched)), products.map(row => row.data)
-    );
-    rows.push(...dashboard.rows);
+async function readMobileInventory(payload: JsonRecord) {
+  const {scope, managementIds = []} = payload;
+  if (scope === "overview") {
+    const {productId} = payload;
+    if (productId !== undefined && (typeof productId !== "string" || !productId.trim() || productId.length > 160)) {
+      throw new ValidationError("제품 ID를 확인해주세요.");
+    }
+    return await databaseRequest("rpc/read_dev_mobile_overview", {
+      method: "POST", body: JSON.stringify({ p_products: productId ? [productId] : [] })
+    });
   }
-  return compactInventoryDashboard({ rows, stateVersion });
+  if ((scope !== "shipping" && scope !== "lots" && scope !== "catalog") ||
+      !Array.isArray(managementIds) || managementIds.length > 2000 ||
+      managementIds.some(id => typeof id !== "string" || !id.trim() || id.length > 160)) {
+    throw new ValidationError("모바일 재고 조회 범위를 확인해주세요.");
+  }
+  const snapshot = await databaseRequest("rpc/read_dev_mobile_inventory", {
+    method: "POST",
+    body: JSON.stringify({ p_scope: scope, p_ids: [...new Set(managementIds)] })
+  });
+  if (scope === "catalog") return snapshot;
+  const {recordRows, boxRows, products, stateVersion} = snapshot;
+  const {rows} = buildInventoryDashboard(mapInventoryRecordRows(recordRows), mapInventoryBoxRows(boxRows), products);
+  return compactInventoryDashboard({ rows, stateVersion: Number(stateVersion) });
 }
 
 async function loadFullCanonicalState() {
@@ -1432,8 +1429,9 @@ async function handleRequest(request: Request) {
     return jsonResponse(request, { ok: true, data: { ...shipping, openOrders } });
   }
 
-  if (action === "getMobilePendingShipping") {
-    return jsonResponse(request, { ok: true, data: await readMobilePendingShipping() });
+  if (action === "getMobilePendingShipping" || action === "getMobileInventory") {
+    const scope = action === "getMobilePendingShipping" ? {scope: "shipping"} : payload;
+    return jsonResponse(request, { ok: true, data: await readMobileInventory(scope) });
   }
 
   if (action === "getInventoryBoxByQr") {
