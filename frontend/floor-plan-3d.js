@@ -545,7 +545,8 @@
           const sa = Math.sin(a) * r;
           if (axis === "z") {
             ringA.push(xf.toWorld(cx + ca, cy + sa, z0));
-            ringB.push(xf.toWorld(cx + ca, cy + sa, z0 + len));
+            const taper = opts.topScale ?? 1;
+            ringB.push(xf.toWorld(cx + ca * taper, cy + sa * taper, z0 + len));
           } else if (axis === "x") {
             ringA.push(xf.toWorld(cx - len / 2, cy + ca, z0 + sa));
             ringB.push(xf.toWorld(cx + len / 2, cy + ca, z0 + sa));
@@ -1504,6 +1505,226 @@
         pipe(cable, 10, black);
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = z * 1.36;
+      } else if (item.type === "auto_printer_1") {
+        const first = primitives.length;
+        const { pt, box, pipe, cap, scale } = machineParts(2730, auto1, 2730);
+        const uv = AUTO1_UV, cream = "#f0ebd9", green = "#87bc54", steel = "#bdc3c9", dark = "#3c4048";
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] >= 0;
+        const deck = 0.39, low = 0.124, high = 0.363, side = 0.55, face = 0.52;
+        pushShadowRect(0.04 * w, 0.02 * h, 0.51 * w, 0.50 * h, z * 0.65, 0.13);
+        pushShadowRect(side * w, 0.235 * h, 0.44 * w, 0.168 * h, z * high, 0.10);
+
+        // The control pedestal leaves a recessed bay for the lower feed.
+        layer = 6;
+        for (const x of [0.063, 0.532]) {
+          for (const y of [0.05, 0.496]) {
+            cap(x, y, 0, 44, 19, dark);
+            pipe([pt(x, y, 0.006), pt(x, y, 0.052)], 15, steel);
+            cap(x < 0.1 ? 0.105 : 0.495, y, 0.024, 61, 43, dark, "y");
+          }
+        }
+        layer++;
+        box(0.04, 0.02, 0.044, 0.51, 0.5, 0.02, cream);
+        box(0.04, 0.02, 0.064, 0.51, 0.255, deck - 0.064, cream, {back:uv.door});
+        layer = front ? 8 : 6;
+        box(0.04, 0.275, 0.064, 0.12, 0.245, deck - 0.064, cream, {front:uv.vent});
+        box(0.16, 0.275, 0.064, 0.18, 0.245, deck - 0.064, cream, {front:uv.door});
+        box(0.34, 0.275, 0.064, 0.19, 0.104, deck - 0.064, dark, {front:uv.drive});
+        box(0.53, 0.275, 0.064, 0.02, 0.245, 0.157, cream);
+        if (right) {
+          layer = 9;
+          box(0.546, 0.028, 0.065, 0.004, 0.49, 0.149, cream, {right:uv.side});
+        }
+
+        // Exposed indexing wheel and angled transfer rails above the opening.
+        layer = front ? 10 : 5;
+        const wheelZ = 0.35;
+        for (const [y, radius, length, color] of [[0.394, 286, 85, dark], [0.414, 262, 42, "#a09f96"], [0.43, 80, 63, dark], [0.45, 54, 40, steel]]) {
+          pushCylinder(...pt(0.391, y, wheelZ), radius * scale, length * scale, "y", {color, layer, segments:32});
+        }
+        const [hubX, hubY, hubZ] = pt(0.391, 0.446, wheelZ);
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI / 6;
+          pushCylinder(hubX + Math.cos(a) * 214 * scale, hubY, hubZ + Math.sin(a) * 214 * scale,
+            15 * scale, 14 * scale, "y", {color:dark, layer:layer + 1});
+        }
+        // Tray below the screen and the small pneumatic clamp.
+        layer = front ? 15 : 5;
+        box(0.308, 0.453, 0.365, 0.242, 0.063, 0.025, cream);
+        box(0.485, 0.374, 0.365, 0.065, 0.084, 0.025, cream);
+        box(0.502, 0.379, 0.389, 0.03, 0.041, 0.064, dark);
+        box(0.475, 0.435, 0.39, 0.044, 0.066, 0.01, steel);
+        cap(0.5, 0.489, 0.418, 33, 139, cream, "y");
+        pipe([pt(0.5, 0.52, 0.42), pt(0.5, 0.557, 0.41), pt(0.48, 0.565, 0.365)], 12, steel);
+        pipe([pt(0.515, 0.396, 0.451), pt(0.507, 0.374, 0.49), pt(0.47, 0.237, 0.566)], 10, "#ae3640");
+        for (const [color, x] of [["#256197", 0.34], ["#b94037", 0.39], ["#245d8a", 0.49]]) {
+          pipe([pt(x, 0.48, 0.38), pt(x - 0.015, 0.505, 0.22), pt(0.421, 0.46, 0.085),
+            pt(0.478, 0.439, 0.118), pt(0.452, 0.426, 0.23)], 11, color);
+        }
+        layer = front ? 16 : 4;
+        box(0.47, 0.379, 0.19, 0.09, 0.124, 0.022, "#8cb3b1");
+        box(0.474, 0.451, 0.211, 0.024, 0.042, 0.038, dark);
+        pushBox(...pt(0.462, 0.436, 0.224), 0.189 * w, 0.062 * h, 0.018 * z,
+          {color:"#35383e", layer, rise:0.117 * z, strokeWidth:0.22});
+        layer++;
+        for (const y of [0.424, 0.498]) {
+          pushBox(...pt(0.462, y, 0.222), 0.189 * w, 0.012 * h, 0.027 * z,
+            {color:dark, layer, rise:0.117 * z, strokeWidth:0.25});
+          pipe([pt(0.462, y, 0.25), pt(0.651, y, 0.367)], 9, steel);
+        }
+        for (const t of [0.20, 0.74]) {
+          const x = 0.462 + 0.189 * t, b = 0.236 + 0.117 * t;
+          box(x, 0.51, b - 0.01, 0.013, 0.014, 0.02, cream);
+          pipe([pt(x, 0.515, b), pt(x + 0.012, 0.515, b - 0.05)], 6, steel);
+        }
+        for (const [x, b] of [[0.462, 0.236], [0.651, 0.353]]) {
+          pushCylinder(...pt(x, 0.467, b), 31 * scale, 0.105 * h, "y", {color:steel, layer:layer + 1});
+        }
+
+        // Separate, perpendicular conveyors. Each drum is tangent to its belt.
+        function conveyor(outlet) {
+          const near = outlet ? right : front;
+          const base = near ? (outlet ? 11 : 19) : 1;
+          const top = outlet ? high : low;
+          const start = outlet ? side : 0.425;
+          const cross = outlet ? 0.319 : 0.429;
+          const half = outlet ? 0.071 : 0.024;
+          const end = 0.979, radius = (outlet ? 43 : 30) * scale;
+          const point = (along, across, b) => outlet ? pt(along, across, b) : pt(across, along, b);
+          function strip(a, c, length, width, b, height, color, texture) {
+            if (outlet) box(a, c, b, length, width, height, color, texture);
+            else box(c, a, b, width, length, height, color, texture);
+          }
+          const leg = outlet ? 0.918 : 0.82;
+          const thickness = 2 * radius / z;
+          const bottom = top - thickness;
+          layer = base;
+          for (const sign of [-1, 1]) {
+            const c = cross + sign * (half + 0.006);
+            pushCylinder(...point(leg, c, 0), 34 * scale, 16 * scale, "z", {color:dark, layer});
+            pipe([point(leg, c, 0.005), point(leg, c, 0.031)], 12, steel);
+            strip(leg - 0.008, c - 0.008, 0.016, 0.016, 0.022, bottom - 0.022, steel);
+          }
+          for (const b of [0.044, bottom - 0.012]) strip(leg - 0.008, cross - half, 0.016, half * 2, b, 0.012, steel);
+          for (const sign of [-1, 1]) {
+            layer = base + ((sign === 1) === (outlet ? front : right) ? 4 : 1);
+            strip(start, cross + sign * (half + 0.006) - 0.006, end - start, 0.012, bottom, thickness + 0.006, steel);
+          }
+          if (outlet) {
+            layer = base + 5;
+            for (const sign of [-1, 1]) {
+              layer = base + ((sign === 1) === front ? 5 : 1);
+              const c = cross + sign * (half + 0.013);
+              strip(start, c, end - start, 0.003, bottom + 0.011, 0.008, "#777e87");
+              for (const a of [start, end - 0.047]) {
+                strip(a, c - 0.004, 0.047, 0.009, bottom, thickness + 0.005, steel);
+                cap(a + 0.032, c, top - 0.014, 18, 34, dark, "y");
+              }
+            }
+          }
+          layer = base + 2;
+          strip(start, cross - half, end - start, 2 * half, bottom, thickness,
+            outlet ? "#404145" : "#377451", outlet ? {top:uv.belt} : null);
+          pushCylinder(...point(end, cross, top - radius / z), radius, (outlet ? h : w) * 2 * half, outlet ? "y" : "x",
+            {color:outlet ? dark : "#38694a", layer:base + (near ? 3 : 1), minRadius:1, segments:20});
+        }
+        conveyor(true);
+        conveyor(false);
+
+        // Twin task lights on the low infeed bridge.
+        layer = front ? 24 : 5;
+        for (const sign of [-1, 1]) {
+          const x = 0.429 + sign * 0.037;
+          box(x - 0.006, 0.809, 0.098, 0.012, 0.022, 0.103, cream);
+          const lamp = 0.429 + sign * 0.105;
+          const arm = [];
+          for (let i = 0; i <= 8; i++) {
+            const a = i * Math.PI / 16;
+            arm.push(pt(0.429 + sign * (0.012 + 0.093 * (1 - Math.cos(a))), 0.82, 0.203 + 0.066 * Math.sin(a)));
+          }
+          pipe(arm, 9, steel);
+          cap(lamp, 0.82, 0.225, 100, 12, dark);
+          const radii = [96, 91, 81, 64, 35];
+          for (let j = 0; j < radii.length - 1; j++) {
+            pushCylinder(...pt(lamp, 0.82, 0.229 + j * 0.01), radii[j] * scale, z * 0.01,
+              "z", {color:steel, layer:layer + 1 + j, segments:20, stroke:"transparent", topScale:radii[j+1]/radii[j]});
+          }
+        }
+        box(0.386, 0.808, 0.19, 0.086, 0.024, 0.014, cream);
+
+        // Rear housing and open green gantry, with two polished slide rails.
+        layer = front ? 9 : 22;
+        box(0.084, 0.021, deck, 0.466, 0.235, 0.125, cream);
+        box(0.105, 0.023, 0.515, 0.349, 0.155, 0.192, cream, {back:uv.door});
+        layer = front ? 14 : 16;
+        for (const x of [0.115, 0.465]) {
+          box(x, 0.17, 0.515, 0.023, 0.122, 0.104, green, null, 0.021);
+          cap(x + 0.011, 0.253, 0.545, 25, 84, dark, "x");
+        }
+        box(0.115, 0.172, 0.615, 0.373, 0.055, 0.016, green);
+        for (const b of [0.532, 0.578]) pipe([pt(0.127, 0.255, b), pt(0.48, 0.255, b)], 17, steel);
+        box(0.229, 0.239, 0.522, 0.098, 0.088, 0.095, steel, {front:uv.head});
+        box(0.263, 0.257, 0.613, 0.018, 0.022, 0.128, steel);
+        pipe([pt(0.248, 0.239, 0.69), pt(0.345, 0.239, 0.69)], 9, steel);
+        cap(0.346, 0.239, 0.69, 17, 29, dark, "x");
+        cap(0.273, 0.267, 0.74, 23, 14, dark);
+        box(0.307, 0.181, 0.63, 0.037, 0.044, 0.029, steel);
+        pipe([pt(0.268, 0.215, 0.631), pt(0.268, 0.29, 0.631), pt(0.268, 0.333, 0.549)], 17, dark);
+        layer = front ? 17 : 14;
+        box(0.19, 0.319, 0.452, 0.175, 0.125, 0.012, steel, {top:uv.screen});
+        for (const x of [0.19, 0.355]) {
+          pipe([pt(x, 0.24, 0.517), pt(x, 0.41, 0.517)], 15, steel);
+          box(x - 0.008, 0.383, 0.501, 0.019, 0.03, 0.037, steel);
+          pipe([pt(x, 0.398, 0.456), pt(x, 0.398, 0.565)], 12, steel);
+          cap(x, 0.398, 0.556, 21, 15, dark);
+          cap(x, 0.415, 0.49, 19, 74, dark, "y");
+        }
+        pipe([pt(0.27, 0.319, 0.534), pt(0.27, 0.38, 0.472)], 11, dark);
+
+        // Suspended control box, return lead and overhead support.
+        layer = right ? 19 : 13;
+        pipe([pt(0.413, 0.10, 0.7), pt(0.413, 0.10, 0.78), pt(0.427, 0.10, 0.796),
+          pt(0.49, 0.10, 0.796), pt(0.5, 0.10, 0.78), pt(0.5, 0.10, 0.738)], 28, cream);
+        box(0.426, 0.052, 0.62, 0.142, 0.099, 0.121, cream, {front:uv.panel});
+        layer = right ? 18 : 12;
+        pipe([pt(0.51, 0.099, 0.62), pt(0.516, 0.145, 0.597), pt(0.514, 0.16, 0.515)], 13, dark);
+        layer = front ? 16 : 13;
+        box(0.081, 0.23, 0.397, 0.085, 0.09, 0.035, cream, {front:uv.tray});
+        for (const [x, color] of [[0.093,"#ba353a"], [0.115, dark]]) cap(x, 0.374, deck, 25, 43, color);
+
+        // Blower, ribbed exhaust stack and red pneumatic line.
+        layer = right ? 11 : 21;
+        pushCylinder(...pt(0.064, 0.18, 0.589), 130 * scale, 137 * scale, "y", {color:dark, segments:24, layer});
+        box(0.048, 0.13, 0.585, 0.032, 0.044, 0.09, steel);
+        box(0.064, 0.11, 0.551, 0.048, 0.044, 0.027, steel);
+        box(0.031, 0.108, 0.657, 0.066, 0.089, 0.097, steel);
+        const duct = points => pushTube(points, 67 * scale, "#949ca4", {layer, fine:true, duct:true, corrugated:true});
+        duct([pt(0.064, 0.15, 0.747), pt(0.064, 0.15, 1)]);
+        const elbow = [];
+        for (let i = 0; i <= 10; i++) {
+          const a = i * Math.PI / 20;
+          elbow.push(pt(0.064, 0.209 + 0.112 * Math.sin(a), 0.589 - 0.133 * (1 - Math.cos(a))));
+        }
+        elbow.push(pt(0.064, 0.321, deck));
+        duct(elbow);
+        cap(0.064, 0.15, 0.748, 75, 27, dark);
+        pushCylinder(...pt(0.064, 0.15, 0.987), 70 * scale, 0.013 * z, "z", {color:steel, layer:layer + 1, segments:20});
+        layer = front ? 18 : 15;
+        box(0.115, 0.199, 0.63, 0.015, 0.024, 0.219, steel);
+        box(0.115, 0.199, 0.841, 0.088, 0.024, 0.013, steel);
+        pushCoil(pt(0.177, 0.212, 0.843), pt(0.177, 0.212, 0.63), 10, 28 * scale, 7 * scale, "#ae3640",
+          {layer, fine:true, taper:true});
+        const hose = [];
+        for (let i = 0; i <= 16; i++) {
+          const a = Math.PI * i / 16;
+          hose.push(pt(0.208 + 0.044 * (1 - Math.cos(a)), 0.228 + 0.103 * i / 16, 0.625 + 0.168 * Math.sin(a)));
+        }
+        pipe(hose, 9, "#ab363e");
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelX = w * 0.34;
+        labelY = h * 0.255;
+        labelZ = z;
       } else if (item.type === "auto_printer_2") {
         const first = primitives.length;
         const { pt, box, pipe, cap, scale } = machineParts(2275, auto2, 2730);
@@ -2477,6 +2698,12 @@
     junction: [638, 458, 122, 71], belt: [439, 539, 174, 93], buttons: [691, 541, 66, 95]
   };
 
+  const AUTO1_UV = {
+    panel: [2, 2, 252, 170], door: [262, 12, 190, 254], vent: [460, 2, 174, 452],
+    drive: [2, 180, 252, 168], head: [262, 274, 190, 150], screen: [5, 361, 246, 70],
+    belt: [263, 447, 184, 51], side: [2, 445, 250, 121], tray: [462, 462, 169, 52]
+  };
+
   const AUTO2_UV = {
     panel: [2, 2, 596, 112], fan: [2, 122, 176, 196], cabinet: [186, 122, 212, 194],
     door: [406, 122, 184, 186], drive: [2, 326, 242, 174], head: [252, 326, 222, 148],
@@ -2496,10 +2723,11 @@
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
   const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
   const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
+  const auto1 = createAtlas("auto-1-uv-v1.webp", ["auto_printer_1"]);
   const auto2 = createAtlas("auto-2-uv-v1.webp", ["auto_printer_2"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_2"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -2978,7 +3206,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer, ledDryer, auto2]) {
+      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
