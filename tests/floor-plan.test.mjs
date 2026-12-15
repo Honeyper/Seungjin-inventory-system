@@ -610,7 +610,7 @@ test("3D 팔레트는 회전해도 하단 받침, 상판, 6층 박스 순으로 
   }
 });
 
-test("3D 도면에서 팔레트와 실크 인쇄기 텍스처를 각각 한 번만 로드하고 회전 시 각 면에 맞춰 다시 그린다", async () => {
+function textureScene() {
   const images = [], calls = [];
   const sandbox = {
     URL, document: { currentScript: { src: "https://example.org/app/floor-plan-3d.js?v=1" } },
@@ -627,6 +627,11 @@ test("3D 도면에서 팔레트와 실크 인쇄기 텍스처를 각각 한 번�
   });
   const layout = { cols: 10, rows: 10, items: [] };
   const draw = yaw => renderer.render({ layout, zoom:2, view3d:{yaw, tilt:60} });
+  return { draw, images, calls, layout };
+}
+
+test("3D 도면에서 팔레트와 실크 인쇄기 텍스처를 각각 한 번만 로드하고 회전 시 각 면에 맞춰 다시 그린다", async () => {
+  const { draw, images, calls, layout } = textureScene();
   draw(45);
   assert.equal(images.length, 0);
   layout.items.push({ id:"load", name:"적재", type:"stacked_pallet", w:1350, h:1350, z:1650, x:1600, y:1600 });
@@ -667,6 +672,31 @@ test("3D 도면에서 팔레트와 실크 인쇄기 텍스처를 각각 한 번�
     calls.length = 0;
   }
   assert.equal(images.length, 2);
+});
+
+test("박 인쇄기는 회전 중 앞면에만 조작판을 표시하고 금박 롤과 띠에 질감을 유지한다", async () => {
+  const { draw, images, calls, layout } = textureScene();
+  const press = { id:"foil", name:"박 인쇄기", type:"foil_printer", w:1365, h:910, z:1600, x:1600, y:1800 };
+  layout.items.push(press);
+  draw(135);
+  draw(42);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].src, "https://example.org/app/assets/foil-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/foil-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  assert.equal(calls.length, 0);
+  images[0].onload();
+  await Promise.resolve();
+  const painted = (u, v) => calls.some(([image, x, y]) => image === images[0] && x === u && y === v);
+  for (const [yaw, angle, front] of [[null,0,true], [-42,0,true], [138,0,false], [-138,0,false], [42,180,false], [-138,180,true]]) {
+    press.angle = angle;
+    if (yaw !== null) draw(yaw);
+    assert.equal(painted(2, 2), front);
+    assert.ok(painted(322, 110) && painted(400, 108));
+    assert.ok(painted(3, 257) && painted(248, 323));
+    calls.length = 0;
+  }
+  assert.equal(images.length, 1);
 });
 
 test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이동한 변을 455mm 격자선에 정확히 맞춘다", () => {

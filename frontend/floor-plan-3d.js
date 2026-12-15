@@ -170,6 +170,8 @@
     { idx: [4, 7, 3, 0], n: [-1, 0, 0], kind: "left" }
   ];
 
+  const FILM_FACES = [...BOX_FACES, { idx: [0, 3, 2, 1], n: [0, 0, -1], kind: "bottom" }];
+
   function screenCross2D(a, b, c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   }
@@ -194,15 +196,16 @@
         const x1 = x0 + Math.max(4, bw);
         const y1 = y0 + Math.max(4, bh);
         const z1 = z0 + Math.max(4, bz);
+        const rise = opts.rise || 0; // Change in height across a flat span of foil.
         const frontZ = z1 - (opts.drop || 0);
         const cornersWorld = [
           xf.toWorld(x0, y0, z0),
-          xf.toWorld(x1, y0, z0),
-          xf.toWorld(x1, y1, z0),
+          xf.toWorld(x1, y0, z0 + rise),
+          xf.toWorld(x1, y1, z0 + rise),
           xf.toWorld(x0, y1, z0),
           xf.toWorld(x0, y0, z1),
-          xf.toWorld(x1, y0, z1),
-          xf.toWorld(x1, y1, frontZ),
+          xf.toWorld(x1, y0, z1 + rise),
+          xf.toWorld(x1, y1, frontZ + rise),
           xf.toWorld(x0, y1, frontZ)
         ];
         const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
@@ -227,6 +230,7 @@
           glow: opts.glow || null,
           waffle: opts.waffle || false,
           textures: opts.textures,
+          material: opts.material,
           molding: opts.molding,
           carton: opts.carton,
           vent: opts.vent || false,
@@ -264,7 +268,7 @@
       }
 
       function pushCoil(startLocal, endLocal, turns, coilRadiusMm, tubeRadiusMm, color, opts = {}) {
-        const steps = Math.max(18, turns * 8);
+        const steps = Math.max(18, turns * (opts.segments || 8));
         const [x0, y0, z0] = startLocal;
         const [x1, y1, z1] = endLocal;
         const dx = x1 - x0;
@@ -300,7 +304,7 @@
       }
 
       function pushWheel(cx, cy, cz, radiusMm, axis = "z", color = "#334155", opts = {}) {
-        const segs = 16;
+        const segs = opts.segments || 16;
         const pts = [];
         for (let i = 0; i <= segs; i++) {
           const a = (i / segs) * Math.PI * 2;
@@ -369,7 +373,7 @@
       }
 
       function pushCylinder(cx, cy, z0, radius, length, axis = "z", opts = {}) {
-        const segs = 10;
+        const segs = opts.roll ? 24 : 10;
         const r = Math.max(12, radius);
         const len = Math.max(12, length);
         const ringA = [];
@@ -397,6 +401,7 @@
         const camMid = camera.toCam(midW[0], midW[1], midW[2]);
         primitives.push({
           kind: "cylinder",
+          roll: opts.roll,
           itemId: item.id,
           pA,
           pB,
@@ -406,6 +411,25 @@
           layer: opts.layer ?? 1,
           sortKey: camMid.ry + camMid.rz * 0.24 + (opts.depthBias || 0)
         });
+      }
+
+      let layer = 0;
+      function pressParts(baseHeight, material) {
+        const scale = Math.min(w / 1350, h / 900, z / baseHeight);
+        // Coordinates are fractions of the saved footprint and body height.
+        const pt = (x, y, b) => [w * x, h * y, z * b];
+        function box(x, y, b, dx, dy, dz, color, textures, drop = 0) {
+          pushBox(...pt(x, y, b), w * dx, h * dy, z * dz, {
+            color, textures, material, layer, drop: z * drop, strokeWidth: 0.26, stroke: "rgba(32,39,38,0.84)"
+          });
+        }
+        function pipe(points, radius, color, corrugated = false) {
+          pushTube(points, radius * scale, color, { layer, fine: true, corrugated });
+        }
+        function cap(x, y, b, radius, length, color, axis = "z") {
+          pushCylinder(...pt(x, y, b), radius * scale, length * scale, axis, { color, layer });
+        }
+        return { pt, box, pipe, cap, scale };
       }
 
       function pushFloorQuad(x0, y0, bw, bh, opts = {}) {
@@ -657,21 +681,7 @@
         const uv = SILK_UV;
         const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1];
         const near = front >= 0;
-        const scale = Math.min(w / 1350, h / 900, z / 1500);
-        // Coordinates are fractions of the saved footprint and body height.
-        const pt = (x, y, b) => [w * x, h * y, z * b];
-        let layer = 0;
-        function box(x, y, b, dx, dy, dz, color, textures, drop = 0) {
-          pushBox(...pt(x, y, b), w * dx, h * dy, z * dz, {
-            color, textures, layer, drop: z * drop, strokeWidth: 0.26, stroke: "rgba(32,39,38,0.84)"
-          });
-        }
-        function pipe(points, radius, color) {
-          pushTube(points, radius * scale, color, { layer, fine: true });
-        }
-        function cap(x, y, b, radius, length, color, axis = "z") {
-          pushCylinder(...pt(x, y, b), radius * scale, length * scale, axis, { color, layer });
-        }
+        const { pt, box, pipe, cap, scale } = pressParts(1500, silk);
         pushShadowRect(0, 0, w, h, z * 1.12, 0.14);
         for (const x of [0.09, 0.90]) {
           for (const y of [0.1, 0.50]) cap(x, y, 0.031, 46, 48, "#a94446", "x");
@@ -937,59 +947,171 @@
         }
         labelZ = hoodTop + z * 0.56;
       } else if (item.type === "foil_printer") {
-        // Seungjin Hot-Foil Stamping Press: open cream tubular 4-leg stand, silver sliding bed, vertical cream column + black handwheel, blue LCD head, twin gold foil rolls + diagonal gold ribbon, silver flex duct & yellow coil
-        const cream = "#e5dec9";
-        const creamTop = "#f3eee0";
-        const tableZ = z * 0.44;
-        const colTop = z * 1.06;
-        const leg = 58;
-        pushShadowRect(0, 0, w, h, colTop * 0.9, 0.14);
+        const first = primitives.length;
+        const cream = "#e8e1cd", steel = "#b7bbc1", iron = "#54575c", black = "#303035";
+        const gold = "#d6aa51", copper = "#bc8057", uv = FOIL_UV;
+        const { pt, box, pipe, cap, scale } = pressParts(1600, foil);
+        const near = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] > 0;
+        pushShadowRect(0.03, 0.05, w * 0.95, h * 0.9, z * 0.93, 0.12);
 
-        // Open 4-leg cream tubular frame workbench + lower perimeter crossbars + feet/casters
-        [[0.06, 0.08], [0.88, 0.08], [0.06, 0.84], [0.88, 0.84]].forEach(([rx, ry]) => {
-          pushBox(w * rx, h * ry, 0, leg, leg, tableZ, { color: cream, topColor: creamTop });
+        // Open square-section trolley with adjustable feet and inset swivel casters.
+        for (const x of [0.066, 0.934]) {
+          for (const y of [0.096, 0.904]) {
+            layer = 0;
+            cap(x, y, 0, 34, 12, iron);
+            pipe([pt(x, y, 0.008), pt(x, y, 0.063)], 10, steel);
+            const axle = x < 0.5 ? x + 0.093 : x - 0.093;
+            cap(axle, y, 0.027, 43, 34, black, "x");
+            pipe([pt(axle, y, 0.03), pt(axle, y, 0.078)], 15, iron);
+            layer = 1;
+            box(x - 0.022, y - 0.033, 0.04, 0.044, 0.066, 0.354, cream);
+          }
+          box(x - 0.019, 0.129, 0.08, 0.038, 0.742, 0.036, cream);
+        }
+        for (const y of [0.066, 0.874]) {
+          box(0.088, y, 0.062, 0.824, 0.06, 0.03, cream);
+          box(0.088, y, 0.351, 0.824, 0.06, 0.038, cream);
+        }
+        layer = 2;
+        box(0.02, 0.032, 0.394, 0.96, 0.936, 0.024, cream, { top: uv.table });
+
+        // Sliding bed and stepped work holder below the copper die.
+        layer = 3;
+        box(0.1, 0.333, 0.418, 0.8, 0.415, 0.052, cream, { front: uv.base });
+        for (const x of [0.1, 0.84]) {
+          box(x, 0.745, 0.418, 0.06, 0.048, 0.009, cream);
+          cap(x + 0.03, 0.77, 0.427, 11, 7, iron);
+        }
+        layer++;
+        box(0.084, 0.322, 0.47, 0.832, 0.446, 0.02, steel, { top: uv.bed });
+        layer++;
+        for (const x of [0.084, 0.902]) box(x, 0.322, 0.489, 0.014, 0.446, 0.025, steel);
+        box(0.403, 0.365, 0.49, 0.194, 0.431, 0.027, iron);
+        layer++;
+        box(0.417, 0.418, 0.517, 0.166, 0.309, 0.017, black);
+        box(0.454, 0.49, 0.534, 0.092, 0.169, 0.024, "#b8ad91");
+        for (const y of [0.45, 0.667]) box(0.444, y, 0.534, 0.112, 0.024, 0.038, iron);
+
+        // The column occludes the head from behind. The feed frame sits on the same axis as the ribbon.
+        layer = near ? 3 : 20;
+        box(0.365, 0.09, 0.418, 0.27, 0.242, 0.038, cream);
+        layer++;
+        box(0.386, 0.106, 0.456, 0.228, 0.188, 0.591, cream, { back: uv.enamel });
+        for (const x of [0.386, 0.592]) box(x, 0.294, 0.925, 0.022, 0.102, 0.122, cream);
+        layer = near ? 7 : 16;
+        box(0.041, 0.345, 0.751, 0.918, 0.044, 0.04, steel);
+        for (const x of [0.064, 0.936]) {
+          box(x - 0.024, 0.34, 0.756, 0.048, 0.052, 0.147, steel);
+          pipe([pt(x, 0.31, 0.845), pt(x, 0.561, 0.845)], 15, iron);
+          pipe([pt(x, 0.355, 0.762), pt(x, 0.72, 0.762)], 16, steel);
+          const guide = x < 0.5 ? 0.17 : 0.83;
+          box(Math.min(x, guide) - 0.018, 0.701, 0.747, 0.142, 0.026, 0.033, steel);
+          pipe([pt(guide, 0.72, 0.764), pt(guide, 0.747, 0.764)], 15, iron);
+          pipe([pt(x, 0.345, 0.762), pt(x < 0.5 ? 0.02 : 0.98, 0.345, 0.762)], 17, iron);
+        }
+
+        // Metallic film spans the rollers as four sloped, double-sided strips.
+        layer = 8;
+        const path = [[0.095, 0.858], [0.06, 0.753], [0.261, 0.583], [0.739, 0.583], [0.919, 0.849]];
+        for (let i = 1; i < path.length; i++) {
+          const [x, bottom] = path[i - 1], [end, top] = path[i];
+          pushBox(...pt(Math.min(x, end), 0.524, x < end ? bottom : top), Math.abs(end - x) * w, h * 0.102, 4, {
+            rise: (x < end ? top - bottom : bottom - top) * z,
+            color: gold, textures: { top: uv.gold, bottom: uv.gold }, material: foil, strokeWidth: 0.2, layer
+          });
+        }
+        layer++;
+        for (const x of [0.261, 0.739]) {
+          cap(x, 0.575, 0.593, 24, h * 0.175 / scale, gold, "y");
+          pipe([pt(x, 0.593, 0.593), pt(x, 0.697, 0.593)], 12, iron);
+          pipe([pt(x, 0.685, 0.593), pt(x < 0.5 ? 0.17 : 0.83, 0.71, 0.764)], 9, steel);
+        }
+        // Pay-off roll, take-up reel and through shafts.
+        for (const x of [0.095, 0.919]) {
+          layer = near ? 10 : 13;
+          const supply = x > 0.5;
+          const radius = supply ? 104 : 52;
+          const center = supply ? 0.849 : 0.858;
+          pipe([pt(x, 0.362, center), pt(x, 0.7, center)], 18, steel);
+          if (!supply) cap(x, near ? 0.502 : 0.648, center, 74, 14, "#859892", "y");
+          layer++;
+          pushCylinder(...pt(x, 0.575, center), radius * scale, h * 0.143, "y", {
+            layer, color: gold, roll: true, stroke: "#5c4325"
+          });
+          layer++;
+          if (!supply) cap(x, near ? 0.648 : 0.502, center, 74, 14, "#9cafa6", "y");
+          layer++;
+          const outward = near ? 1 : -1;
+          cap(x, 0.575 + outward * 0.088, center, 28, 22, iron, "y");
+          pipe([pt(x, 0.575 + outward * 0.09, center), pt(x, 0.575 + outward * 0.19, center)], 16, steel);
+        }
+
+        // Copper platen, travelling ram and the front instrument box.
+        layer = 10;
+        box(0.389, 0.465, 0.613, 0.222, 0.22, 0.024, copper, { front: uv.die });
+        layer++;
+        for (const x of [0.414, 0.586]) {
+          for (const y of [0.49, 0.66]) pipe([pt(x, y, 0.636), pt(x, y, 0.669)], 8, iron);
+        }
+        box(0.384, 0.451, 0.668, 0.232, 0.247, 0.025, steel);
+        layer++;
+        cap(0.5, 0.575, 0.693, 48, 125, iron);
+        for (const x of [0.417, 0.583]) pipe([pt(x, 0.65, 0.691), pt(x, 0.65, 0.782)], 10, steel);
+        layer = near ? 14 : 11;
+        box(0.36, 0.263, 0.77, 0.28, 0.52, 0.188, cream, {
+          top: uv.lid, left: uv.enamel, right: uv.enamel, front: uv.panel
         });
-        pushBox(w * 0.06, h * 0.08, tableZ * 0.22, w * 0.86, 48, 48, { color: cream });
-        pushBox(w * 0.06, h * 0.84, tableZ * 0.22, w * 0.86, 48, 48, { color: cream });
-        pushBox(w * 0.06, h * 0.08, tableZ * 0.22, 48, h * 0.80, 48, { color: cream });
-        pushBox(w * 0.88, h * 0.08, tableZ * 0.22, 48, h * 0.80, 48, { color: cream });
-        // Flat cream tabletop
-        pushBox(w * 0.02, h * 0.04, tableZ, w * 0.96, h * 0.92, 55, { color: cream, topColor: creamTop });
+        for (const x of [0.342, 0.658]) {
+          // Keep the far-side adjuster behind the control panel.
+          layer = (x > 0.5) === right ? 16 : 8;
+          pipe([pt(x, 0.482, 0.774), pt(x, 0.482, 0.991)], 14, "#897159");
+          layer++;
+          cap(x, 0.482, 0.771, 28, 129, steel);
+          cap(x, 0.482, 0.899, 29, 49, cream);
+          for (const b of [0.79, 0.838, 0.886, 0.934]) cap(x, 0.335, b, 12, 18, iron, "x");
+        }
+        layer = 18;
+        for (const x of [0.379, 0.601]) box(x, 0.29, 0.958, 0.02, 0.32, 0.01, "#b2aa99");
+        cap(0.5, 0.5, 0.958, 38, 54, "#286998");
+        layer++;
+        cap(0.5, 0.5, 0.99, 34, 88, steel);
+        pipe([pt(0.523, 0.49, 1.035), pt(0.587, 0.5, 0.958)], 8, "#14769c");
+        pipe([pt(0.5, 0.326, 0.957), pt(0.5, 0.326, 1.055)], 16, iron);
+        layer = 22;
+        box(0.376, 0.102, 1.047, 0.248, 0.298, 0.017, cream);
+        for (const x of [0.399, 0.601]) {
+          for (const y of [0.138, 0.36]) cap(x, y, 1.064, 12, 10, iron);
+        }
+        layer++;
+        pipe([pt(0.5, 0.26, 1.064), pt(0.5, 0.26, 1.125)], 20, iron);
+        layer++;
+        const wheelR = 156 * scale;
+        pushWheel(...pt(0.5, 0.26, 1.125), wheelR, "z", black, { spokes: 3, segments: 36, rimMm: 27 * scale, layer });
+        layer++;
+        cap(0.5, 0.26, 1.12, 34, 19, iron);
+        pipe([pt(0.5 - wheelR / w, 0.26, 1.125), pt(0.5 - wheelR / w, 0.26, 1.205)], 16, black);
 
-        // Brushed-silver sliding worktable + dark central clamping jig
-        pushBox(w * 0.20, h * 0.34, tableZ + 55, w * 0.60, h * 0.44, 52, { color: "#cbd5e1", topColor: "#e8eef5" });
-        pushBox(w * 0.38, h * 0.46, tableZ + 107, w * 0.24, h * 0.20, 120, { color: "#334155", topColor: "#475569" });
-
-        // Upright cream vertical press column + black spoked top handwheel!
-        pushBox(w * 0.42, h * 0.12, tableZ + 55, w * 0.22, h * 0.22, colTop - tableZ - 55, { color: cream, topColor: creamTop });
-        pushCylinder(w * 0.53, h * 0.23, colTop, 28, 125, "z", { color: "#475569" });
-        pushWheel(w * 0.53, h * 0.23, colTop + 120, Math.min(w, h) * 0.19, "z", "#262d36", { spokes: 4, rimMm: 26, depthBias: 3 });
-
-        // Front control head box with bright blue backlit LCD display + copper stamping platen
-        pushBox(w * 0.34, h * 0.32, tableZ + z * 0.26, w * 0.28, h * 0.28, z * 0.28, { color: "#ebe6d8", topColor: "#f8f6ef" });
-        pushBox(w * 0.38, h * 0.59, tableZ + z * 0.38, w * 0.16, 20, z * 0.10, { color: "#2563eb", glow: "#60a5fa" });
-        pushBox(w * 0.39, h * 0.40, tableZ + z * 0.18, w * 0.18, h * 0.18, z * 0.08, { color: "#b87a52", topColor: "#d4946a" });
-
-        // Left & right metallic gold foil supply/rewind rolls + continuous diagonal gold foil ribbon!
-        pushCylinder(w * 0.16, h * 0.42, tableZ + z * 0.42, Math.min(w, h) * 0.09, Math.min(w, h) * 0.16, "y", { color: "#c9a857" });
-        pushCylinder(w * 0.80, h * 0.42, tableZ + z * 0.34, Math.min(w, h) * 0.14, Math.min(w, h) * 0.24, "y", { color: "#e3b94f" });
-        pushTube([
-          [w * 0.16, h * 0.44, tableZ + z * 0.40],
-          [w * 0.24, h * 0.52, tableZ + z * 0.22],
-          [w * 0.48, h * 0.50, tableZ + z * 0.18],
-          [w * 0.72, h * 0.46, tableZ + z * 0.32],
-          [w * 0.80, h * 0.42, tableZ + z * 0.36]
-        ], 18, "#dfb347", { depthBias: 3 });
-
-        // Corrugated silver rear conduit + yellow coiled pneumatic hose rising from back of column
-        pushTube([
-          [w * 0.64, h * 0.18, colTop - 110],
-          [w * 0.76, h * 0.16, colTop - 60],
-          [w * 0.82, h * 0.14, colTop + 260]
-        ], 36, "#b8c2cf", { corrugated: true, depthBias: 2 });
-        pushCoil([w * 0.64, h * 0.20, colTop - 160], [w * 0.90, h * 0.12, colTop + 240], 8, 28, 9, "#d9a326", { depthBias: 2 });
-
-        labelZ = colTop + 200;
+        // Service lines route out of the rear tower and the side of the bed.
+        layer = near ? 6 : 23;
+        pushCoil(pt(0.60, 0.13, 0.97), pt(0.95, 0.078, 1.345), 11, 37 * scale, 7 * scale,
+          "#dda62e", { layer, fine: true, taper: true, segments: 14, sag: -z * 0.069 });
+        layer++;
+        pipe([pt(0.606, 0.19, 0.989), pt(0.67, 0.19, 0.968), pt(0.697, 0.19, 0.939),
+          pt(0.735, 0.18, 0.941), pt(0.806, 0.168, 0.997), pt(0.837, 0.16, 1.073),
+          pt(0.83, 0.15, 1.182), pt(0.8, 0.15, 1.275), pt(0.8, 0.15, 1.347)], 33, "#a8acb0", true);
+        layer = right ? 6 : 3;
+        box(0.595, 0.276, 0.55, 0.096, 0.108, 0.076, iron);
+        const cable = [];
+        for (let i = 0; i <= 24; i++) {
+          const t = Math.PI * i / 24;
+          cable.push(pt(0.69 + 0.275 * Math.sin(t), 0.33 + 0.2 * Math.sin(t), 0.548 + 0.046 * Math.cos(t)));
+        }
+        cable.push(pt(0.69, 0.36, 0.49));
+        box(0.662, 0.341, 0.489, 0.056, 0.053, 0.035, iron);
+        pipe(cable, 10, black);
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z * 1.36;
       } else if (item.type === "auto_printer") {
         // Seungjin Automatic Rotary Printer: cream cabinet, bright lime-green overhead gantry, rotary index dial wheel, swinging cream control box, tall silver exhaust duct, right infeed chute & front green outfeed belt + twin dome lamps
         const cream = "#e8e1cd";
@@ -1449,12 +1571,19 @@
     lamp: [2, 366, 332, 42], rail: [2, 418, 103, 38], mesh: [368, 431, 171, 70]
   };
 
+  const FOIL_UV = {
+    panel: [2, 2, 192, 238], enamel: [202, 2, 112, 159], lid: [322, 2, 184, 100],
+    gold: [322, 110, 70, 98], spool: [400, 108, 106, 112], bed: [3, 257, 197, 90],
+    base: [248, 268, 247, 25], table: [248, 323, 247, 50], die: [4, 358, 228, 21]
+  };
+
   function createAtlas(file, types) {
     const url = scriptUrl && new URL("./assets/" + file, scriptUrl).href;
     return { url, types, image: null, ready: null, failed: false };
   }
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+  const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -1511,11 +1640,11 @@
   }
 
   function drawBoxPrimitive(ctx, prim, camera) {
-    const atlas = prim.textures ? silk.image : pallets.image;
+    const atlas = (prim.material || pallets).image;
     const pts = prim.pts;
     const lw = clamp(prim.strokeWidth * camera.zoom, prim.carton || prim.molding ? 0.32 : 0.55, 1.35);
 
-    for (const face of BOX_FACES) {
+    for (const face of prim.textures?.bottom ? FILM_FACES : BOX_FACES) {
       const p0 = pts[face.idx[0]];
       const p1 = pts[face.idx[1]];
       const p2 = pts[face.idx[2]];
@@ -1691,6 +1820,34 @@
       ctx.fillStyle = shadeColor(prim.color, shade, 1);
       ctx.fill();
     }
+    if (prim.roll && foil.image) {
+      // Locate the two projected tangents of the roll. The gold highlights
+      // follow its axis even when the camera sees the other end.
+      let edge = 0;
+      for (let i = 1; i < n; i++) {
+        if (screenCross2D(pA[0], pB[0], pA[i]) > screenCross2D(pA[0], pB[0], pA[edge])) edge = i;
+      }
+      const other = (edge + n / 2) % n;
+      const a = pA[edge], b = pB[edge], c = pB[other], d = pA[other];
+      if (Math.abs(screenCross2D(a, b, c)) > 1) {
+        // Extend the sheen across the rounded far edge and clip to the drum.
+        const far = a.depth < b.depth ? pA : pB;
+        ctx.beginPath();
+        ctx.moveTo(far[0].x, far[0].y);
+        for (let i = 1; i < n; i++) ctx.lineTo(far[i].x, far[i].y);
+        ctx.closePath();
+        ctx.moveTo(a.x, a.y);
+        for (const p of (screenCross2D(a,b,c) * screenCross2D(far[0],far[1],far[2]) > 0 ? [b,c,d] : [d,c,b])) {
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+        const extend = (p, q) => ({ x: p.x + (p.x - q.x) * 2, y: p.y + (p.y - q.y) * 2 });
+        paintTexture(ctx, foil.image, FOIL_UV.gold, extend(a, b), extend(b, a), extend(c, d), extend(d, c));
+        ctx.restore();
+      }
+    }
     // End cap closest to camera
     const avgA = pA.reduce((s, p) => s + p.depth, 0) / n;
     const avgB = pB.reduce((s, p) => s + p.depth, 0) / n;
@@ -1701,6 +1858,16 @@
     ctx.closePath();
     ctx.fillStyle = shadeColor(prim.color, 0.16, 1);
     ctx.fill();
+    if (prim.roll && foil.image && Math.abs(screenCross2D(cap[0], cap[n / 4], cap[n / 2])) > 1) {
+      ctx.save();
+      ctx.clip();
+      const corner = (i, sign) => ({
+        x: cap[i].x + sign * (cap[n / 4].x - cap[3 * n / 4].x) / 2,
+        y: cap[i].y + sign * (cap[n / 4].y - cap[3 * n / 4].y) / 2
+      });
+      paintTexture(ctx, foil.image, FOIL_UV.spool, corner(n / 2, 1), corner(0, 1), corner(0, -1), corner(n / 2, -1));
+      ctx.restore();
+    }
     ctx.strokeStyle = prim.stroke;
     ctx.lineWidth = lw;
     ctx.stroke();
@@ -1873,7 +2040,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk]) {
+      for (const material of [pallets, silk, foil]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
@@ -2018,7 +2185,7 @@
       const offsets = [-22, -40, 18, -56];
       for (const anchor of visibleLabels) {
         const isSel = !!selectedIds?.has(anchor.item.id);
-        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet" || anchor.item.type === "silk_printer") {
+        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet" || anchor.item.type === "silk_printer" || anchor.item.type === "foil_printer") {
           const bounds = boundsById.get(anchor.item.id);
           if (bounds && bounds.minY > 0) anchor.y = Math.max(34, bounds.minY - 6);
         }
