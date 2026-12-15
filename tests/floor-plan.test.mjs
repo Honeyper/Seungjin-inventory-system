@@ -586,3 +586,64 @@ test("서버 연동 시 초기 불러오기 중에는 샘플 도면을 깜빡이
   assert.equal(saveBtn.disabled, false);
   assert.equal(clearBtn.disabled, false);
 });
+
+test("3D 팔레트는 회전해도 하단 받침, 상판, 6층 박스 순으로 그린다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { buildSceneGeometry, createCamera } = sandbox.SeungjinFloorPlan3D;
+  const items = sandbox.SeungjinFloorPlan.ASSET_CATALOG
+    .filter(a => a.type === "pallet" || a.type === "stacked_pallet")
+    .map((a, i) => ({ ...a, id:a.type, x:1800 + i * 2250, y:1800, angle:30 }));
+  const layout = { cols: 20, rows: 14, items };
+  for (const yaw of [-135, -45, 45, 135]) {
+    const camera = createCamera(layout, 900, 600, {yaw, tilt:60}, 2);
+    const {primitives} = buildSceneGeometry(layout, camera);
+    for (const item of items) {
+      const parts = primitives.filter(p => p.itemId === item.id);
+      const deck = parts.findIndex(p => p.waffle);
+      assert.equal(parts.slice(0, deck).filter(p => p.molding === "foot" || p.molding === "corner").length, 9);
+      const boxes = parts.slice(deck + 1);
+      assert.equal(boxes.length, item.type === "pallet" ? 0 : 36);
+      assert.ok(boxes.every((p, i) => p.carton && p.carton.top === (i >= 30)));
+    }
+  }
+});
+
+test("3D 도면에서 팔레트가 있을 때만 텍스처를 한 번 로드하고 회전 시 각 면에 맞춰 다시 그린다", async () => {
+  const images = [], calls = [];
+  const sandbox = {
+    URL, document: { currentScript: { src: "https://example.org/app/floor-plan-3d.js?v=1" } },
+    Image: class { constructor() { images.push(this); } }
+  };
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const gradient = { addColorStop() {} };
+  const ctx = new Proxy({
+    createLinearGradient: () => gradient, createRadialGradient: () => gradient,
+    measureText: () => ({width: 40}), drawImage: (image, ...coords) => calls.push([image, ...coords])
+  }, {get: (target, key) => target[key] ?? (() => {})});
+  const renderer = sandbox.SeungjinFloorPlan3D.createRenderer({
+    dataset: {}, isConnected: true, getContext: () => ctx, clientWidth: 800, clientHeight: 500
+  });
+  const layout = { cols: 10, rows: 10, items: [] };
+  const draw = yaw => renderer.render({ layout, zoom:2, view3d:{yaw, tilt:60} });
+  draw(45);
+  assert.equal(images.length, 0);
+  layout.items.push({ id:"load", name:"적재", type:"stacked_pallet", w:1350, h:1350, z:1650, x:1600, y:1600 });
+  draw(45);
+  draw(-45);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].src, "https://example.org/app/assets/pallet-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/pallet-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  for (const yaw of [null, 45, 135, -135]) {
+    if (yaw !== null) draw(yaw);
+    for (const [x, y] of [[1,1], [517,1], [517,176], [517,289]]) {
+      assert.ok(calls.some(([image, u, v]) => image === images[0] && u === x && v === y));
+    }
+    calls.length = 0;
+  }
+  assert.equal(images.length, 1);
+});

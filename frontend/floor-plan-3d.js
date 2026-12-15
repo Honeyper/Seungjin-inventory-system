@@ -225,6 +225,8 @@
           glass: opts.glass || false,
           glow: opts.glow || null,
           waffle: opts.waffle || false,
+          molding: opts.molding,
+          carton: opts.carton,
           vent: opts.vent || false,
           warning: opts.warning || false,
           layer: opts.layer ?? 1,
@@ -325,35 +327,40 @@
         });
       }
 
-      function pushPlasticPallet(px, py, pz, pw, pd, deckH = 165) {
-        // Dark charcoal injection-molded plastic pallet with forklift entry pockets & top waffle deck
-        const footW = pw * 0.16;
-        const footD = pd * 0.16;
-        const baseH = deckH * 0.62;
-        const topH = deckH * 0.38;
-        // 9 molded support blocks (3x3 grid leaving clear forklift entry pockets on all 4 sides)
+      // A pallet is one assembly. Sort by height within it, then far-to-near
+      // within a tier. An individual foot must never paint over the deck.
+      function finishPallet(first, px, py, pz, pw, pd) {
+        const center = camera.toCam(...xf.toWorld(px + pw / 2, py + pd / 2, pz));
+        const key = center.ry + center.rz * 0.24;
+        for (let i = first; i < primitives.length; i++) {
+          const part = primitives[i];
+          part.layer = part.layer + Math.atan(part.sortKey - key) / Math.PI;
+          part.sortKey = key;
+        }
+      }
+
+      function pushPlasticPallet(px, py, pz, pw, pd, deckH) {
+        const footW = pw * 0.15, footD = pd * 0.15;
+        const skidH = deckH * 0.14, baseH = deckH * 0.79;
+        const plastic = { color: "#373a40", topColor: "#474a50", stroke: "#1b1c20", strokeWidth: 0.32 };
+        // Keep fork openings clear on all four sides. UV direction follows the runner axis.
+        for (const y of [py, py + pd - footD]) {
+          pushBox(px, y, pz, pw, footD, skidH, { ...plastic, molding: "runnerX", layer: 0 });
+        }
+        for (const x of [px, px + pw - footW]) {
+          pushBox(x, py + footD, pz, footW, pd - 2 * footD, skidH, { ...plastic, molding: "runnerY", layer: 0 });
+        }
         const xs = [px, px + (pw - footW) / 2, px + pw - footW];
         const ys = [py, py + (pd - footD) / 2, py + pd - footD];
-        for (const bx of xs) {
-          for (const by of ys) {
-            pushBox(bx, by, pz, footW, footD, baseH, {
-              color: "#2b313a",
-              topColor: "#38404b",
-              stroke: "rgba(18, 22, 28, 0.72)",
-              strokeWidth: 0.75
+        for (const x of xs) {
+          for (const y of ys) {
+            pushBox(x, y, pz + skidH, footW, footD, baseH - skidH, {
+              ...plastic, molding: x !== xs[1] && y !== ys[1] ? "corner" : "foot", layer: 1
             });
           }
         }
-        // Bottom perimeter runners connecting the blocks
-        pushBox(px, py, pz, pw, footD * 0.85, baseH * 0.26, { color: "#252a32", strokeWidth: 0.65 });
-        pushBox(px, py + pd - footD * 0.85, pz, pw, footD * 0.85, baseH * 0.26, { color: "#252a32", strokeWidth: 0.65 });
-        // Molded top waffle grid deck
-        pushBox(px, py, pz + baseH, pw, pd, topH, {
-          color: "#3d4550",
-          topColor: "#4b5461",
-          waffle: true,
-          stroke: "rgba(20, 24, 30, 0.75)",
-          strokeWidth: 0.85
+        pushBox(px, py, pz + baseH, pw, pd, deckH - baseH, {
+          ...plastic, waffle: true, molding: "deck", layer: 2
         });
       }
 
@@ -435,6 +442,7 @@
       function pushPalletStack(px, py, pz, pw, pd, stackH, seed) {
         const deckH = 120;
         // Seungjin dark charcoal molded plastic pallet base
+        const first = primitives.length;
         pushPlasticPallet(px, py, pz, pw, pd, deckH);
         const wrapped = seeded(seed * 7.3) > 0.76;
         const boxW = pw * 0.46;
@@ -447,9 +455,10 @@
           pushBox(px + pw * 0.04, py + pd * 0.04, pz + deckH, pw * 0.92, pd * 0.92, stackH - deckH, {
             color: "#e6ecf2",
             topColor: "#f6f8fb",
-            wrap: true,
+            wrap: true, layer: 3,
             strokeWidth: 0.7
           });
+          finishPallet(first, px, py, pz, pw, pd);
           return;
         }
         for (let lv = 0; lv < layers; lv++) {
@@ -466,11 +475,12 @@
                 boxW,
                 boxD,
                 boxH * 0.96,
-                { color: tone, topColor: "#dec09a", tape: true, strokeWidth: 0.68 }
+                { color: tone, topColor: "#dec09a", tape: true, strokeWidth: 0.68, layer: 3 + lv }
               );
             }
           }
         }
+        finishPallet(first, px, py, pz, pw, pd);
       }
 
       function pushPalletJack(jx, jy, scaleMm = 1) {
@@ -1096,42 +1106,32 @@
         }
         labelZ = beltZ + 280;
       } else if (item.type === "pallet" || item.type === "stacked_pallet") {
-        // Dark charcoal injection-molded plastic pallet (empty when type=pallet & z<450, else 6-tier 2x3 taped kraft box stack!)
         const isStacked = item.type === "stacked_pallet" || z >= 450;
-        const deckH = 180;
-        if (!isStacked) {
-          pushShadowRect(0, 0, w, h, deckH * 1.2, 0.12);
-          pushPlasticPallet(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, deckH);
-          labelZ = deckH + 180;
-        } else {
-          const stackH = clamp(z, 900, 2100);
-          pushShadowRect(0, 0, w, h, stackH, 0.14);
-          pushPlasticPallet(w * 0.04, h * 0.04, 0, w * 0.92, h * 0.92, deckH);
+        const deckH = isStacked ? Math.min(180, z * 0.5) : z;
+        const stackH = z;
+        const first = primitives.length;
+        pushShadowRect(0, 0, w, h, stackH * 0.72, 0.16);
+        pushPlasticPallet(0, 0, 0, w, h, deckH);
+        if (isStacked) {
           const tiers = item.type === "stacked_pallet" ? 6 : clamp(Math.round((stackH - deckH) / 240), 2, 6);
           const tierH = (stackH - deckH) / tiers;
-          const innerW = w * 0.88;
-          const innerH = h * 0.88;
-          const boxW = innerW / 2 - 14;
-          const boxD = innerH / 3 - 14;
+          const pitchX = w * 0.477, pitchY = h * 0.318;
           for (let lv = 0; lv < tiers; lv++) {
-            const zBase = deckH + lv * tierH;
             for (let gx = 0; gx < 2; gx++) {
               for (let gy = 0; gy < 3; gy++) {
-                const tone = (lv + gx + gy) % 2 === 0 ? "#d3b085" : "#cca67a";
+                const tone = ["#d6b186", "#d1ad82", "#d9b78b"][(lv + gx + gy) % 3];
                 pushBox(
-                  w * 0.06 + gx * (boxW + 18),
-                  h * 0.06 + gy * (boxD + 16),
-                  zBase,
-                  boxW,
-                  boxD,
-                  tierH * 0.95,
-                  { color: tone, topColor: "#e1c29a", tape: true, strokeWidth: 0.72 }
+                  w * 0.028 + gx * pitchX, h * 0.028 + gy * pitchY, deckH + lv * tierH,
+                  pitchX - w * 0.01, pitchY - h * 0.01, tierH,
+                  { color: tone, topColor: "#eccb9f", stroke: "#634a34", strokeWidth: 0.34,
+                    tape: true, layer: 3 + lv, carton: { gx, gy, top: lv === tiers - 1 } }
                 );
               }
             }
           }
-          labelZ = stackH + 150;
         }
+        finishPallet(first, 0, 0, 0, w, h);
+        labelZ = stackH;
       } else if (item.type === "compressor") {
         pushShadowRect(0, 0, w, h, z, 0.13);
         pushBox(w * 0.08, h * 0.12, 0, w * 0.84, h * 0.76, z * 0.18, { color: "#475569" });
@@ -1344,9 +1344,73 @@
     ctx.stroke();
   }
 
+  // UV rectangles in the reference-derived WebP atlas (pixel units).
+  const UV = {
+    deck: [1, 1, 510, 510], lip: [518, 501, 252, 10], runner: [517, 414, 162, 80],
+    corner: [691, 289, 78, 82], foot: [691, 377, 78, 82],
+    lid: [517, 1, 254, 166], handling: [517, 176, 254, 107], seam: [517, 289, 166, 110]
+  };
+  const scriptUrl = global.document?.currentScript?.src;
+  const atlasUrl = scriptUrl && new URL("./assets/pallet-uv-v1.webp", scriptUrl).href;
+  let atlas, atlasReady, atlasFailed = false;
+
+  function loadPalletAtlas() {
+    if (!atlasReady) {
+      atlasReady = new Promise((resolve) => {
+        const image = new global.Image();
+        image.onload = () => { atlas = image; resolve(true); };
+        image.onerror = () => { atlasFailed = true; resolve(false); }; // Keep flat shading if offline.
+        image.src = atlasUrl;
+      });
+    }
+    return atlasReady;
+  }
+
+  function faceTexture(prim, side) {
+    if (prim.carton) {
+      const { gx, gy, top } = prim.carton;
+      if (side === "top") return top && UV.lid;
+      if (side === "front" || side === "back") return gy === (side === "front" ? 2 : 0) && UV.handling;
+      return gx === (side === "right" ? 1 : 0) && UV.seam;
+    }
+    if (prim.waffle) return side === "top" ? UV.deck : UV.lip;
+    if (prim.molding === "runnerX" || prim.molding === "runnerY") return side === "top" && UV.runner;
+    if (prim.molding && side !== "top") return prim.molding === "corner" ? UV.corner : UV.foot;
+    return null;
+  }
+
+  // A flat image on the screen would not follow orbit or perspective. Map
+  // the two UV triangles to the projected corners of the actual visible face.
+  function paintTexture(ctx, uv, a, b, c, d) {
+    const [x, y, w, h] = uv;
+    function triangle(origin, u, v, reverse) {
+      ctx.save();
+      ctx.transform(u.x - origin.x, u.y - origin.y, v.x - origin.x, v.y - origin.y, origin.x, origin.y);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(1, 0);
+      ctx.lineTo(0, 1);
+      ctx.closePath();
+      ctx.clip();
+      if (reverse) ctx.transform(-1, 0, 0, -1, 1, 1);
+      ctx.drawImage(atlas, x, y, w, h, 0, 0, 1, 1);
+      ctx.restore();
+    }
+    // Most small faces project to within half a pixel of a parallelogram.
+    if (Math.abs(a.x + c.x - b.x - d.x) + Math.abs(a.y + c.y - b.y - d.y) < 0.5) {
+      ctx.save();
+      ctx.transform(b.x - a.x, b.y - a.y, d.x - a.x, d.y - a.y, a.x, a.y);
+      ctx.drawImage(atlas, x, y, w, h, 0, 0, 1, 1);
+      ctx.restore();
+    } else {
+      triangle(a, b, d, false);
+      triangle(c, d, b, true);
+    }
+  }
+
   function drawBoxPrimitive(ctx, prim, camera) {
     const pts = prim.pts;
-    const lw = clamp(prim.strokeWidth * camera.zoom, 0.55, 1.35);
+    const lw = clamp(prim.strokeWidth * camera.zoom, prim.carton || prim.molding ? 0.32 : 0.55, 1.35);
 
     for (const face of BOX_FACES) {
       const p0 = pts[face.idx[0]];
@@ -1369,6 +1433,16 @@
         fill = shadeColor(prim.color, shade, prim.alpha);
       }
 
+      const uv = atlas && (prim.carton || prim.molding) && area > 1 && faceTexture(prim, face.kind);
+      if (!atlas && (prim.carton || prim.molding)) {
+        const top = face.kind === "top";
+        const tint = top ? prim.topColor : prim.color;
+        const light = top ? 0 : -camN[0] * 0.20 - 0.07;
+        const grad = ctx.createLinearGradient(p0.x, p0.y, p2.x, p2.y);
+        grad.addColorStop(0, shadeColor(tint, light + 0.055));
+        grad.addColorStop(1, shadeColor(tint, light - 0.06));
+        fill = grad;
+      }
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
@@ -1385,8 +1459,32 @@
         ctx.globalAlpha = 1;
       }
 
-      // Cardboard box packing tape line across top face
-      if (prim.tape && face.kind === "top") {
+      if (uv) {
+        if (uv === UV.runner) {
+          const [a, b, c, d] = prim.molding === "runnerY" ? [p1, p2, p3, p0] : [p0, p1, p2, p3];
+          const tiles = prim.molding === "runnerY" ? 3 : 4;
+          const lerp = (v, w, t) => ({x: v.x + (w.x - v.x) * t, y: v.y + (w.y - v.y) * t});
+          let left = a, bottom = d;
+          for (let i = 1; i <= tiles; i++) {
+            const right = lerp(a, b, i / tiles), end = lerp(d, c, i / tiles);
+            paintTexture(ctx, uv, left, right, end, bottom);
+            left = right;
+            bottom = end;
+          }
+        } else paintTexture(ctx, uv, p0, p1, p2, p3);
+        if (face.kind !== "top") {
+          // Relight the reference sides as their normals rotate towards the lamp.
+          const light = -camN[0] * 0.12 + (uv === UV.seam ? 0.08 : uv === UV.handling ? -0.08 : 0);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.closePath();
+          ctx.fillStyle = light > 0 ? `rgba(255,237,209,${light})` : `rgba(36,25,18,${-light})`;
+          ctx.fill();
+        }
+      } else if (prim.tape && face.kind === "top" && (!prim.carton || !atlas)) {
         const mx0 = (p0.x + p3.x) / 2;
         const my0 = (p0.y + p3.y) / 2;
         const mx1 = (p1.x + p2.x) / 2;
@@ -1397,23 +1495,6 @@
         ctx.strokeStyle = "rgba(246, 232, 206, 0.85)";
         ctx.lineWidth = clamp(2.1 * camera.zoom, 1, 3.2);
         ctx.stroke();
-      }
-
-      // Molded plastic pallet top waffle grid
-      if (prim.waffle && face.kind === "top") {
-        ctx.save();
-        ctx.strokeStyle = "rgba(18, 22, 28, 0.55)";
-        ctx.lineWidth = clamp(0.85 * camera.zoom, 0.5, 1.1);
-        for (let k = 1; k <= 5; k++) {
-          const t = k / 6;
-          ctx.beginPath();
-          ctx.moveTo(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t);
-          ctx.lineTo(p3.x + (p2.x - p3.x) * t, p3.y + (p2.y - p3.y) * t);
-          ctx.moveTo(p0.x + (p3.x - p0.x) * t, p0.y + (p3.y - p0.y) * t);
-          ctx.lineTo(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t);
-          ctx.stroke();
-        }
-        ctx.restore();
       }
 
       // UV dryer cabinet circular perforated ventilation grilles on front face
@@ -1681,9 +1762,21 @@
   function createRenderer(canvasEl) {
     let lastHitBoxes = [];
     let lastScreenMap = new Map();
+    let pendingRender = null;
 
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
+      if (!atlas && !atlasFailed && atlasUrl && (pendingRender || layout.items.some(it =>
+        ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"].includes(it.type)))) {
+        if (!pendingRender) {
+          loadPalletAtlas().then((ok) => {
+            const latest = pendingRender;
+            pendingRender = null;
+            if (ok && canvasEl.isConnected && latest) render(latest);
+          });
+        }
+        pendingRender = { layout, view3d, zoom, selectedIds, doorOpenings };
+      }
       const dpr = Math.min(global.devicePixelRatio || 1, 2);
       const cssW = Math.max(320, Math.round(canvasEl.clientWidth || canvasEl.parentElement?.clientWidth || 900));
       const cssH = Math.max(320, Math.round(canvasEl.clientHeight || canvasEl.parentElement?.clientHeight || 580));
@@ -1820,6 +1913,10 @@
       const offsets = [-22, -40, 18, -56];
       for (const anchor of visibleLabels) {
         const isSel = !!selectedIds?.has(anchor.item.id);
+        if (anchor.item.type === "pallet" || anchor.item.type === "stacked_pallet") {
+          const bounds = boundsById.get(anchor.item.id);
+          if (bounds && bounds.minY > 0) anchor.y = Math.max(34, bounds.minY - 6);
+        }
         let drawY = anchor.y - 22;
         for (const dy of offsets) {
           const candY = anchor.y + dy;
