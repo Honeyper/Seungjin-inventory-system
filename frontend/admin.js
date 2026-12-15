@@ -15618,21 +15618,31 @@ function renderAttachmentViewCard(title, urls, emptyText) {
 }
 
 function renderAttachmentEditCard({ title, urls, inputId, buttonId, fileNameId, multiple, emptyText, buttonText }) {
+  const count = title === "거래명세서"
+    ? normalizeProductImageUrls(Array.isArray(urls) ? urls : parseAttachmentUrls(urls)).length
+    : parseAttachmentUrls(urls).length;
+  const badgeText = count ? (title === "거래명세서" ? `${count}장 등록` : `${count}건 등록`) : "미등록";
+  const previewHtml = title === "거래명세서"
+    ? renderInvoicePreviews(urls, emptyText)
+    : renderAttachmentLinks(urls, emptyText);
   return `
-    <div class="attachment-card attachment-edit-card">
+    <div class="attachment-card attachment-edit-card${count ? " has-existing" : ""}">
       <div class="attachment-card-header">
         <strong>${escapeHtml(title)}</strong>
+        <span class="attachment-status-badge${count ? " is-filled" : ""}">${escapeHtml(badgeText)}</span>
       </div>
-      ${title === "거래명세서" ? renderInvoicePreviews(urls, emptyText) : renderAttachmentLinks(urls, emptyText)}
-      <input class="visually-hidden" id="${escapeAttribute(inputId)}" type="file" accept="image/*" ${multiple ? "multiple" : ""} />
-      <button class="attachment-upload-button" id="${escapeAttribute(buttonId)}" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 16V4" />
-          <path d="m7 9 5-5 5 5" />
-          <path d="M5 20h14" />
-        </svg>
-        <span>${escapeHtml(buttonText)}</span>
-      </button>
+      <div class="attachment-edit-body">
+        ${count ? `<div class="attachment-edit-existing">${previewHtml}</div>` : `<p class="attachment-empty visually-hidden">${escapeHtml(emptyText)}</p>`}
+        <input class="visually-hidden" id="${escapeAttribute(inputId)}" type="file" accept="image/*" ${multiple ? "multiple" : ""} />
+        <button class="attachment-upload-button" id="${escapeAttribute(buttonId)}" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V4" />
+            <path d="m7 9 5-5 5 5" />
+            <path d="M5 20h14" />
+          </svg>
+          <span>${escapeHtml(buttonText)}</span>
+        </button>
+      </div>
       <p class="attachment-file-name" id="${escapeAttribute(fileNameId)}">새 파일을 선택하지 않으면 기존 파일이 유지됩니다.</p>
     </div>
   `;

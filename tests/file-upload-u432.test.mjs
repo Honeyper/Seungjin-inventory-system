@@ -25,6 +25,10 @@ test("모든 파일 업로드 영역이 화이트 무드 Lucian #432 업로더�
   assert.match(adminHtml, /class="product-image-body"/);
   assert.match(u432Css, /\.product-image-field:not\(:has\(\.product-image-preview\.has-image\)\) \.product-image-preview\s*\{[\s\S]*?display:\s*none;/);
   assert.match(u432Css, /\.product-image-field:has\(\.product-image-preview\.has-image\) \.product-image-body\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*216px;/);
+  assert.match(u432Css, /\.attachment-card\.attachment-edit-card\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;/);
+  assert.match(u432Css, /\.attachment-edit-card\.has-existing \.attachment-edit-body\s*\{[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1fr\);/);
+  assert.match(adminJs, /class="attachment-card attachment-edit-card/);
+  assert.match(adminJs, /class="attachment-status-badge/);
   assert.match(adminJs, /SeungjinFileUploadU432\?\.enhanceZone/);
 });
 

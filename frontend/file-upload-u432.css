@@ -724,15 +724,200 @@
   }
 }
 
-.shipping-photo-panel .shipping-photo-button.u432-dz {
+/* Shipping modal defect photo panel — clean single-card vertical rhythm */
+.shipping-photo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.shipping-photo-panel .shipping-photo-heading {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0;
   border: 0;
-  margin-top: 6px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.shipping-photo-panel .shipping-photo-heading span {
+  color: var(--navy-dark, #082a62);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shipping-photo-panel .shipping-photo-heading small {
+  color: #718198;
+  font-size: 11.5px;
+}
+
+.shipping-photo-panel .shipping-photo-button.u432-dz {
+  min-height: 108px;
+  border: 0;
+  margin-top: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+/* Inbound edit modal attachment cards (거래명세서 · 불량사진) — symmetric aligned layout */
+.inbound-attachment-grid {
+  gap: 12px;
+  align-items: stretch;
+}
+
+.attachment-card.attachment-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.attachment-edit-card .attachment-card-header {
+  margin-bottom: 0;
+  min-height: 22px;
+}
+
+.attachment-edit-card .attachment-card-header strong {
+  color: var(--navy-dark, #082a62);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.attachment-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f4f7fb;
+  color: #718198;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.attachment-status-badge.is-filled {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.attachment-edit-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  align-items: stretch;
+  min-height: 96px;
+}
+
+.attachment-edit-card.has-existing .attachment-edit-body {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.attachment-edit-existing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.attachment-edit-existing .attachment-image-list {
+  margin: 0;
+  gap: 6px;
+}
+
+.attachment-edit-existing .attachment-image-list button {
+  flex: 0 0 80px;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+}
+
+.attachment-edit-existing .attachment-link-list {
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 116px;
+  max-height: 84px;
+  overflow: auto;
+  gap: 5px;
+}
+
+.attachment-edit-existing .attachment-link-list a {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .attachment-edit-card .attachment-upload-button.u432-dz {
   width: 100%;
+  height: 100%;
+  min-height: 96px;
   border: 0;
-  margin-top: 8px;
+  margin-top: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-ar {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-ar svg {
+  width: 17px;
+  height: 17px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-idle b {
+  font-size: 12.5px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-idle small {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.attachment-edit-card .attachment-file-name {
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 11.5px;
+  color: #718198;
+}
+
+@media (max-width: 760px) {
+  .attachment-edit-card.has-existing .attachment-edit-body {
+    grid-template-columns: 1fr;
+  }
+
+  .attachment-edit-existing {
+    justify-content: flex-start;
+  }
+
+  .attachment-edit-existing .attachment-link-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
