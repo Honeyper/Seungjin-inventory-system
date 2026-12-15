@@ -1755,6 +1755,206 @@
           pushBox((w - post) / 2, 0, portalH - 130, post, h, 130, { color: "#2563eb", topColor: "#60a5fa" });
         }
         labelZ = portalH + 220;
+      } else if (item.type === "office_partition") {
+        // Modular office partition: gray anodized aluminum frame, warm cream fabric body,
+        // upper clear glass transom window, bottom aluminum skirt, and bilateral stabilizer T-feet.
+        const openings = typeof doorOpeningsFn === "function" ? doorOpeningsFn(item, doors) : [];
+        const partH = clamp(z, 900, 3000);
+        const totalLen = isVert ? h : w;
+        const footThick = isVert ? w : h;
+        const vCenter = footThick / 2;
+        const panelT = clamp(footThick * 0.42, 48, 72);
+        const vPanel0 = vCenter - panelT / 2;
+
+        const baseH = Math.round(partH * 0.068);
+        const topRailH = Math.round(partH * 0.032);
+        const transomH = Math.round(partH * 0.030);
+        const glassH = Math.round(partH * 0.175);
+        const transomZ = Math.max(baseH + 180, partH - topRailH - glassH - transomH);
+        const glassZ0 = transomZ + transomH;
+        const actualGlassH = Math.max(80, partH - topRailH - glassZ0);
+
+        const defaultFabric = String(itemColor || "").toUpperCase() === "#D6CEB8";
+        const fabricCol = defaultFabric ? "#e5decb" : shadeColor(itemColor, 0.24);
+        const fabricTop = defaultFabric ? "#efe9dc" : shadeColor(itemColor, 0.36);
+        const frameCol = "#969ea7";
+        const frameTop = "#b6bec7";
+        const footCol = "#9fa7b0";
+        const footTop = "#bec6ce";
+        const bracketCol = "#8a929c";
+        const seamCol = "#626a73";
+
+        const boxUV = (u0, v0, z0, du, dv, dz, opts) => {
+          if (isVert) pushBox(v0, u0, z0, dv, du, dz, opts);
+          else pushBox(u0, v0, z0, du, dv, dz, opts);
+        };
+        const cylUV = (uC, vC, zC, radius, length, opts) => {
+          if (isVert) pushCylinder(vC, uC, zC, radius, length, "z", opts);
+          else pushCylinder(uC, vC, zC, radius, length, "z", opts);
+        };
+        const shadowUV = (u0, v0, du, dv, hMm, opacity) => {
+          if (isVert) pushShadowRect(v0, u0, dv, du, hMm, opacity);
+          else pushShadowRect(u0, v0, du, dv, hMm, opacity);
+        };
+
+        const cuts = openings.sort((a, b) => a.from - b.from);
+        let cursor = 0;
+        const spans = [];
+        for (const cut of cuts) {
+          if (cut.from > cursor + 0.01) spans.push([cursor, cut.from]);
+          cursor = Math.max(cursor, cut.to);
+        }
+        if (cursor < 0.99) spans.push([cursor, 1]);
+        if (!spans.length) spans.push([0, 1]);
+
+        for (const [a, b] of spans) {
+          const spanU0 = a * totalLen;
+          const spanLen = (b - a) * totalLen;
+          if (spanLen < 120) continue;
+          const panelCount = Math.max(1, Math.round(spanLen / 910));
+          const bayW = spanLen / panelCount;
+          const stileW = clamp(bayW * 0.042, 24, 36);
+          const fabricT = Math.max(24, panelT * 0.78);
+          const glassT = Math.max(12, panelT * 0.28);
+          const footHalf = clamp(footThick * 1.45, 190, 235);
+          const footW = clamp(bayW * 0.055, 38, 52);
+          const footH = 22;
+          const glideR = Math.min(20, footW * 0.44);
+
+          shadowUV(spanU0, vPanel0, spanLen, panelT, partH * 0.65, 0.11);
+
+          for (let i = 0; i < panelCount; i++) {
+            const bayU0 = spanU0 + i * bayW;
+            const bayU1 = bayU0 + bayW;
+            const bayMid = (bayU0 + bayU1) / 2;
+            const innerU0 = bayU0 + stileW;
+            const innerW = Math.max(40, bayW - stileW * 2);
+
+            // Determine which side (+v vs -v) faces the camera so near feet always paint in front of the skirt
+            const camPlus = camera.toCam(...xf.toWorld(isVert ? vCenter + footHalf : bayMid, isVert ? bayMid : vCenter + footHalf, 24));
+            const camMinus = camera.toCam(...xf.toWorld(isVert ? vCenter - footHalf : bayMid, isVert ? bayMid : vCenter - footHalf, 24));
+            const plusIsNear = (camPlus.ry + camPlus.rz * 0.24) >= (camMinus.ry + camMinus.rz * 0.24);
+
+            const bayFirst = primitives.length;
+
+            // Stabilizer T-feet (2 per bay near left & right corners like real modular office partitions)
+            const footPositions = bayW >= 520
+              ? [bayU0 + Math.min(115, bayW * 0.13), bayU1 - Math.min(115, bayW * 0.13)]
+              : [bayMid];
+            for (const fu of footPositions) {
+              for (const sign of [-1, 1]) {
+                const isNear = (sign > 0) === plusIsNear;
+                const flayer = isNear ? 3 : 1;
+                const barV0 = sign > 0 ? vCenter + panelT * 0.35 : vCenter - footHalf;
+                const barLen = footHalf - panelT * 0.35;
+                // Flat gray metal stabilizer arm
+                boxUV(fu - footW / 2, barV0, 12, footW, barLen, footH, {
+                  color: footCol,
+                  topColor: footTop,
+                  stroke: "rgba(55, 65, 81, 0.50)",
+                  strokeWidth: 0.7,
+                  layer: flayer
+                });
+                // Circular leveling glide pad at outer tip
+                const glideV = vCenter + sign * (footHalf - glideR * 1.05);
+                cylUV(fu, glideV, 7, glideR, 14, {
+                  color: "#6b7280",
+                  topColor: "#b8c0c9",
+                  stroke: "rgba(51, 65, 85, 0.55)",
+                  layer: flayer
+                });
+                // Vertical mounting bracket clamping the bottom aluminum skirt
+                const brV0 = sign > 0 ? vCenter + panelT / 2 - 2 : vCenter - panelT / 2 - 11;
+                boxUV(fu - footW * 0.52, brV0, 20, footW * 1.04, 13, baseH + 34, {
+                  color: bracketCol,
+                  topColor: "#aab2bc",
+                  stroke: "rgba(55, 65, 81, 0.52)",
+                  strokeWidth: 0.65,
+                  layer: flayer
+                });
+              }
+            }
+
+            // Bottom aluminum raceway skirt
+            boxUV(bayU0 + 2, vPanel0, 0, bayW - 4, panelT, baseH, {
+              color: "#9aa2ab",
+              topColor: frameTop,
+              stroke: "rgba(60, 70, 84, 0.50)",
+              strokeWidth: 0.75,
+              layer: 2
+            });
+
+            // Left & right vertical aluminum stiles (cleanly bounded between skirt and top rail)
+            const stileH = Math.max(80, partH - topRailH - baseH);
+            boxUV(bayU0 + 2, vPanel0, baseH, stileW - 2, panelT, stileH, {
+              color: frameCol,
+              topColor: frameTop,
+              stroke: "rgba(60, 70, 84, 0.50)",
+              strokeWidth: 0.7,
+              layer: 2
+            });
+            boxUV(bayU1 - stileW, vPanel0, baseH, stileW - 2, panelT, stileH, {
+              color: frameCol,
+              topColor: frameTop,
+              stroke: "rgba(60, 70, 84, 0.50)",
+              strokeWidth: 0.7,
+              layer: 2
+            });
+
+            // Vertical inter-panel reveal joint channel between adjacent bays
+            if (i < panelCount - 1) {
+              boxUV(bayU1 - 3, vPanel0 + 3, 0, 6, panelT - 6, partH, {
+                color: seamCol,
+                topColor: "#78818c",
+                stroke: "rgba(38, 46, 58, 0.55)",
+                strokeWidth: 0.5,
+                layer: 2
+              });
+            }
+
+            // Lower warm cream-beige fabric panel (slightly recessed inside aluminum stiles)
+            boxUV(innerU0, vCenter - fabricT / 2, baseH, innerW, fabricT, transomZ - baseH, {
+              color: fabricCol,
+              topColor: fabricTop,
+              stroke: "rgba(128, 120, 104, 0.34)",
+              strokeWidth: 0.6,
+              layer: 2
+            });
+
+            // Horizontal transom bar between fabric body and upper glass window
+            boxUV(innerU0, vPanel0, transomZ, innerW, panelT, transomH, {
+              color: frameCol,
+              topColor: frameTop,
+              stroke: "rgba(60, 70, 84, 0.50)",
+              strokeWidth: 0.7,
+              layer: 2
+            });
+
+            // Upper clear translucent glass window with diagonal sheen
+            boxUV(innerU0, vCenter - glassT / 2, glassZ0, innerW, glassT, actualGlassH, {
+              color: "#d8eaf6",
+              topColor: "#eef6fc",
+              alpha: 0.38,
+              glass: true,
+              stroke: "rgba(100, 116, 139, 0.42)",
+              strokeWidth: 0.6,
+              layer: 2
+            });
+
+            // Top aluminum cap rail
+            boxUV(bayU0 + 2, vPanel0, partH - topRailH, bayW - 4, panelT, topRailH, {
+              color: frameCol,
+              topColor: "#c2cad2",
+              stroke: "rgba(60, 70, 84, 0.52)",
+              strokeWidth: 0.75,
+              layer: 2
+            });
+
+            if (isVert) finishAssembly(bayFirst, vPanel0, bayU0, 0, panelT, bayW);
+            else finishAssembly(bayFirst, bayU0, vPanel0, 0, bayW, panelT);
+          }
+        }
+        labelZ = partH + 180;
       } else if (item.shape === "wall") {
         const openings = typeof doorOpeningsFn === "function" ? doorOpeningsFn(item, doors) : [];
         const wallH = clamp(z, 1800, 3000);

@@ -975,7 +975,7 @@ test("4면 엣지·모서리 리사이즈는 반대편 변을 고정하고 이�
   for (const asset of ASSET_CATALOG) {
     if (asset.type === "swing_door") continue;
     assert.equal(asset.w % GRID_MM, 0, `asset ${asset.type} width ${asset.w} should be a multiple of ${GRID_MM}`);
-    if (asset.type !== "partition") {
+    if (asset.shape !== "wall") {
       assert.equal(asset.h % GRID_MM, 0, `asset ${asset.type} height ${asset.h} should be a multiple of ${GRID_MM}`);
     }
   }
@@ -1056,4 +1056,70 @@ test("애셋 좌우·상하 반전이 2D·3D 변환·인쇄 SVG·서버 저장�
   assert.match(fpJs, /data-fp-item-action="flip-x"/);
   assert.match(fpJs, /data-fp-item-action="flip-y"/);
   assert.match(fpCss, /\.fp-door\s*\{[\s\S]*?scaleX\(var\(--fx, 1\)\) scaleY\(var\(--fy, 1\)\)/);
+});
+
+test("파티션(office_partition) 애셋은 높이 1800mm의 상단 유리·하단 베이지 패브릭·양면 스태빌라이저 발판 구조로 2D·3D·인쇄·서버에 반영된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { ASSET_CATALOG, GRID_MM, buildPrintDocumentHtml, doorOpenings } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+
+  const spec = ASSET_CATALOG.find((a) => a.type === "office_partition");
+  assert.ok(spec, "ASSET_CATALOG에 office_partition이 등록되어 있어야 합니다");
+  assert.equal(spec.name, "파티션");
+  assert.equal(spec.category, "structure");
+  assert.equal(spec.shape, "wall");
+  assert.equal(spec.w, 6 * GRID_MM);
+  assert.equal(spec.h, 150);
+  assert.equal(spec.z, 1800);
+
+  // Horizontal & vertical 3-panel partitions both build 3 modular bays with upper glass, cream fabric, and stabilizer glides
+  for (const [w, h] of [[6 * GRID_MM, 150], [150, 6 * GRID_MM]]) {
+    const part = {
+      id: "fp-op-1",
+      type: "office_partition",
+      name: "파티션",
+      x: 910,
+      y: 910,
+      w,
+      h,
+      z: 1800,
+      angle: 0,
+      color: spec.color,
+      shape: "wall",
+      note: ""
+    };
+    const layout = { cols: 16, rows: 16, items: [part] };
+    const cam = createCamera(layout, 960, 640, { yaw: -40, tilt: 54 }, 1.2);
+    const { primitives } = buildSceneGeometry(layout, cam, doorOpenings);
+    const glasses = primitives.filter((p) => p.itemId === "fp-op-1" && p.glass === true);
+    const fabrics = primitives.filter((p) => p.itemId === "fp-op-1" && p.color === "#e5decb");
+    const glides = primitives.filter((p) => p.itemId === "fp-op-1" && p.kind === "cylinder");
+    assert.equal(glasses.length, 3, "2,730mm 파티션은 상단 유리창 3칸으로 나뉘어야 합니다");
+    assert.equal(fabrics.length, 3, "2,730mm 파티션은 하단 패브릭 패널 3칸으로 나뉘어야 합니다");
+    assert.equal(glides.length, 12, "3개 패널 각 좌우 2쌍(총 12개) 스태빌라이저 발판 글라이드가 있어야 합니다");
+
+    // Near feet sit on higher layer than panel body, far feet on lower layer
+    const nearLayer = primitives.filter((p) => p.itemId === "fp-op-1" && p.layer > 2.5);
+    const farLayer = primitives.filter((p) => p.itemId === "fp-op-1" && p.layer < 1.5);
+    assert.ok(nearLayer.length > 0 && farLayer.length > 0);
+  }
+
+  // Print SVG renders modular partition joints
+  const printHtml = buildPrintDocumentHtml({
+    cols: 16,
+    rows: 12,
+    items: [{ id: "fp-op-print", type: "office_partition", name: "파티션", x: 910, y: 910, w: 6 * GRID_MM, h: 150, z: 1800, angle: 0, color: "#D6CEB8", shape: "wall", note: "" }]
+  });
+  assert.match(printHtml, /#D6CEB8/i);
+
+  // Server normalizeFloorPlanLayout accepts office_partition cleanly
+  const saved = normalizeFloorPlanLayout({
+    cols: 16,
+    rows: 12,
+    items: [{ id: "fp-op-srv", type: "office_partition", name: "파티션", x: 910, y: 910, w: 6 * GRID_MM, h: 150, z: 1800, angle: 0, color: "#D6CEB8", shape: "wall", note: "" }]
+  });
+  assert.equal(saved.items[0].type, "office_partition");
+  assert.equal(saved.items[0].z, 1800);
 });

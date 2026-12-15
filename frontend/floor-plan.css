@@ -825,6 +825,14 @@
   padding: 0;
 }
 
+.fp-item[data-type="office_partition"] {
+  border-radius: 2px;
+  border-width: 1.5px;
+  border-color: #64748b;
+  background: var(--c, #e5decb);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.65);
+}
+
 .fp-item[data-shape="wall"] .fp-item-label {
   width: max-content;
 }

@@ -414,6 +414,28 @@
         </g>`;
       }
 
+      if (item.type === "office_partition") {
+        const isVertPart = h > w * 1.05;
+        const lenPx = isVertPart ? h : w;
+        const spanMm = isVertPart ? item.h : item.w;
+        const bays = Math.max(1, Math.round(spanMm / (2 * GRID_MM)));
+        let joints = "";
+        for (let i = 1; i < bays; i++) {
+          const offset = (lenPx * i) / bays;
+          joints += isVertPart
+            ? `<line x1="${x.toFixed(1)}" y1="${(y + offset).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + offset).toFixed(1)}" stroke="#64748b" stroke-width="1" />`
+            : `<line x1="${(x + offset).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + offset).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#64748b" stroke-width="1" />`;
+        }
+        const midLine = isVertPart
+          ? `<line x1="${cx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" />`
+          : `<line x1="${x.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" />`;
+        return `<g${rotAttr}>
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c || "#E6DFD0")}" stroke="#64748b" stroke-width="1.3" rx="1" />
+          ${midLine}
+          ${joints}
+        </g>`;
+      }
+
       if (item.shape === "wall") {
         return `<g${rotAttr}><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c)}" rx="1" /></g>`;
       }
@@ -598,6 +620,7 @@
     { type: "office", category: "structure", name: "사무실", w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
     { type: "swing_door", category: "structure", name: "문", w: 900, h: 900, z: 2100, color: "#475569", shape: "entry" },
     { type: "partition", category: "structure", name: "가벽", w: 6 * GRID_MM, h: 150, z: 2400, color: "#475569", shape: "wall", icon: "ti-wall" },
+    { type: "office_partition", category: "structure", name: "파티션", w: 6 * GRID_MM, h: 150, z: 1800, color: "#D6CEB8", shape: "wall", icon: "ti-layout-columns" },
     { type: "storage_rack", category: "structure", name: "보관 구역 / 랙", w: 6 * GRID_MM, h: 3 * GRID_MM, z: 2200, color: "#0D9488", shape: "zone", icon: "ti-packages" },
     { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 8 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
     { type: "entrance", category: "structure", name: "입구 표시", w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
@@ -614,6 +637,7 @@
     room: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/></svg>',
     swing_door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 20h3A16 16 0 0 1 20 4v16h3"/></svg>',
     wall: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="1"/><path d="M9 9v6M15 9v6"/></svg>',
+    office_partition: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="1"/><path d="M3 8.5h18M12 4v14M6 18v2M18 18v2M4 20h4M16 20h4"/></svg>',
     zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/></svg>',
     entry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5h10v14M12 12h7m-3-3 3 3-3 3"/></svg>',
     pillar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="m6 6 12 12M18 6 6 18"/></svg>'
@@ -811,6 +835,17 @@
       add({ x: bw - 2, y: 0, w: 2, h: bh, zh: bz, tone: "door-leaf" });
       add({ x: 0, y: bh - 2, w: 2, h: 3, zh: bz });
       add({ x: 0, y: bh - 2, w: bw, h: 3, z0: bz, zh: 2 });
+      return parts;
+    }
+
+    if (item.type === "office_partition") {
+      const baseH = bz * 0.07;
+      const glassStart = bz * 0.78;
+      const topRail = bz * 0.04;
+      add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: baseH, tone: "steel" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: baseH, zh: glassStart - baseH, color: c });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: glassStart, zh: topRail, tone: "steel" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: bz - topRail, zh: topRail, tone: "steel" });
       return parts;
     }
 
@@ -2031,6 +2066,7 @@
             role="button"
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
+            data-type="${escapeHtml(item.type || "")}"
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
