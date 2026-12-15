@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="./movement-plan-controls.css?v=20261211-r230" />
     <link rel="stylesheet" href="./date-picker-u431.css?v=20261214-u431-r1" />
     <link rel="stylesheet" href="./person-picker-u430.css?v=20261214-u430-r1" />
-    <link rel="stylesheet" href="./file-upload-u432.css?v=20261214-u432-r3" />
+    <link rel="stylesheet" href="./file-upload-u432.css?v=20261215-u432-r4-product-layout" />
     <link rel="stylesheet" href="./sort-u317.css?v=20261214-u317-r1-inbound-delta" />
     <link rel="stylesheet" href="./activity-tray-u075.css?v=20261214-u075-r1" />
     <link rel="stylesheet" href="./floor-plan.css?v=20261215-fp-r16-snap-455" />
@@ -2630,26 +2630,34 @@
               </label>
 
               <div class="product-image-field full-span" data-file-drop-zone data-drop-input="productImageFile" aria-label="제품 이미지를 선택하거나 끌어다 놓기">
-                <div class="product-image-preview" id="productImagePreview" aria-live="polite">
-                  <span class="product-image-placeholder" id="productImagePlaceholder">
-                    <i class="ti ti-photo" aria-hidden="true"></i>
-                    <small>등록된 이미지 없음</small>
-                  </span>
-                  <div class="product-image-preview-list" id="productImagePreviewList"></div>
-                </div>
-                <div class="product-image-controls">
-                  <span>제품 이미지</span>
-                  <strong id="productImageFileName">이미지를 여러 장 끌어다 놓거나 선택해주세요.</strong>
-                  <small id="productImageOrderHint" hidden>이미지를 끌어 순서를 바꾸세요. 첫 번째 이미지가 대표 이미지입니다.</small>
-                  <small>JPG, PNG, WEBP 등 이미지 파일을 최대 10장까지 등록할 수 있으며, 각 파일은 10MB 이하로 Google Drive에 저장됩니다.</small>
-                  <div id="productImageU432Zone" class="u432-product-dz" tabindex="0" role="button" aria-label="제품 이미지 올리기"></div>
-                  <div class="u432-product-actions">
-                    <input class="visually-hidden" id="productImageFile" type="file" accept="image/*" multiple />
-                    <button class="product-image-remove-button" id="removeProductImageButton" type="button" hidden>
-                      <i class="ti ti-trash" aria-hidden="true"></i>
-                      모두 제거
-                    </button>
+                <div class="product-image-header">
+                  <div class="product-image-heading">
+                    <div class="product-image-title-row">
+                      <span class="product-image-title">제품 이미지</span>
+                      <strong class="product-image-status" id="productImageFileName">이미지를 여러 장 끌어다 놓거나 선택해주세요.</strong>
+                    </div>
+                    <small class="product-image-order-hint" id="productImageOrderHint" hidden>이미지를 끌어 순서를 바꾸세요. 첫 번째 이미지가 대표 이미지입니다.</small>
                   </div>
+                  <div class="product-image-header-side">
+                    <small class="product-image-caption">JPG · PNG · WEBP · Google Drive 저장</small>
+                    <div class="u432-product-actions">
+                      <input class="visually-hidden" id="productImageFile" type="file" accept="image/*" multiple />
+                      <button class="product-image-remove-button" id="removeProductImageButton" type="button" hidden>
+                        <i class="ti ti-trash" aria-hidden="true"></i>
+                        모두 제거
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="product-image-body">
+                  <div class="product-image-preview" id="productImagePreview" aria-live="polite">
+                    <span class="product-image-placeholder" id="productImagePlaceholder">
+                      <i class="ti ti-photo" aria-hidden="true"></i>
+                      <small>등록된 이미지 없음</small>
+                    </span>
+                    <div class="product-image-preview-list" id="productImagePreviewList"></div>
+                  </div>
+                  <div id="productImageU432Zone" class="u432-product-dz" tabindex="0" role="button" aria-label="제품 이미지 올리기"></div>
                 </div>
               </div>
 
