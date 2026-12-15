@@ -1231,10 +1231,15 @@ test("사무실 3D 모델은 창문·유리문 없이 4면 단색 벽으로 렌�
   assert.match(fp3dSrc, /for\s*\(let c = 1; c < layout\.cols; c \+= 1\)\s*\{\s*if \(c % 5 === 0\) continue;/);
 });
 
-test("인스펙터 위치 이동(ΔX·ΔY) 입력으로 단일·다중 선택 애셋을 경계 내에서 정확히 상대 이동할 수 있다", () => {
+test("인스펙터 위치 이동(칸 이동·거리 이동) 입력으로 단일·다중 선택 애셋을 경계 내에서 정확히 상대 이동할 수 있다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
-  const { moveItemsByDelta } = sandbox.SeungjinFloorPlan;
+  const { GRID_MM, computeMoveDeltaMm, moveItemsByDelta } = sandbox.SeungjinFloorPlan;
+
+  // Cell mode (whole & fractional cells) and mm mode conversion
+  assert.deepEqual({ ...computeMoveDeltaMm(2, -1, "cell") }, { dxMm: 2 * GRID_MM, dyMm: -GRID_MM });
+  assert.deepEqual({ ...computeMoveDeltaMm(0.5, -0.25, "cell") }, { dxMm: Math.round(0.5 * GRID_MM), dyMm: Math.round(-0.25 * GRID_MM) });
+  assert.deepEqual({ ...computeMoveDeltaMm(500, -350, "mm") }, { dxMm: 500, dyMm: -350 });
 
   const items = [
     { id: "a", x: 1000, y: 2000, w: 700, h: 700, angle: 0, locked: false },
@@ -1242,7 +1247,14 @@ test("인스펙터 위치 이동(ΔX·ΔY) 입력으로 단일·다중 선택 �
     { id: "c", x: 5000, y: 6000, w: 1365, h: 910, angle: 0, locked: false }
   ];
 
-  // Single-item positive & negative relative delta
+  // Single-item cell move (+2 cells X, -1 cell Y)
+  const cellDelta = computeMoveDeltaMm(2, -1, "cell");
+  const resCell = moveItemsByDelta(items, new Set(["a"]), cellDelta.dxMm, cellDelta.dyMm, 14560, 10010);
+  assert.equal(resCell.movedCount, 1);
+  assert.equal(resCell.items[0].x, 1000 + 2 * GRID_MM);
+  assert.equal(resCell.items[0].y, 2000 - GRID_MM);
+
+  // Single-item mm positive & negative relative delta
   const res1 = moveItemsByDelta(items, new Set(["a"]), 500, -350, 14560, 10010);
   assert.equal(res1.movedCount, 1);
   assert.equal(res1.items[0].x, 1500);
@@ -1259,7 +1271,9 @@ test("인스펙터 위치 이동(ΔX·ΔY) 입력으로 단일·다중 선택 �
   assert.equal(res2.items[2].x, 3500);
   assert.equal(res2.items[2].y, 10010 - 910);
 
-  // UI wires data-fp-move-form, data-fp-move-dx, data-fp-move-dy
+  // UI wires cell/mm toggle, form, and inputs
+  assert.match(fpJs, /data-fp-move-mode="cell"/);
+  assert.match(fpJs, /data-fp-move-mode="mm"/);
   assert.match(fpJs, /data-fp-move-form/);
   assert.match(fpJs, /data-fp-move-dx/);
   assert.match(fpJs, /data-fp-move-dy/);

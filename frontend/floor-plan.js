@@ -277,6 +277,16 @@
     return { x: nextX, y: nextY, snapX, snapY, snapXKind, snapYKind };
   }
 
+  function computeMoveDeltaMm(rawDx, rawDy, unit = "cell") {
+    const xVal = Number(rawDx) || 0;
+    const yVal = Number(rawDy) || 0;
+    const scale = unit === "cell" ? GRID_MM : 1;
+    return {
+      dxMm: Math.round(xVal * scale),
+      dyMm: Math.round(yVal * scale)
+    };
+  }
+
   function moveItemsByDelta(items, selectedSet, dxMm, dyMm, floorW, floorH) {
     const dx = Math.round(Number(dxMm) || 0);
     const dy = Math.round(Number(dyMm) || 0);
@@ -1342,6 +1352,7 @@
     let userAdjustedZoom = false;
     let gridSnap = true;
     let alignGuides = true;
+    let moveUnit = "cell"; // "cell" | "mm"
     // Camera state belongs to the view, never to the saved plan or its undo history.
     const views = { "2d": { x: 0, y: 0 }, "3d": { x: 0, y: 0, yaw: -40, tilt: 54 } };
     const view3d = views["3d"];
@@ -2448,12 +2459,19 @@
             <div>이동 가능: <strong>${unlockedCount}개</strong> · 드래그/방향키로 함께 이동</div>
           </div>
           <form class="fp-form-group fp-move-group" data-fp-move-form>
-            <label for="fpMoveDx">위치 이동 (mm) <small>+우/하 · -좌/상</small></label>
+            <div class="fp-move-head">
+              <label for="fpMoveDx">위치 이동</label>
+              <div class="fp-move-mode" role="group" aria-label="이동 방식">
+                <button type="button" data-fp-move-mode="cell" aria-pressed="${moveUnit === "cell"}">칸 이동</button>
+                <button type="button" data-fp-move-mode="mm" aria-pressed="${moveUnit === "mm"}">거리 이동</button>
+              </div>
+            </div>
             <div class="fp-move-row">
-              <input id="fpMoveDx" class="fp-input" type="number" step="1" placeholder="X 이동" aria-label="X 위치 이동 (mm)" data-fp-move-dx />
-              <input id="fpMoveDy" class="fp-input" type="number" step="1" placeholder="Y 이동" aria-label="Y 위치 이동 (mm)" data-fp-move-dy />
+              <input id="fpMoveDx" class="fp-input" type="number" step="${moveUnit === "cell" ? "any" : "1"}" placeholder="${moveUnit === "cell" ? "X 칸" : "X mm"}" aria-label="${moveUnit === "cell" ? "X 칸 이동" : "X 거리 이동 (mm)"}" data-fp-move-dx />
+              <input id="fpMoveDy" class="fp-input" type="number" step="${moveUnit === "cell" ? "any" : "1"}" placeholder="${moveUnit === "cell" ? "Y 칸" : "Y mm"}" aria-label="${moveUnit === "cell" ? "Y 칸 이동" : "Y 거리 이동 (mm)"}" data-fp-move-dy />
               <button type="submit" class="fp-btn primary" ${unlockedCount ? "" : "disabled"}>이동</button>
             </div>
+            <span class="fp-move-hint">${moveUnit === "cell" ? `1칸 = ${GRID_MM}mm · 소수 가능 (예: 0.5, -1) · +우/하` : "mm 단위 이동 (예: 500, -200) · +우/하"}</span>
           </form>
           <div class="fp-form-group">
             <label>일괄 색상 변경</label>
@@ -2574,12 +2592,19 @@
           </div>
         </div>
         <form class="fp-form-group fp-move-group" data-fp-move-form>
-          <label for="fpMoveDx">위치 이동 (mm) <small>+우/하 · -좌/상</small></label>
+          <div class="fp-move-head">
+            <label for="fpMoveDx">위치 이동</label>
+            <div class="fp-move-mode" role="group" aria-label="이동 방식">
+              <button type="button" data-fp-move-mode="cell" aria-pressed="${moveUnit === "cell"}">칸 이동</button>
+              <button type="button" data-fp-move-mode="mm" aria-pressed="${moveUnit === "mm"}">거리 이동</button>
+            </div>
+          </div>
           <div class="fp-move-row">
-            <input id="fpMoveDx" class="fp-input" type="number" step="1" placeholder="X 이동" aria-label="X 위치 이동 (mm)" data-fp-move-dx />
-            <input id="fpMoveDy" class="fp-input" type="number" step="1" placeholder="Y 이동" aria-label="Y 위치 이동 (mm)" data-fp-move-dy />
+            <input id="fpMoveDx" class="fp-input" type="number" step="${moveUnit === "cell" ? "any" : "1"}" placeholder="${moveUnit === "cell" ? "X 칸" : "X mm"}" aria-label="${moveUnit === "cell" ? "X 칸 이동" : "X 거리 이동 (mm)"}" data-fp-move-dx />
+            <input id="fpMoveDy" class="fp-input" type="number" step="${moveUnit === "cell" ? "any" : "1"}" placeholder="${moveUnit === "cell" ? "Y 칸" : "Y mm"}" aria-label="${moveUnit === "cell" ? "Y 칸 이동" : "Y 거리 이동 (mm)"}" data-fp-move-dy />
             <button type="submit" class="fp-btn primary">이동</button>
           </div>
+          <span class="fp-move-hint">${moveUnit === "cell" ? `1칸 = ${GRID_MM}mm · 소수 가능 (예: 0.5, -1) · +우/하` : "mm 단위 이동 (예: 500, -200) · +우/하"}</span>
         </form>
         <div class="fp-form-group">
           <label>색상</label>
@@ -2981,13 +3006,14 @@
           if (!picked.length) return;
           const dxInput = moveForm.querySelector("[data-fp-move-dx]");
           const dyInput = moveForm.querySelector("[data-fp-move-dy]");
-          const dx = Math.round(Number(dxInput?.value) || 0);
-          const dy = Math.round(Number(dyInput?.value) || 0);
-          if (!dx && !dy) {
-            setStatus("이동할 X 또는 Y 값(mm)을 입력해 주세요.");
+          const rawDx = Number(dxInput?.value) || 0;
+          const rawDy = Number(dyInput?.value) || 0;
+          const { dxMm, dyMm } = computeMoveDeltaMm(rawDx, rawDy, moveUnit);
+          if (!dxMm && !dyMm) {
+            setStatus(moveUnit === "cell" ? "이동할 X 또는 Y 칸 수를 입력해 주세요." : "이동할 X 또는 Y 거리(mm)를 입력해 주세요.");
             return;
           }
-          const result = moveItemsByDelta(layout.items, selectedIds, dx, dy, layout.cols * GRID_MM, layout.rows * GRID_MM);
+          const result = moveItemsByDelta(layout.items, selectedIds, dxMm, dyMm, layout.cols * GRID_MM, layout.rows * GRID_MM);
           if (!result.movedCount) {
             setStatus("도면 경계에 닿았거나 잠겨 있어 이동할 수 없습니다.");
             return;
@@ -2996,9 +3022,16 @@
           layout.items = result.items;
           markDirty();
           renderAll();
-          const dxLabel = dx ? `X ${dx > 0 ? `+${dx}` : dx}mm` : "";
-          const dyLabel = dy ? `Y ${dy > 0 ? `+${dy}` : dy}mm` : "";
-          const deltaText = [dxLabel, dyLabel].filter(Boolean).join(", ");
+          const fmtAxis = (axis, raw, mm) => {
+            if (!mm) return "";
+            const mmStr = `${mm > 0 ? `+${mm}` : mm}mm`;
+            if (moveUnit === "cell") {
+              const cellStr = `${raw > 0 ? `+${raw}` : raw}칸`;
+              return `${axis} ${cellStr}(${mmStr})`;
+            }
+            return `${axis} ${mmStr}`;
+          };
+          const deltaText = [fmtAxis("X", rawDx, dxMm), fmtAxis("Y", rawDy, dyMm)].filter(Boolean).join(", ");
           setStatus(
             result.movedCount > 1
               ? `선택한 ${result.movedCount}개 항목을 ${deltaText} 이동했습니다.`
@@ -3099,6 +3132,16 @@
 
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
+
+        const moveModeBtn = event.target.closest("[data-fp-move-mode]");
+        if (moveModeBtn) {
+          const nextMode = moveModeBtn.dataset.fpMoveMode === "mm" ? "mm" : "cell";
+          if (moveUnit !== nextMode) {
+            moveUnit = nextMode;
+            renderInspector();
+          }
+          return;
+        }
 
         const modeBtn = event.target.closest("[data-fp-mode]");
         if (modeBtn) {
@@ -3764,6 +3807,7 @@
     computeZoomPan,
     computeEdgeResize,
     computeDragMove,
+    computeMoveDeltaMm,
     moveItemsByDelta,
     findItemsInSelectionBox,
     computeItemLabelLayout,
