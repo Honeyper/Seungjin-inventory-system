@@ -2061,6 +2061,220 @@
         labelX = w * bodyW / 2;
         labelY = h * bodyD / 2;
         labelZ = z;
+      } else if (item.type === "auto_printer_4") {
+        const first = primitives.length;
+        const { pt, box, pipe, cap, scale } = machineParts(2730, auto4, 2730);
+        const uv = AUTO4_UV, cream = "#f0ebda", steel = "#c5c9ce", dark = "#363941";
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] >= 0;
+        const left = 0.092, width = 0.47, depth = 0.54, deck = 0.264, roof = 0.786;
+        const edge = left + width, mid = left + width / 2;
+        const auxX = 0.576, auxY = 0.135, auxW = 0.228, auxD = 0.39;
+        const green = "#336d53", blue = "#2b4766";
+        pushShadowRect(w * left, 0, w * width, h * depth, z * roof, 0.14);
+        pushShadowRect(w * auxX, h * auxY, w * auxW, h * auxD, z * 0.53, 0.12);
+
+        function chassis(x, y, dx, dy, base) {
+          layer = base;
+          for (const a of [x + 0.017, x + dx - 0.017]) {
+            for (const b of [y + 0.022, y + dy - 0.022]) {
+              cap(a, b, 0, 36, 16, dark);
+              pipe([pt(a, b, 0.005), pt(a, b, 0.049)], 13, steel);
+              const wheel = a < x + dx / 2 ? a + 0.042 : a - 0.042;
+              cap(wheel, b, 0.022, 50, 38, dark, "y");
+              cap(wheel, b, 0.022, 23, 46, steel, "y");
+            }
+          }
+          layer++;
+          box(x, y, 0.043, dx, dy, 0.014, cream);
+        }
+        chassis(left, 0, width, depth, 13);
+        layer = 15;
+        for (const x of [left, mid]) box(x, 0, 0.057, width / 2, depth, deck - 0.057, cream,
+          { front: uv.base, back: uv.base });
+        layer++;
+        box(left, 0, deck - 0.008, width, depth, 0.016, steel);
+
+        // Smoke-tinted doors and side panes surround the carriage.
+        // Sort the far walls before the internals and the near walls after them.
+        function glass(x, y, b, dx, dy, dz, alpha = 0.70) {
+          pushBox(...pt(x, y, b), w * dx, h * dy, z * dz, {
+            layer, color: "#23242a", alpha, strokeWidth: 0.19, glass: dy < 0.01 && x < mid && dz > 0.02 ? "smoked" : false
+          });
+        }
+        for (const isFront of [false, true]) {
+          const y = isFront ? depth - 0.015 : 0;
+          const wall = isFront === front ? 26 : 17;
+          layer = wall;
+          for (const x of [left, mid]) glass(x + 0.006, y, deck, width / 2 - 0.012, 0.009, roof - deck);
+          layer++;
+          for (const x of [left, mid - 0.007, edge - 0.014]) {
+            const sill = isFront === front ? 0.054 : deck;
+            box(x, y, sill, 0.014, 0.015, roof - sill, steel);
+          }
+          if (isFront) {
+            layer = front ? 29 : 16;
+            for (const sign of [-1, 1]) {
+              const handle = mid + sign * 0.027;
+              cap(handle, depth + 0.004, 0.512, 31, 43, dark, "y");
+              cap(handle, depth + 0.018, 0.512, 30, 16, steel, "y");
+              const hinge = sign < 0 ? left : edge - 0.018;
+              for (const b of (front ? [0.085, 0.221, 0.313, 0.701] : [0.313, 0.701])) {
+                box(hinge, depth, b, 0.018, 0.006, 0.022, dark);
+                cap(hinge + 0.009, depth + 0.005, b, 8, 58, steel);
+              }
+            }
+            box(left + 0.026, depth, 0.492, 0.029, 0.004, 0.032, dark, {front:uv.warning});
+          }
+        }
+        for (const isRight of [false, true]) {
+          const x = isRight ? edge - 0.013 : left;
+          layer = isRight === right ? 25 : 17;
+          glass(x, 0.015, deck, 0.009, depth - 0.03, roof - deck);
+          layer++;
+          box(x, 0.014, deck, 0.013, depth - 0.028, 0.013, steel);
+          if (isRight === right) box(x, 0.014, 0.126, 0.013, depth - 0.028, 0.01, steel);
+        }
+
+        layer = 19;
+        box(0.16, 0.063, deck, 0.345, 0.285, 0.121, dark);
+        for (const [x, y, height] of [[0.179, 0.198, 0.331], [0.288, 0.09, 0.355], [0.403, 0.207, 0.312]]) {
+          box(x, y, deck, 0.083, 0.135, height, blue);
+          box(x, y, deck + height * 0.64, 0.083, 0.135, 0.012, dark);
+        }
+        box(0.316, 0.361, deck, 0.108, 0.092, 0.115, blue);
+        box(0.15, 0.368, deck, 0.157, 0.094, 0.084, dark, {front:uv.press});
+        layer = 20;
+        for (const b of [0.401, 0.442]) pipe([pt(0.132, 0.377, b), pt(0.471, 0.377, b)], 14, steel);
+        for (const x of [0.169, 0.303]) {
+          box(x, 0.331, 0.345, 0.017, 0.119, 0.115, steel);
+          cap(x + 0.008, 0.392, 0.46, 20, 41, dark);
+        }
+        box(0.154, 0.344, 0.366, 0.194, 0.125, 0.012, steel);
+        box(0.164, 0.355, 0.378, 0.174, 0.103, 0.005, green);
+        cap(0.387, 0.15, 0.576, 83, 207, dark, "x");
+        pipe([pt(0.39, 0.15, 0.611), pt(0.39, 0.15, 0.658), pt(0.424, 0.15, 0.696),
+          pt(0.542, 0.15, 0.743)], 58, "#6a7078", true);
+
+        layer = 30;
+        glass(left, 0, roof - 0.008, width, depth, 0.008, 0.44);
+        layer++;
+        for (const x of [left, edge - 0.014]) box(x, 0, roof, 0.014, depth, 0.014, steel);
+        for (const y of [0, depth / 2, depth - 0.016]) box(left, y, roof, width, 0.016, 0.014, steel);
+        layer = front ? 33 : 28;
+        box(mid - 0.031, depth, 0.782, 0.062, 0.007, 0.068, "#ececef", {front:uv.number});
+        layer = 34;
+        const beaconX = edge - 0.019;
+        cap(beaconX, 0.512, 0.799, 27, 14, cream);
+        pipe([pt(beaconX, 0.512, 0.8), pt(beaconX, 0.512, 0.851)], 11, steel);
+        for (const [b, color] of [[0.847, "#3cb371"],[0.867, "#d13e37"],[0.887, cream]]) {
+          cap(beaconX, 0.512, b, 25, b === 0.887 ? 12 : 54, color);
+        }
+
+        // Green infeed turns into the left side of the enclosure.
+        const infeed = right ? 2 : 36;
+        const beltZ = 0.317, feedX = 0.048, end = 0.986;
+        layer = infeed;
+        box(0.016, 0.34, beltZ - 0.03, 0.064, end - 0.34, 0.021, steel);
+        box(0.08, 0.34, beltZ - 0.03, 0.012, 0.078, 0.021, steel);
+        layer++;
+        box(0.023, 0.34, beltZ - 0.02, 0.05, end - 0.34, 0.02, green);
+        box(0.073, 0.34, beltZ - 0.02, 0.019, 0.078, 0.02, green);
+        // Cantilever bracket tying the external rail to the left wall.
+        box(0.025, 0.349, 0.267, 0.067, 0.058, 0.022, dark);
+        pipe([pt(0.043, 0.38, 0.278), pt(left, 0.38, 0.209)], 18, steel);
+        layer = 22;
+        box(left, 0.34, beltZ - 0.02, 0.086, 0.078, 0.02, green);
+        layer = infeed + (front ? 3 : 0);
+        pushCylinder(...pt(feedX, end, beltZ - 0.01), z * 0.01, w * 0.05, "x",{layer, color:green, segments:20});
+        for (const sign of [-1, 1]) {
+          const x = feedX + sign * 0.028;
+          layer = infeed + ((sign === 1) === right ? 4 : 0);
+          box(x - 0.003, 0.42, beltZ + 0.01, 0.006, 0.527, 0.012, green);
+          cap(x, end, beltZ - 0.01, 29, 19, steel, "x");
+          for (const y of [0.49, 0.688, 0.846]) {
+            box(x - 0.007, y, beltZ - 0.016, 0.014, 0.014, 0.041, dark);
+            cap(x, y + 0.007, beltZ + 0.025, 14, 18, dark);
+          }
+        }
+        layer = infeed + 2;
+        box(0.008, 0.68, 0.315, 0.012, 0.066, 0.021, dark);
+        box(0.004, 0.678, 0.331, 0.049, 0.071, 0.042, cream, {front:uv.sensor});
+        const loop = [];
+        for (let i = 0; i <= 12; i++) {
+          const a = i * Math.PI / 12;
+          loop.push(pt(0.028, 0.713 - 0.05 * (1 - Math.cos(a)), 0.373 + 0.071 * Math.sin(a)));
+        }
+        pipe([...loop, pt(0.028, 0.613, 0.327)], 12, dark);
+
+        // The shorter cream unit has its own base, fan, inspection hatch and outfeed.
+        const aux = right ? 42 : 1;
+        chassis(auxX, auxY, auxW + 0.021, auxD, aux);
+        layer = aux + 2;
+        box(auxX, auxY, 0.057, auxW, auxD, 0.176, cream, {front:uv.door, right:uv.fan, back:uv.door});
+        box(auxX, auxY, 0.233, auxW, auxD, 0.013, steel);
+        box(auxX, auxY, 0.246, auxW, auxD, 0.254, cream);
+        // Bevel the two long shoulders of the lid.
+        const bevel = 0.022;
+        box(auxX + bevel, auxY, 0.5, auxW - bevel * 2, auxD, 0.025, cream);
+        for (const sign of [-1, 1]) {
+          const x = sign < 0 ? auxX : auxX + auxW - bevel;
+          pushBox(...pt(x, auxY, 0.5), w * bevel, h * auxD, z * (sign < 0 ? 0.001 : 0.025),
+            {color:cream, topRise:-sign * z * 0.024, layer, strokeWidth:0.26});
+        }
+        layer = aux + (front ? 3 : 0);
+        box(0.603, 0.525, 0.277, 0.172, 0.009, 0.205, cream, {front:uv.hatch});
+        cap(0.606, 0.538, 0.405, 16, 29, dark, "y");
+        for (const b of [0.295, 0.439]) box(0.773, 0.531, b, 0.015, 0.007, 0.024, dark);
+        layer = aux + (right ? 4 : 0);
+        box(0.804, 0.225, 0.448, 0.002, 0.204, 0.043, cream, {right:uv.brand});
+        box(0.804, 0.317, 0.26, 0.087, 0.111, 0.144, cream, {right:uv.tunnel});
+        box(0.826, 0.351, 0.404, 0.035, 0.045, 0.015, "#dbab43");
+        cap(0.843, 0.373, 0.419, 25, 24, "#c23e3a");
+        layer = aux + (right ? 5 : 0);
+        box(0.804, 0.338, 0.241, 0.179, 0.068, 0.021, steel);
+        box(0.885, 0.347, 0.262, 0.098, 0.05, 0.01, "#dabd79");
+        for (const y of [0.341, 0.395]) box(0.885, y, 0.261, 0.098, 0.008, 0.014, dark);
+        pushCylinder(...pt(0.983, 0.372, 0.257), z * 0.015, h * 0.065, "y",
+          {layer:layer + (right ? 1 : -1), color:"#b09d78", segments:20});
+
+        // Blower, flexible exhaust and cable running down to the wheeled base.
+        layer = aux + 7;
+        box(0.646, 0.281, 0.525, 0.076, 0.141, 0.008, dark);
+        box(0.658, 0.3, 0.533, 0.059, 0.089, 0.089, dark);
+        cap(0.688, 0.325, 0.595, 103, 169, dark, "y");
+        layer = aux + (front ? 8 : 6);
+        for (let i = 0; i < 6; i++) cap(0.688, 0.389 + i * 0.009, 0.588, 74, 12, "#50525a", "y");
+        cap(0.688, 0.445, 0.588, 62, 30, dark, "y");
+        cap(0.688, 0.453, 0.588, 34, 21, "#636773", "y");
+        layer = aux + 9;
+        box(0.649, 0.28, 0.628, 0.079, 0.095, 0.008, steel);
+        box(0.742, 0.381, 0.525, 0.025, 0.06, 0.035, steel,{right:uv.meter});
+        const duct = points => pushTube(points, 73 * scale, "#a5adb6",
+          {layer, fine:true, corrugated:true, duct:true});
+        layer = aux + (front ? 6 : 9);
+        duct([pt(0.688, 0.303, 0.592), pt(0.688, 0.24, 0.592), pt(0.688, 0.211, 0.581),
+          pt(0.688, 0.192, 0.56), pt(0.688, 0.19, 0.525)]);
+        layer = aux + (right ? 9 : 0);
+        pipe([pt(0.767, 0.399, 0.54), pt(0.8, 0.407, 0.52), pt(0.822, 0.427, 0.478),
+          pt(0.844, 0.422, 0.403), pt(0.831, 0.447, 0.386), pt(0.815, 0.494, 0.215),
+          pt(0.811, 0.512, 0.103), pt(0.82, 0.507, 0.06)], 7, steel);
+        // The upper end stays above the enclosure even from the far side.
+        const stack = [];
+        for (let i = 0; i <= 28; i++) {
+          const t = i / 28;
+          const bend = Math.min(1, Math.max(0, (t - 0.17) / 0.68));
+          stack.push(pt(0.688 - 0.114 * bend * bend * (3 - 2 * bend), 0.325, 0.635 + 0.361 * t));
+        }
+        layer = aux + 10;
+        duct(stack.slice(0, 14));
+        layer = 53;
+        duct(stack.slice(13));
+        pushCylinder(...stack[28], 73 * scale, z * 0.004, "z", {layer:54, color:dark, segments:24});
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelX = w * 0.42;
+        labelY = h * 0.31;
+        labelZ = z;
       } else if (item.type === "auto_printer") {
         // Seungjin Automatic Rotary Printer: cream cabinet, bright lime-green overhead gantry, rotary index dial wheel, swinging cream control box, tall silver exhaust duct, right infeed chute & front green outfeed belt + twin dome lamps
         const cream = "#e8e1cd";
@@ -2839,6 +3053,13 @@
     belt: [263, 447, 184, 51], side: [2, 445, 250, 121], tray: [462, 462, 169, 52]
   };
 
+  const AUTO4_UV = {
+    number: [2,2,96,96], hatch: [106,2,252,252], door: [366,2,252,196],
+    fan: [2,262,252,172], base: [262,262,220,200], warning: [2,106,92,104],
+    tunnel: [490,262,136,176], sensor: [2,442,108,88], brand: [118,470,252,72],
+    meter: [378,470,124,88], press: [510,470,116,88]
+  };
+
   const AUTO2_UV = {
     panel: [2, 2, 596, 112], fan: [2, 122, 176, 196], cabinet: [186, 122, 212, 194],
     door: [406, 122, 184, 186], drive: [2, 326, 242, 174], head: [252, 326, 222, 148],
@@ -2861,9 +3082,10 @@
   const auto1 = createAtlas("auto-1-uv-v1.webp", ["auto_printer_1"]);
   const auto2 = createAtlas("auto-2-uv-v1.webp", ["auto_printer_2"]);
   const auto3 = createAtlas("auto-3-uv-v1.webp", ["auto_printer_3"]);
+  const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -2986,6 +3208,9 @@
             left = right;
             bottom = end;
           }
+        } else if (prim.xf.mirrored && (uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
+          // The station number and lettering stay readable on reflected equipment.
+          paintTexture(ctx, atlas, uv, p1, p0, p3, p2);
         } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
         if (face.kind !== "top") {
           // Relight the reference sides as their normals rotate towards the lamp.
@@ -3053,7 +3278,15 @@
       }
 
       // Frosted glass diagonal specular sheen
-      if ((prim.glass || prim.window) && face.kind !== "top") {
+      if (prim.glass === "smoked" && face.kind === "front") {
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y + (p3.y - p0.y) * 0.41);
+        ctx.lineTo(p0.x + (p1.x - p0.x) * 0.48, p0.y + (p1.y - p0.y) * 0.48);
+        ctx.lineTo(p0.x + (p1.x - p0.x) * 0.73, p0.y + (p1.y - p0.y) * 0.73);
+        ctx.lineTo(p0.x, p0.y + (p3.y - p0.y) * 0.64);
+        ctx.fillStyle = "rgba(255,255,255,0.09)";
+        ctx.fill();
+      } else if ((prim.glass === true || prim.window) && face.kind !== "top") {
         ctx.beginPath();
         ctx.moveTo(p0.x + (p1.x - p0.x) * 0.25, p0.y + (p1.y - p0.y) * 0.25);
         ctx.lineTo(p3.x + (p2.x - p3.x) * 0.55, p3.y + (p2.y - p3.y) * 0.55);
@@ -3342,7 +3575,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3]) {
+      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3, auto4]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

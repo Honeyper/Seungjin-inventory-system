@@ -874,6 +874,69 @@ test("자동 2호기의 투명 덮개는 인쇄부 앞뒤에 위치하고 직각
   }
 });
 
+test("자동 4호기의 기종과 반전을 저장하고 회전 방향에 맞춰 번호판과 보조 장치 재질을 표시한다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
+  const auto = ASSET_CATALOG.find(a => a.type === "auto_printer_4");
+  assert.equal(auto.name, "자동 4호기");
+  assert.equal(auto.category, "machine");
+  assert.ok(build3dModelParts(auto, 180, 150, 180).some(part => part.includes(auto.color)));
+  const { draw, images, calls, layout } = textureScene();
+  const [machine] = normalizeFloorPlanLayout({
+    cols:10, rows:10, items:[{ ...auto, id:"a4", x:455, y:455, angle:270, flipX:true }]
+  }).items;
+  assert.equal(machine.type, auto.type);
+  assert.equal(machine.angle, 270);
+  assert.equal(machine.flipX, true);
+  layout.items.push(machine);
+  draw(45);
+  assert.equal(images[0].src, "https://example.org/app/assets/auto-4-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/auto-4-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, angle, flipX, flipY, front, right] of [
+    [45,270,true,false,true,true], [-45,270,true,false,false,true],
+    [45,0,false,false,true,true], [45,0,false,true,false,true],
+    [-45,0,false,false,true,false], [135,0,true,false,false,false]
+  ]) {
+    calls.length = 0;
+    Object.assign(machine, {angle, flipX, flipY});
+    draw(yaw);
+    const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
+    assert.equal(painted(2,2), front);
+    assert.equal(painted(106,2), front);
+    assert.equal(painted(2,262), right);
+    assert.equal(painted(118,470), right);
+  }
+  assert.equal(images.length, 1);
+});
+
+test("자동 4호기의 유리 양문과 내부 인쇄부가 깊이에 맞게 그려지고 양쪽 벨트가 롤러와 맞닿는다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const item = {type:"auto_printer_4", id:"a4", w:2730, h:2275, z:2730, x:455, y:455};
+  const layout = {cols:10, rows:10, items:[item]};
+  for (const yaw of [-145, -35, 35, 145]) {
+    const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3));
+    const press = primitives.find(p => p.textures?.front?.[0] === 510);
+    const panes = primitives.filter(p => p.alpha < 1 && p.pts[4].rz - p.pts[0].rz > 5);
+    assert.equal(panes.filter(p => p.layer < press.layer).length, 3);
+    assert.equal(panes.filter(p => p.layer > press.layer).length, 3);
+    for (const [axis, beltColor, drumColor] of [["x","#336d53","#336d53"], ["y","#dabd79","#b09d78"]]) {
+      const roller = primitives.find(p => p.axis === axis && p.color === drumColor);
+      const [a,b] = axis === "x" ? [6,7] : [5,6];
+      const belt = primitives.find(p => p.kind === "box" && p.color === beltColor &&
+        ["ry","rz"].every(key => Math.abs(p.pts[a][key] + p.pts[b][key] -
+          roller.pA[5][key] - roller.pB[5][key]) < 1e-6));
+      assert.ok(belt, "벨트 끝과 롤러 중심축이 일치해야 합니다");
+      assert.ok(Math.abs(Math.max(...roller.pA.map(p => p.rz)) - belt.pts[4].rz) < 1e-6);
+    }
+  }
+});
+
 test("신형 LED 건조기는 별도 애셋으로 저장하고 회전 시 조작판과 투입구를 함께 돌린다", async () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);

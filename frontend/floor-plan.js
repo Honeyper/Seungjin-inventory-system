@@ -736,6 +736,7 @@
     { type: "auto_printer_1", category: "machine", name: "자동 1호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#659D39", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_2", category: "machine", name: "자동 2호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2275, color: "#8D4759", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_3", category: "machine", name: "자동 3호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#4D852E", shape: "machine", icon: "ti-cpu" },
+    { type: "auto_printer_4", category: "machine", name: "자동 4호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2730, color: "#526073", shape: "machine", icon: "ti-cpu" },
     { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
@@ -833,10 +834,21 @@
       return parts;
     }
 
-    if (["auto_printer_1", "auto_printer_2", "auto_printer_3"].includes(item.type)) {
+    if (["auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4"].includes(item.type)) {
       const part = (x, y, w, h, z0, zh, color) => add({
         x: bw * x, y: bh * y, w: bw * w, h: bh * h, z0: bz * z0, zh: bz * zh, color
       });
+      if (item.type === "auto_printer_4") {
+        part(0.092, 0, 0.47, 0.54, 0.043, 0.221, "#f0ebda");
+        part(0.092, 0, 0.47, 0.54, 0.264, 0.522, c);
+        for (const x of [0.092, 0.32, 0.548]) part(x, 0.525, 0.014, 0.015, 0.054, 0.746, "#c5c9ce");
+        part(0.576, 0.135, 0.228, 0.39, 0.043, 0.482, "#f0ebda");
+        part(0.646, 0.281, 0.076, 0.14, 0.525, 0.11, "#363941");
+        part(0.655, 0.29, 0.055, 0.07, 0.635, 0.365, "#c5c9ce");
+        part(0.016, 0.34, 0.064, 0.646, 0.287, 0.03, "#336d53");
+        part(0.804, 0.338, 0.18, 0.068, 0.241, 0.031, "#dabd79");
+        return parts;
+      }
       if (item.type !== "auto_printer_2") {
         part(0.04, 0.02, 0.51, 0.50, 0.044, 0.346, "#f0ebd9");
         part(0.084, 0.02, 0.46, 0.23, 0.39, 0.125, "#f0ebd9");
