@@ -821,7 +821,12 @@ test("자동 2호기는 기존 자동 인쇄기와 구분되며 회전하면 전
   const auto = ASSET_CATALOG.find(a => a.type === "auto_printer_2");
   assert.equal(auto.name, "자동 2호기");
   assert.equal(auto.category, "machine");
-  assert.ok(ASSET_CATALOG.some(a => a.type === "auto_printer" && a.name === "자동 인쇄기"));
+  assert.equal(ASSET_CATALOG.some(a => a.type === "auto_printer"), false);
+  assert.equal(ASSET_CATALOG.some(a => a.type === "conveyor"), false);
+  assert.equal(ASSET_CATALOG.some(a => a.type === "entrance"), false);
+  for (const n of [1, 2, 3, 4]) {
+    assert.ok(ASSET_CATALOG.some(a => a.type === `auto_printer_${n}` && a.name === `자동 ${n}호기`));
+  }
   assert.ok(build3dModelParts(auto, 180, 150, 120).some(part => part.includes(auto.color)));
   const { draw, images, calls, layout } = textureScene();
   const [machine] = normalizeFloorPlanLayout({
@@ -1623,13 +1628,14 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
   vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
-  const { ASSET_CATALOG, GRID_MM, encodeZoneNote, getZoneLabelAlign, cleanZoneNote, buildPrintDocumentHtml, doorOpenings } = sandbox.SeungjinFloorPlan;
+  const { ASSET_CATALOG, GRID_MM, encodeZoneNote, getZoneLabelAlign, getZoneShowBg, hasBgToggle, cleanZoneNote, buildPrintDocumentHtml, doorOpenings } = sandbox.SeungjinFloorPlan;
   const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
 
-  // 1) Catalog includes all 3 taped zone types aligned to 455mm grid
+  // 1) Catalog includes all 3 taped zone types aligned to 455mm grid & defaults to line-only (no background fill)
   const waiting = ASSET_CATALOG.find((a) => a.type === "work_waiting_zone");
   const done = ASSET_CATALOG.find((a) => a.type === "work_done_zone");
   const hazard = ASSET_CATALOG.find((a) => a.type === "hazard_zone");
+  const shipping = ASSET_CATALOG.find((a) => a.type === "shipping_zone");
   assert.equal(waiting?.name, "작업대기");
   assert.equal(done?.name, "작업완료");
   assert.equal(hazard?.name, "구획");
@@ -1637,26 +1643,36 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
     assert.equal(z.shape, "zone");
     assert.equal(z.w % GRID_MM, 0);
     assert.equal(z.h % GRID_MM, 0);
+    assert.equal(hasBgToggle(z), true);
+    assert.equal(getZoneShowBg(z), false);
   }
+  assert.equal(hasBgToggle(shipping), true);
+  assert.equal(getZoneShowBg(shipping), true);
 
-  // 2) Label alignment encodes cleanly into note & survives server normalizeFloorPlanLayout
-  const noteLeft = encodeZoneNote("1라인 대기", "left");
-  assert.equal(cleanZoneNote(noteLeft), "1라인 대기");
-  assert.equal(getZoneLabelAlign({ note: noteLeft }), "left");
+  // 2) Label alignment & background visibility encode cleanly into note & survive server normalizeFloorPlanLayout
+  const noteLeftShow = encodeZoneNote("1라인 대기", "left", true, waiting);
+  assert.equal(cleanZoneNote(noteLeftShow), "1라인 대기");
+  assert.equal(getZoneLabelAlign({ note: noteLeftShow }), "left");
+  assert.equal(getZoneShowBg({ type: "work_waiting_zone", note: noteLeftShow }), true);
   const saved = normalizeFloorPlanLayout({
     cols: 20,
     rows: 16,
     items: [
-      { id: "z-wait", type: "work_waiting_zone", name: "작업대기", x: 910, y: 910, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#EA580C", shape: "zone", note: noteLeft },
-      { id: "z-done", type: "work_done_zone", name: "작업완료", x: 4550, y: 910, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#059669", shape: "zone", note: encodeZoneNote("", "center") },
-      { id: "z-haz", type: "hazard_zone", name: "구획", x: 910, y: 3640, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#EAB308", shape: "zone", note: encodeZoneNote("", "right") }
+      { id: "z-wait", type: "work_waiting_zone", name: "작업대기", x: 910, y: 910, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#EA580C", shape: "zone", note: noteLeftShow },
+      { id: "z-done", type: "work_done_zone", name: "작업완료", x: 4550, y: 910, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#059669", shape: "zone", note: encodeZoneNote("", "center", false, done) },
+      { id: "z-haz", type: "hazard_zone", name: "구획", x: 910, y: 3640, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, angle: 0, color: "#EAB308", shape: "zone", note: encodeZoneNote("", "right", false, hazard) },
+      { id: "z-ship", type: "shipping_zone", name: "출고 대기 구역", x: 4550, y: 3640, w: 6 * GRID_MM, h: 4 * GRID_MM, z: 120, angle: 0, color: "#2563EB", shape: "zone", note: encodeZoneNote("", "center", false, shipping) }
     ]
   });
   assert.equal(getZoneLabelAlign(saved.items[0]), "left");
+  assert.equal(getZoneShowBg(saved.items[0]), true);
   assert.equal(getZoneLabelAlign(saved.items[1]), "center");
+  assert.equal(getZoneShowBg(saved.items[1]), false);
   assert.equal(getZoneLabelAlign(saved.items[2]), "right");
+  assert.equal(getZoneShowBg(saved.items[2]), false);
+  assert.equal(getZoneShowBg(saved.items[3]), false);
 
-  // 3) 3D scene builds 4-strip taped floor pads, black-yellow hazard stripes for 구획, and left/center/right floor labels
+  // 3) 3D scene builds 4-strip taped floor pads, honors background visibility toggle, and renders left/center/right floor labels
   const cam = createCamera(saved, 960, 640, { yaw: -40, tilt: 54 }, 1.1);
   const { floorPads } = buildSceneGeometry(saved, cam, doorOpenings);
   const padWait = floorPads.find((p) => p.itemId === "z-wait");
@@ -1665,17 +1681,21 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   assert.equal(padWait?.kind, "taped-zone");
   assert.equal(padWait.strips.length, 4);
   assert.equal(padWait.isHazard, false);
+  assert.ok(padWait.fill, "배경색 보이기 설정 시 3D 내부 채움이 표시되어야 합니다");
   assert.equal(padWait.label?.align, "left");
   assert.equal(padDone?.kind, "taped-zone");
+  assert.equal(padDone.fill, null, "작업완료 영역은 기본(숨기기)에서 3D 바탕색이 없어야 합니다");
   assert.equal(padDone.label?.align, "center");
   assert.equal(padHaz?.kind, "taped-zone");
   assert.equal(padHaz.isHazard, true);
+  assert.equal(padHaz.fill, null, "구획 영역은 기본(숨기기)에서 3D 바탕색 없이 테이핑 선만 표시되어야 합니다");
   assert.ok(padHaz.strips.every((s) => s.hazardStripes.length > 4), "구획 영역은 4면 모두 검정·노랑 사선 테이핑이 생성되어야 합니다");
   assert.equal(padHaz.label?.align, "right");
 
-  // 4) Print SVG uses hazard tape pattern & left/center/right text anchors
+  // 4) Print SVG respects background toggle & left/center/right text anchors
   const printHtml = buildPrintDocumentHtml(saved);
-  assert.match(printHtml, /url\(#fpHazardTape\)/);
+  assert.match(printHtml, /fill="none" stroke="url\(#fpHazardTape\)"/);
+  assert.match(printHtml, /fill="none" stroke="#059669"/);
   assert.match(printHtml, /text-anchor="start"[^>]*>작업대기/);
   assert.match(printHtml, /text-anchor="middle"[^>]*>작업완료/);
   assert.match(printHtml, /text-anchor="end"[^>]*>구획/);

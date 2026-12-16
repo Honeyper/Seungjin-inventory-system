@@ -12,11 +12,31 @@
   const BASE_BACKUP_KEY = "fp_base_backup";
   const INTERNAL_PLAN_KEYS = new Set([DEFAULT_REF_KEY, BASE_BACKUP_KEY]);
   const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+  const BG_TOGGLE_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone", "shipping_zone", "custom_zone"]);
   const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
+  const ZONE_BG_TAG_RE = /\s*\[\[bg:(show|hide)\]\]\s*/i;
 
   function isTapedZone(itemOrType) {
     const type = typeof itemOrType === "string" ? itemOrType : itemOrType?.type;
     return TAPED_ZONE_TYPES.has(type);
+  }
+
+  function hasBgToggle(itemOrType) {
+    const type = typeof itemOrType === "string" ? itemOrType : itemOrType?.type;
+    if (BG_TOGGLE_ZONE_TYPES.has(type)) return true;
+    const shape = typeof itemOrType === "object" ? itemOrType?.shape : "";
+    return shape === "zone" && !["pallet", "stacked_pallet", "storage_rack"].includes(type);
+  }
+
+  function defaultZoneShowBg(itemOrType) {
+    return !isTapedZone(itemOrType);
+  }
+
+  function getZoneShowBg(item) {
+    if (typeof item?.showBg === "boolean") return item.showBg;
+    const match = ZONE_BG_TAG_RE.exec(String(item?.note || ""));
+    if (match) return match[1].toLowerCase() === "show";
+    return defaultZoneShowBg(item);
   }
 
   function getZoneLabelAlign(item) {
@@ -28,15 +48,26 @@
   }
 
   function cleanZoneNote(note) {
-    return String(note || "").replace(ZONE_ALIGN_TAG_RE, " ").trim();
+    return String(note || "")
+      .replace(ZONE_ALIGN_TAG_RE, " ")
+      .replace(ZONE_BG_TAG_RE, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
-  function encodeZoneNote(note, align) {
+  function encodeZoneNote(note, align, showBg = undefined, itemOrType = null) {
     const base = cleanZoneNote(note);
-    const norm = align === "left" || align === "right" ? align : "center";
-    if (norm === "center") return base;
-    const tag = `[[align:${norm}]]`;
-    return base ? `${base} ${tag}` : tag;
+    const tags = [];
+    const normAlign = align === "left" || align === "right" ? align : "center";
+    if (normAlign !== "center") tags.push(`[[align:${normAlign}]]`);
+    if (typeof showBg === "boolean") {
+      const def = itemOrType ? defaultZoneShowBg(itemOrType) : false;
+      if (showBg !== def) tags.push(`[[bg:${showBg ? "show" : "hide"}]]`);
+    } else {
+      const existingBg = ZONE_BG_TAG_RE.exec(String(note || ""));
+      if (existingBg) tags.push(`[[bg:${existingBg[1].toLowerCase()}]]`);
+    }
+    return [base, ...tags].filter(Boolean).join(" ");
   }
 
   function resolveInitialPlanKey(plans = [], designatedKey = "") {
@@ -550,8 +581,9 @@
       if (isTapedZone(item)) {
         const isHazard = item.type === "hazard_zone";
         const align = getZoneLabelAlign(item);
+        const showBg = getZoneShowBg(item);
         const tapeStrokeW = clamp(Math.min(w, h) * 0.08, 4.5, 7);
-        const fill = isHazard ? "rgba(250, 204, 21, 0.06)" : hexToRgba(c, 0.07);
+        const fill = !showBg ? "none" : (isHazard ? "rgba(250, 204, 21, 0.14)" : hexToRgba(c, 0.10));
         const strokeAttr = isHazard ? 'url(#fpHazardTape)' : escapeHtml(c);
         const anchorMap = { left: "start", center: "middle", right: "end" };
         const textX = align === "left" ? x + tapeStrokeW + 6 : align === "right" ? x + w - tapeStrokeW - 6 : cx;
@@ -571,7 +603,9 @@
       const isRoom = item.shape === "room";
       const isZone = item.shape === "zone";
       const isEntry = item.shape === "entry";
-      const fill = isRoom ? "#ffffff" : hexToRgba(c, isZone ? 0.08 : isEntry ? 0.14 : 0.12);
+      const fill = (hasBgToggle(item) && !getZoneShowBg(item))
+        ? "none"
+        : (isRoom ? "#ffffff" : hexToRgba(c, isZone ? 0.08 : isEntry ? 0.14 : 0.12));
       const stroke = isRoom ? "#334155" : c;
       const strokeWidth = isRoom ? 2.2 : 1.6;
       const dash = isZone ? ' stroke-dasharray="5 3"' : "";
@@ -732,7 +766,6 @@
     // 인쇄 · 생산 기계 (455mm 격자 배수 기준)
     { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
     { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
-    { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_1", category: "machine", name: "자동 1호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#659D39", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_2", category: "machine", name: "자동 2호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2275, color: "#8D4759", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_3", category: "machine", name: "자동 3호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#4D852E", shape: "machine", icon: "ti-cpu" },
@@ -741,7 +774,6 @@
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
-    { type: "conveyor", category: "machine", name: "컨베이어", w: 6 * GRID_MM, h: GRID_MM, z: 900, color: "#475569", shape: "machine", icon: "ti-arrows-right" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
     // 공간 · 구조 (#105 도면 스타일)
     { type: "office", category: "structure", name: "사무실", w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
@@ -753,7 +785,6 @@
     { type: "work_done_zone", category: "structure", name: "작업완료", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#059669", shape: "zone", icon: "ti-check" },
     { type: "hazard_zone", category: "structure", name: "구획", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#EAB308", shape: "zone", icon: "ti-alert-triangle" },
     { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 8 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
-    { type: "entrance", category: "structure", name: "입구 표시", w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", icon: "ti-door-enter" },
     { type: "pillar", category: "structure", name: "기둥", w: GRID_MM, h: GRID_MM, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
     // 설비 · 기타
     { type: "pallet", category: "utility", name: "파레트", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
@@ -1304,7 +1335,8 @@
           locked: item?.locked === true,
           flipX: item?.flipX === true,
           flipY: item?.flipY === true,
-          labelAlign: isTapedZone(item?.type) ? getZoneLabelAlign(item) : undefined
+          labelAlign: isTapedZone(item?.type) ? getZoneLabelAlign(item) : undefined,
+          showBg: hasBgToggle(item) ? getZoneShowBg(item) : undefined
         };
         if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
         return next;
@@ -1325,8 +1357,7 @@
         { id: "fp-1-6", type: "uv_dryer", name: "UV 건조기 2", x: 17 * GRID_MM, y: 6 * GRID_MM, w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", note: "" },
         { id: "fp-1-7", type: "workbench", name: "포장 작업대", x: 25 * GRID_MM, y: 3 * GRID_MM, w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", note: "" },
         { id: "fp-1-8", type: "storage_rack", name: "보관 구역 A", x: GRID_MM, y: 12 * GRID_MM, w: 8 * GRID_MM, h: 4 * GRID_MM, z: 2200, color: "#0D9488", shape: "zone", note: "" },
-        { id: "fp-1-9", type: "shipping_zone", name: "출고 대기 구역", x: 21 * GRID_MM, y: 13 * GRID_MM, w: 9 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", note: "" },
-        { id: "fp-1-10", type: "entrance", name: "입구 ↑", x: 14 * GRID_MM, y: 21 * GRID_MM, w: 4 * GRID_MM, h: GRID_MM, z: 2200, color: "#2563EB", shape: "entry", note: "" }
+        { id: "fp-1-9", type: "shipping_zone", name: "출고 대기 구역", x: 21 * GRID_MM, y: 13 * GRID_MM, w: 9 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", note: "" }
       ]
     };
   }
@@ -2481,6 +2512,8 @@
           : "";
         const tapedZone = isTapedZone(item);
         const zoneAlign = tapedZone ? getZoneLabelAlign(item) : "";
+        const bgToggle = hasBgToggle(item);
+        const showBg = bgToggle ? getZoneShowBg(item) : true;
         return `
           <div
             class="fp-item${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}${item.flipX ? " is-flip-x" : ""}${item.flipY ? " is-flip-y" : ""}${labelClasses}"
@@ -2490,6 +2523,7 @@
             data-type="${escapeHtml(item.type || "")}"
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             ${tapedZone ? `data-taped-zone="true" data-label-align="${zoneAlign}"` : ""}
+            ${bgToggle ? `data-show-bg="${showBg ? "true" : "false"}"` : ""}
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
             ${lbl ? `data-label-mode="${lbl.mode}"` : ""}
@@ -2733,6 +2767,16 @@
             </div>
           </div>
         </div>` : ""}
+        ${hasBgToggle(item) ? `
+        <div class="fp-form-group">
+          <div class="fp-move-head">
+            <label>배경색</label>
+            <div class="fp-move-mode" role="group" aria-label="배경색 표시">
+              <button type="button" data-fp-zone-bg="hide" aria-pressed="${!getZoneShowBg(item)}">숨기기</button>
+              <button type="button" data-fp-zone-bg="show" aria-pressed="${getZoneShowBg(item)}">보이기</button>
+            </div>
+          </div>
+        </div>` : ""}
         <div class="fp-form-group">
           <label>색상</label>
           <div class="fp-swatches">
@@ -2743,7 +2787,7 @@
         </div>
         <div class="fp-form-group">
           <label for="fpItemNote">메모</label>
-          <input id="fpItemNote" class="fp-input" type="text" placeholder="예: 3상 전원, 배기 덕트" value="${escapeHtml(isTapedZone(item) ? cleanZoneNote(item.note) : (item.note || ""))}" data-fp-prop="note" />
+          <input id="fpItemNote" class="fp-input" type="text" placeholder="예: 3상 전원, 배기 덕트" value="${escapeHtml(hasBgToggle(item) ? cleanZoneNote(item.note) : (item.note || ""))}" data-fp-prop="note" />
         </div>
         <div class="fp-inspector-actions">
           <button type="button" class="fp-btn" data-fp-item-action="flip-x" aria-pressed="${!!item.flipX}">좌우 반전 (H)</button>
@@ -3269,11 +3313,26 @@
           if (getZoneLabelAlign(item) === nextAlign) return;
           pushHistory();
           item.labelAlign = nextAlign;
-          item.note = encodeZoneNote(item.note, nextAlign);
+          item.note = encodeZoneNote(item.note, nextAlign, getZoneShowBg(item), item);
           markDirty();
           renderAll();
           const labels = { left: "좌측끝", center: "중간", right: "우측끝" };
           setStatus(`${item.name} 테이핑 이름 위치를 '${labels[nextAlign]}'으로 변경했습니다.`);
+          return;
+        }
+
+        const zoneBgBtn = event.target.closest("[data-fp-zone-bg]");
+        if (zoneBgBtn) {
+          const item = selectedItem();
+          if (!item || item.locked || !hasBgToggle(item)) return;
+          const nextShow = zoneBgBtn.dataset.fpZoneBg === "show";
+          if (getZoneShowBg(item) === nextShow) return;
+          pushHistory();
+          item.showBg = nextShow;
+          item.note = encodeZoneNote(item.note, isTapedZone(item) ? getZoneLabelAlign(item) : "center", nextShow, item);
+          markDirty();
+          renderAll();
+          setStatus(`${item.name} 배경색을 ${nextShow ? "보이도록" : "숨기도록"} 변경했습니다.`);
           return;
         }
 
@@ -3526,7 +3585,7 @@
           if (key === "w" || key === "h") return changeSize(item, key, num);
           pushHistory();
           if (key === "name") item.name = propInput.value.trim();
-          else if (key === "note") item.note = isTapedZone(item) ? encodeZoneNote(propInput.value.trim(), getZoneLabelAlign(item)) : propInput.value.trim();
+          else if (key === "note") item.note = hasBgToggle(item) ? encodeZoneNote(propInput.value.trim(), isTapedZone(item) ? getZoneLabelAlign(item) : "center", getZoneShowBg(item), item) : propInput.value.trim();
           else if (key === "z") item.z = clamp(num, 100, 6000);
           else if (key === "x" || key === "y") {
             item[key] = num;
@@ -3942,7 +4001,9 @@
     ASSET_CATALOG,
     TAPED_ZONE_TYPES,
     isTapedZone,
+    hasBgToggle,
     getZoneLabelAlign,
+    getZoneShowBg,
     cleanZoneNote,
     encodeZoneNote,
     defaultPlanName,

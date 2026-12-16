@@ -186,12 +186,20 @@
 
   const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
   const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
+  const ZONE_BG_TAG_RE = /\s*\[\[bg:(show|hide)\]\]\s*/i;
 
   function readZoneLabelAlign(item) {
     const explicit = String(item?.labelAlign || "").trim().toLowerCase();
     if (explicit === "left" || explicit === "center" || explicit === "right") return explicit;
     const m = ZONE_ALIGN_TAG_RE.exec(String(item?.note || ""));
     return m ? m[1].toLowerCase() : "center";
+  }
+
+  function readZoneShowBg(item) {
+    if (typeof item?.showBg === "boolean") return item.showBg;
+    const m = ZONE_BG_TAG_RE.exec(String(item?.note || ""));
+    if (m) return m[1].toLowerCase() === "show";
+    return !TAPED_ZONE_TYPES.has(item?.type);
   }
 
   function buildSceneGeometry(layout, camera, doorOpeningsFn) {
@@ -709,7 +717,8 @@
         const wallTop = "#f3f2ee";
 
         pushShadowRect(0, 0, w, h, wallH * 0.9, 0.14);
-        pushFloorQuad(wallT * 0.5, wallT * 0.5, w - wallT, h - wallT, { fill: "#eef1f5", stroke: "#cbd5e1", lineWidth: 1 });
+        const roomFloorFill = item.type === "custom_zone" && !readZoneShowBg(item) ? null : "#eef1f5";
+        pushFloorQuad(wallT * 0.5, wallT * 0.5, w - wallT, h - wallT, { fill: roomFloorFill, stroke: "#cbd5e1", lineWidth: 1 });
 
         const depthOf = (lx, ly, lz = 0) => {
           const c = camera.toCam(...xf.toWorld(lx, ly, lz));
@@ -2623,7 +2632,7 @@
         labelZ = rackH + 150;
       } else if (item.type === "shipping_zone") {
         // Crisp blue floor zone pad + stacked wooden pallets + yellow hand pallet jack!
-        pushFloorQuad(0, 0, w, h, { fill: "rgba(59, 130, 246, 0.06)", stroke: "#3b82f6", lineWidth: 2 });
+        pushFloorQuad(0, 0, w, h, { fill: readZoneShowBg(item) ? "rgba(59, 130, 246, 0.06)" : null, stroke: "#3b82f6", lineWidth: 2 });
         const pW = clamp(Math.min(w, h) * 0.34, 720, 1120);
         const pD = pW * 0.92;
         const pad = Math.max(180, Math.min(w, h) * 0.08);
@@ -2960,9 +2969,10 @@
           xf.toWorld(x0, y0 + qh, zMm)
         ].map((p) => camera.project(p[0], p[1], p[2]));
 
-        const innerFill = isHazard
-          ? "rgba(250, 204, 21, 0.055)"
-          : shadeColor(itemColor, 0.78, 0.14);
+        const showBg = readZoneShowBg(item);
+        const innerFill = !showBg
+          ? null
+          : (isHazard ? "rgba(250, 204, 21, 0.14)" : shadeColor(itemColor, 0.78, 0.18));
 
         const strips = [
           { x0: 0, y0: 0, sw: w, sh: tapeW, horiz: true },
@@ -3049,7 +3059,7 @@
         labelZ = 140;
       } else if (item.shape === "zone") {
         pushFloorQuad(0, 0, w, h, {
-          fill: shadeColor(itemColor, 0.82, 0.35),
+          fill: readZoneShowBg(item) ? shadeColor(itemColor, 0.82, 0.35) : null,
           stroke: itemColor,
           lineWidth: 1.8,
           dashed: true
@@ -3844,15 +3854,17 @@
       // 4. Floor pads & selection halos
       for (const pad of floorPads) {
         if (pad.kind === "taped-zone") {
-          // Interior soft floor tint
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
-          for (let i = 1; i < 4; i++) ctx.lineTo(pad.pts[i].x, pad.pts[i].y);
-          ctx.closePath();
-          ctx.fillStyle = pad.fill;
-          ctx.fill();
-          ctx.restore();
+          // Interior soft floor tint (omitted for hazard_zone so only perimeter tape lines appear)
+          if (pad.fill) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
+            for (let i = 1; i < 4; i++) ctx.lineTo(pad.pts[i].x, pad.pts[i].y);
+            ctx.closePath();
+            ctx.fillStyle = pad.fill;
+            ctx.fill();
+            ctx.restore();
+          }
 
           // 4 perimeter floor-taping strips (colored or black-yellow hazard striping)
           for (const strip of pad.strips) {
@@ -3927,8 +3939,10 @@
         ctx.moveTo(pad.pts[0].x, pad.pts[0].y);
         for (let i = 1; i < 4; i++) ctx.lineTo(pad.pts[i].x, pad.pts[i].y);
         ctx.closePath();
-        ctx.fillStyle = pad.fill;
-        ctx.fill();
+        if (pad.fill) {
+          ctx.fillStyle = pad.fill;
+          ctx.fill();
+        }
         if (pad.stroke) {
           if (pad.dashed) ctx.setLineDash([5, 3]);
           ctx.strokeStyle = pad.stroke;
