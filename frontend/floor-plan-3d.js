@@ -341,9 +341,13 @@
 
     for (let itemIndex = 0; itemIndex < layout.items.length; itemIndex++) {
       const item = layout.items[itemIndex];
-      // Keep a single long-axis model for dryers saved with either footprint orientation.
-      const verticalDryer = (item.type === "uv_dryer" || item.type === "led_dryer") && item.h > item.w * 1.05;
-      const model = verticalDryer ? { ...item, w: item.h, h: item.w, angle: (Number(item.angle) || 0) + 90 } : item;
+      // Keep a single long-axis model for conveyors saved with either footprint orientation.
+      const verticalConveyor = (item.type === "uv_dryer" || item.type === "led_dryer" || item.type === "flame_treater") && item.h > item.w * 1.05;
+      const model = verticalConveyor ? { ...item, w: item.h, h: item.w, angle: (Number(item.angle) || 0) + 90 } : item;
+      if (verticalConveyor && item.type === "flame_treater") {
+        model.flipX = item.flipY;
+        model.flipY = item.flipX;
+      }
       const xf = makeItemTransform(model);
       const w = Math.max(80, Number(model.w) || 900);
       const h = Math.max(80, Number(model.h) || 900);
@@ -1028,61 +1032,183 @@
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = z * 1.44 + 120;
       } else if (item.type === "flame_treater") {
-        // Seungjin Flame Treater: sage-green cabinet, dark angled gauge console, long rounded-end silver slat conveyor with bottle spindles & brass burner towers
-        const sage = "#679176";
-        const sageTop = "#7da88d";
-        const beltZ = z * 0.62;
-        pushShadowRect(0, 0, w, h, z * 0.95, 0.14);
+        const first = primitives.length;
+        const { pt, box, pipe, cap, scale } = machineParts(1400, flame, 2730);
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const left = camera.rotateNormal(...xf.dirWorld(-1, 0, 0))[1] >= 0;
+        const uv = FLAME_UV, sage = "#5d816a", steel = "#bec3c6", ink = "#39393c";
+        const brass = "#b39768", belt = 0.65, base = 0.478;
+        const radius = Math.min(z * (belt - base) / 2, w * 0.047);
+        const end = radius / w, axisZ = belt - radius / z;
+        pushShadowRect(0.105 * w, 0.14 * h, 0.716 * w, 0.654 * h, base * z, 0.13);
+        pushShadowRect(0, 0.162 * h, w, 0.585 * h, belt * z, 0.085);
 
-        if (!isVert) {
-          // Casters & feet under cabinet
-          [[0.16, 0.18], [0.80, 0.18], [0.16, 0.78], [0.80, 0.78]].forEach(([rx, ry]) => {
-            pushBox(w * rx, h * ry, 0, 68, 68, 80, { color: "#334155" });
-          });
-          // Central sage-green cabinet base + left air-filter regulator
-          pushBox(w * 0.14, h * 0.16, 80, w * 0.72, h * 0.68, beltZ - 80, { color: sage, topColor: sageTop });
-          pushCylinder(w * 0.11, h * 0.68, 120, 42, 220, "z", { color: "#94a3b8" });
-          // Sloped dark-charcoal front control console with twin white pressure gauges & colored buttons
-          pushBox(w * 0.30, h * 0.78, beltZ * 0.48, w * 0.42, h * 0.18, beltZ * 0.36, { color: "#3b424c", topColor: "#4b5563" });
-          pushBox(w * 0.34, h * 0.94, beltZ * 0.60, 70, 26, 70, { color: "#f8fafc", stroke: "#1e293b" });
-          pushBox(w * 0.42, h * 0.94, beltZ * 0.60, 70, 26, 70, { color: "#f8fafc", stroke: "#1e293b" });
-          pushBox(w * 0.56, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#22c55e" });
-          pushBox(w * 0.61, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#eab308" });
-          pushBox(w * 0.66, h * 0.94, beltZ * 0.62, 42, 26, 42, { color: "#ef4444" });
-
-          // Long overhanging brushed-silver slat conveyor with rounded drum ends
-          pushBox(w * 0.04, h * 0.14, beltZ, w * 0.92, h * 0.72, z * 0.16, { color: "#c2cad4", topColor: "#dde3ea" });
-          pushCylinder(w * 0.04, h * 0.50, beltZ + z * 0.08, z * 0.08, h * 0.72, "y", { color: "#b6c0cc" });
-          pushCylinder(w * 0.96, h * 0.50, beltZ + z * 0.08, z * 0.08, h * 0.72, "y", { color: "#b6c0cc" });
-          // Upright cylindrical bottle spindles along the slatted conveyor
-          const spindleCount = clamp(Math.round(w / 340), 4, 9);
-          for (let i = 0; i < spindleCount; i++) {
-            const sx = w * (0.10 + (0.80 * i) / (spindleCount - 1));
-            pushCylinder(sx, h * 0.50, beltZ + z * 0.16, 34, z * 0.15, "z", { color: i % 2 === 0 ? "#a98e68" : "#cbd5e1" });
+        // Two pairs of recessed wheels and the projecting green plinth.
+        layer = 4;
+        for (const x of [0.125, 0.802]) {
+          for (const y of [0.176, 0.752]) {
+            cap(x, y, 0, 34, 15, ink);
+            pipe([pt(x, y, 0.009), pt(x, y, 0.063)], 11, steel);
+            const wheelX = x < 0.5 ? x + 0.051 : x - 0.051;
+            cap(wheelX, y, 0.034, 48, 40, ink, "y");
+            cap(wheelX, y, 0.034, 26, 47, steel, "y");
           }
-          // Twin tall upright brass/tan flame-burner tower brackets + horizontal stainless burner pipes
-          [0.34, 0.58].forEach((rx) => {
-            pushBox(w * rx, h * 0.18, beltZ + z * 0.16, 75, 95, z * 0.50, { color: "#9c825a", topColor: "#b89c72" });
-            pushTube([
-              [w * rx + 35, h * 0.24, beltZ + z * 0.34],
-              [w * rx + 35, h * 0.68, beltZ + z * 0.30]
-            ], 20, "#cbd5e1", { depthBias: 2 });
-            pushBox(w * rx + 10, h * 0.64, beltZ + z * 0.25, 55, 65, 55, { color: "#d4a44a" });
-          });
-          // Thin gas supply hose from console up to burner valve
-          pushTube([
-            [w * 0.52, h * 0.82, beltZ * 0.80],
-            [w * 0.52, h * 0.74, beltZ + z * 0.20],
-            [w * 0.36, h * 0.68, beltZ + z * 0.28]
-          ], 11, "#b45353", { depthBias: 2 });
-        } else {
-          pushBox(w * 0.16, h * 0.14, 80, w * 0.68, h * 0.72, beltZ - 80, { color: sage, topColor: sageTop });
-          pushBox(w * 0.14, h * 0.04, beltZ, w * 0.72, h * 0.92, z * 0.16, { color: "#c2cad4", topColor: "#dde3ea" });
-          [0.34, 0.58].forEach((ry) => {
-            pushBox(w * 0.18, h * ry, beltZ + z * 0.16, 95, 75, z * 0.50, { color: "#9c825a", topColor: "#b89c72" });
-          });
         }
-        labelZ = beltZ + z * 0.72 + 120;
+        layer++;
+        box(0.105, 0.14, 0.059, 0.716, 0.654, 0.04, sage);
+        layer++;
+        box(0.121, 0.169, 0.099, 0.686, 0.59, base - 0.099, sage);
+        layer = front ? 7 : 4;
+        for (const [x, door] of [[0.249, uv.leftDoor], [0.454, uv.rightDoor]]) {
+          box(x, 0.758, 0.104, 0.205, 0.009, 0.267, sage, {front:door});
+        }
+        layer = front ? 8 : 3;
+        for (const x of [0.429, 0.464]) {
+          box(x, 0.767, 0.193, 0.014, 0.008, 0.067, steel);
+          box(x + 0.004, 0.775, 0.204, 0.006, 0.006, 0.045, ink);
+        }
+        for (const x of [0.242, 0.652]) {
+          for (const b of [0.122, 0.327]) box(x, 0.766, b, 0.014, 0.014, 0.034, steel);
+        }
+        layer = left ? 9 : 3;
+        box(0.118, 0.177, 0.105, 0.004, 0.567, 0.255, sage);
+        layer = left ? 10 : 2;
+        box(0.114, 0.21, 0.261, 0.005, 0.196, 0.092, sage);
+        box(0.113, 0.281, 0.2, 0.006, 0.055, 0.056, brass, {left:uv.arrow});
+        box(0.117, 0.251, 0.362, 0.006, 0.355, 0.114, ink);
+        box(0.092, 0.501, 0.19, 0.026, 0.089, 0.072, steel);
+        cap(0.105, 0.545, 0.112, 23, 115, brass);
+        cap(0.105, 0.545, 0.263, 21, 42, ink);
+        cap(0.105, 0.6, 0.227, 21, 32, "#e2e0d7", "y");
+        pipe([pt(0.097, 0.54, 0.223), pt(0.073, 0.53, 0.208), pt(0.054, 0.491, 0.191),
+          pt(0.046, 0.439, 0.176), pt(0.047, 0.364, 0.165), pt(0.057, 0.305, 0.161),
+          pt(0.075, 0.276, 0.168), pt(0.121, 0.259, 0.182)], 8, brass);
+
+        // The top of the wedge carries the entire sloping instrument panel.
+        layer = front ? 10 : 2;
+        box(0.253, 0.744, 0.318, 0.41, 0.206, 0.151, ink, {top:uv.console}, 0.124);
+
+        // Rounded steel returns are tangent to the top of the perforated slats.
+        layer = 12;
+        box(end, 0.213, base, 1 - 2 * end, 0.481, belt - base - 0.009, ink);
+        layer = 14;
+        const slatCount = 32, pitch = (1 - 2 * end) / slatCount;
+        for (let i = 0; i < slatCount; i++) {
+          box(end + pitch * i, 0.213, belt - 0.009, pitch, 0.481, 0.009, "#bcb8ad", {top:uv.slat});
+        }
+        for (const x of [end, 1 - end]) {
+          const near = (x < 0.5) === left;
+          pushCylinder(...pt(x, 0.4535, axisZ), radius, 0.481 * h, "y", {
+            color:"#bbb9b0", layer:near ? 15 : 13, segments:24, minRadius:1
+          });
+          // Continue the visible joints around the return drum.
+          if (near) {
+            layer = 16;
+            const sign = x < 0.5 ? -1 : 1;
+            const along = camera.rotateNormal(...xf.dirWorld(sign, 0, 0))[1];
+            for (let i = 0; i < 5; i++) {
+              const angle = i * Math.PI / 5;
+              if (Math.sin(angle) * along * camera.sinT + Math.cos(angle) * camera.cosT <= 0) continue;
+              const sx = x * w + sign * Math.sin(angle) * radius;
+              const sz = axisZ * z + Math.cos(angle) * radius;
+              pipe([[sx, 0.213 * h, sz], [sx, 0.694 * h, sz]], 2, "#54514b");
+            }
+          }
+        }
+        for (const y of [0.161, 0.694]) {
+          const near = (y > 0.5) === front;
+          const rail = near ? 17 : 11;
+          layer = rail;
+          box(end, y, base, 1 - 2 * end, 0.052, belt - base, steel);
+          for (const x of [end, 1 - end]) {
+            pushCylinder(...pt(x, y + 0.026, axisZ), radius, 0.052 * h, "y", {
+              color:"#c6cdd0", layer:rail+((x < 0.5) === left ? 0.3 : -0.3), segments:24, minRadius:1
+            });
+          }
+          layer = near ? rail + 1 : rail - 1;
+          const outer = y < 0.5 ? y - 0.004 : y + 0.052;
+          box(end, outer, base + 0.028, 1 - 2 * end, 0.005, belt - base - 0.056, "#a5a8aa");
+          for (const x of [end, 1 - end]) {
+            pushCylinder(...pt(x, outer, axisZ), radius * 0.67, 0.008 * h, "y", {
+              color:"#9da4a6", layer, segments:20, minRadius:1
+            });
+          }
+          for (const x of [0.068, 0.935]) {
+            for (const b of [base + 0.051, belt - 0.051]) cap(x, outer, b, 7, 14, ink, "y");
+          }
+        }
+        layer = front ? 19 : 9;
+        for (const x of [0.372, 0.663]) {
+          cap(x, 0.782, 0.553, 13, 75, ink, "y");
+          cap(x, 0.817, 0.553, 31, 21, steel, "y");
+        }
+        for (let i = 0; i < 3; i++) box(0.685 + i * 0.01, 0.704, 0.622, 0.004, 0.051, 0.032, "#704a41");
+
+        // Interleaved tapered holders and short locating pins on the centreline.
+        const holders = 10;
+        for (let i = 0; i < holders; i++) {
+          const x = 0.081 + i * 0.093;
+          const tier = 23 + (left ? holders - i : i) * 0.1;
+          const spindle = (b, r, height, taper, color) => pushCylinder(...pt(x, 0.452, b),
+            r * scale, height * z, "z", {color, layer:tier + b, topScale:taper, minRadius:1, segments:12});
+          spindle(belt, 25, 0.012, 1, ink);
+          spindle(belt + 0.012, 23, 0.073, 0.67, steel);
+          spindle(belt + 0.044, 21, 0.005, 1, "#898e92");
+          if ([0, 2, 3, 5, 7, 8].includes(i)) {
+            spindle(belt + 0.085, 23, 0.068, 0.74, brass);
+            spindle(belt + 0.153, 9, 0.003, 1, ink);
+          } else spindle(belt + 0.085, 8, 0.003, 1, ink);
+          if (i < holders - 1) {
+            layer = tier;
+            cap(x + 0.0465, 0.452, belt, 13, 12, ink);
+            cap(x + 0.0465, 0.452, belt + 0.006, 7, 34, steel);
+          }
+        }
+
+        // Two independent bronze heads on transverse shafts, with blue guide wheels.
+        const stations = [0.337, 0.558];
+        for (const x of stations) {
+          layer = front ? 20 : 29;
+          cap(x - 0.043, 0.196, belt, 26, 68, steel);
+          cap(x - 0.043, 0.196, belt + 0.044, 14, 37, ink);
+          box(x - 0.057, 0.157, 0.704, 0.031, 0.218, 0.019, steel);
+          cap(x - 0.043, 0.196, 0.723, 14, 13, ink);
+          cap(x - 0.043, 0.324, belt, 55, 25, "#3b5988");
+          cap(x - 0.043, 0.324, 0.668, 39, 51, steel);
+          box(x - 0.011, 0.296, belt, 0.022, 0.072, 0.244, "#886d4b", {front:uv.tower});
+          box(x - 0.009, 0.3, 0.894, 0.018, 0.057, 0.022, brass);
+          pipe([pt(x, 0.326, 0.904), pt(x, 0.326, 0.994), pt(x, 0.395, 0.994)], 8, ink);
+          layer = front ? 29 : 21;
+          cap(x, 0.382, 0.819, 21, 34, brass, "y");
+          box(x - 0.013, 0.641, 0.653, 0.026, 0.144, 0.012, steel);
+          pipe([pt(x, 0.746, 0.653), pt(x, 0.746, 0.896)], 11, steel);
+          pipe([pt(x, 0.326, 0.819), pt(x, 0.732, 0.819)], 13, steel);
+          box(x - 0.019, 0.688, 0.806, 0.04, 0.094, 0.024, steel);
+          cap(x + 0.014, 0.804, 0.793, 19, 104, brass, "y");
+          cap(x + 0.038, 0.853, 0.807, 16, 32, brass);
+          cap(x + 0.038, 0.853, 0.831, 18, 15, "#46587a");
+          cap(x + 0.044, 0.853, 0.793, 16, 150, brass, "x");
+          cap(x + 0.018, 0.853, 0.797, 12, 44, brass);
+          cap(x + 0.018, 0.853, 0.831, 18, 14, "#566b85");
+          cap(x + 0.052, 0.853, 0.793, 22, 21, "#91784e", "x");
+        }
+        layer = front ? 21 : 25;
+        pipe([pt(0.294, 0.206, 0.67), pt(0.323, 0.158, 0.686), pt(0.406, 0.146, 0.688),
+          pt(0.498, 0.24, 0.681), pt(0.536, 0.309, 0.666), pt(0.512, 0.394, 0.665),
+          pt(0.299, 0.398, 0.666), pt(0.277, 0.355, 0.668), pt(0.294, 0.206, 0.67)], 7, "#346454");
+        layer = front ? 31 : 1;
+        for (const [offset, color] of [[0, "#b26651"], [0.007, "#526d92"]]) {
+          pipe([pt(0.408 + offset, 0.853, 0.793), pt(0.417 + offset, 0.889, 0.778),
+            pt(0.426 + offset, 0.931, 0.717), pt(0.43 + offset, 0.96, 0.611),
+            pt(0.426 + offset, 0.964, 0.527), pt(0.417 + offset, 0.945, 0.477),
+            pt(0.412 + offset, 0.918, 0.47), pt(0.411 + offset, 0.848, 0.523),
+            pt(0.411 + offset, 0.746, 0.546)], 6, color);
+        }
+        cap(0.415, 0.761, 0.546, 18, 41, ink, "y");
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelX = w * 0.441;
+        labelY = h * 0.33;
+        labelZ = z;
       } else if (item.type === "led_dryer") {
         const first = primitives.length;
         const { pt, box, pipe, cap, scale } = machineParts(2000, ledDryer, 2730);
@@ -3041,6 +3167,12 @@
     base: [248, 268, 247, 25], table: [248, 323, 247, 50], die: [4, 358, 228, 21]
   };
 
+  const FLAME_UV = {
+    console: [2, 2, 636, 122], leftDoor: [2, 132, 226, 198], rightDoor: [236, 132, 226, 198],
+    arrow: [27, 482, 23, 64], slat: [224, 338, 44, 204],
+    tower: [276, 434, 107, 129]
+  };
+
   const DRYER_UV = {
     panel: [2, 2, 312, 240], hood: [322, 2, 440, 240], vents: [2, 250, 636, 200],
     switches: [646, 250, 116, 200], rail: [2, 458, 436, 60], cover: [446, 458, 184, 71],
@@ -3078,6 +3210,7 @@
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
   const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
+  const flame = createAtlas("flame-uv-v1.webp", ["flame_treater"]);
   const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
   const auto1 = createAtlas("auto-1-uv-v1.webp", ["auto_printer_1"]);
   const auto2 = createAtlas("auto-2-uv-v1.webp", ["auto_printer_2"]);
@@ -3085,7 +3218,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -3208,7 +3341,7 @@
             left = right;
             bottom = end;
           }
-        } else if (prim.xf.mirrored && (uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
+        } else if (prim.xf.mirrored && (uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
           // The station number and lettering stay readable on reflected equipment.
           paintTexture(ctx, atlas, uv, p1, p0, p3, p2);
         } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
@@ -3575,7 +3708,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3, auto4]) {
+      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

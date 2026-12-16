@@ -906,6 +906,22 @@
       return parts;
     }
 
+    if (item.type === "flame_treater") {
+      const part = (x, y, w, h, z0, zh, color) => add({
+        x: bw * (isVert ? 1 - y - h : x), y: bh * (isVert ? x : y),
+        w: bw * (isVert ? h : w), h: bh * (isVert ? w : h), z0: bz * z0, zh: bz * zh, color
+      });
+      part(0.12, 0.16, 0.69, 0.6, 0.06, 0.418, c);
+      part(0.253, 0.744, 0.41, 0.206, 0.318, 0.151, "#39393c");
+      part(0, 0.16, 1, 0.586, 0.478, 0.172, "#bec3c6");
+      for (let i = 0; i < 10; i++) part(0.073 + i * 0.093, 0.428, 0.016, 0.05, 0.65, 0.1, "#b39768");
+      for (const x of [0.337, 0.558]) {
+        part(x - 0.011, 0.296, 0.022, 0.072, 0.65, 0.264, "#886d4b");
+        part(x - 0.006, 0.326, 0.012, 0.43, 0.81, 0.018, "#bec3c6");
+      }
+      return parts;
+    }
+
     if (item.type === "led_dryer") {
       const part = (x, y, w, h, z0, zh, color) => add({
         x: bw * (isVert ? y : x), y: bh * (isVert ? x : y),

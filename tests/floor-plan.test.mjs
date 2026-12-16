@@ -937,6 +937,69 @@ test("자동 4호기의 유리 양문과 내부 인쇄부가 깊이에 맞게 �
   }
 });
 
+test("화염 처리기는 기존 기종을 유지하고 회전과 반전에 맞게 전면과 윗면 재질을 그린다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
+  const assets = ASSET_CATALOG.filter(a => a.type === "flame_treater");
+  assert.equal(assets.length, 1);
+  const [asset] = assets;
+  assert.equal(asset.name, "화염 처리기");
+  assert.ok(build3dModelParts(asset, 180, 60, 90).some(part => part.includes(asset.color)));
+  const { draw, images, calls, layout } = textureScene();
+  const [machine] = normalizeFloorPlanLayout({
+    cols:10, rows:10, items:[{ ...asset, id:"ft", x:455, y:455, angle:270, flipX:true }]
+  }).items;
+  assert.equal(machine.type, asset.type);
+  assert.equal(machine.angle, 270);
+  assert.equal(machine.flipX, true);
+  layout.items.push(machine);
+  draw(45);
+  assert.equal(images[0].src, "https://example.org/app/assets/flame-uv-v1.webp");
+  const file = fs.readFileSync(new URL("../frontend/assets/flame-uv-v1.webp", import.meta.url));
+  assert.equal(file.toString("ascii", 8, 12), "WEBP");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, angle, flipX, flipY, front] of [
+    [45,270,true,false,true], [-45,270,true,false,false],
+    [45,0,false,false,true], [45,0,false,true,false],
+    [-45,0,false,false,true], [135,0,true,false,false]
+  ]) {
+    calls.length = 0;
+    Object.assign(machine, {angle, flipX, flipY});
+    draw(yaw);
+    const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
+    assert.equal(painted(2,132), front);
+    assert.equal(painted(276,434), front);
+    assert.ok(painted(224,338));
+    if (front) assert.ok(painted(2,2));
+  }
+  assert.equal(images.length, 1);
+});
+
+test("화염 처리기의 가로·세로 배치에서 금속판이 받침 위에 보이고 양쪽 롤러와 맞닿는다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  for (const [w,h] of [[2730,910], [900,2700]]) {
+    const item = {id:"ft", type:"flame_treater", w, h, z:1400, x:455, y:455, flipX:true};
+    const layout = {cols:10, rows:10, items:[item]};
+    for (const yaw of [-145, -35, 35, 145]) {
+      const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3));
+      const slats = primitives.filter(p => p.textures?.top?.[0] === 224);
+      assert.equal(slats.length, 32);
+      assert.equal(slats[0].xf.sy, h > w ? -1 : 1);
+      const drums = primitives.filter(p => p.kind === "cylinder" && p.color === "#bbb9b0");
+      assert.equal(drums.length, 2);
+      const base = primitives.find(p => p.kind === "box" && p.color === "#39393c" &&
+        Math.abs(p.pts[4].rz - slats[0].pts[0].rz) < 1e-6);
+      assert.ok(slats.every(p => p.layer > base.layer));
+      assert.ok(drums.every(d => Math.abs(Math.max(...d.pA.map(p => p.rz)) - slats[0].pts[4].rz) < 1e-6));
+      assert.equal(primitives.filter(p => p.textures?.front?.[0] === 276).length, 2);
+    }
+  }
+});
+
 test("신형 LED 건조기는 별도 애셋으로 저장하고 회전 시 조작판과 투입구를 함께 돌린다", async () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
