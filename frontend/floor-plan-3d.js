@@ -1505,10 +1505,11 @@
         pipe(cable, 10, black);
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = z * 1.36;
-      } else if (item.type === "auto_printer_1") {
+      } else if (item.type === "auto_printer_1" || item.type === "auto_printer_3") {
+        const third = item.type === "auto_printer_3";
         const first = primitives.length;
-        const { pt, box, pipe, cap, scale } = machineParts(2730, auto1, 2730);
-        const uv = AUTO1_UV, cream = "#f0ebd9", green = "#87bc54", steel = "#bdc3c9", dark = "#3c4048";
+        const { pt, box, pipe, cap, scale } = machineParts(2730, third ? auto3 : auto1, 2730);
+        const uv = OPEN_PRESS_UV, cream = "#f0ebd9", green = "#87bc54", steel = "#bdc3c9", dark = "#3c4048";
         const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
         const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] >= 0;
         const deck = 0.39, low = 0.124, high = 0.363, side = 0.55, face = 0.52;
@@ -1596,7 +1597,7 @@
             if (outlet) box(a, c, b, length, width, height, color, texture);
             else box(c, a, b, width, length, height, color, texture);
           }
-          const leg = outlet ? 0.918 : 0.82;
+          const leg = outlet ? 0.918 : (third ? 0.884 : 0.82);
           const thickness = 2 * radius / z;
           const bottom = top - thickness;
           layer = base;
@@ -1617,6 +1618,16 @@
               layer = base + ((sign === 1) === front ? 5 : 1);
               const c = cross + sign * (half + 0.013);
               strip(start, c, end - start, 0.003, bottom + 0.011, 0.008, "#777e87");
+              if (third) {
+                // Raised guides along both edges of the narrow outfeed.
+                const guide = cross + sign * (half - 0.014);
+                strip(start + 0.009, guide - 0.005, end - start - 0.023, 0.01, top + 0.012, 0.011, steel);
+                for (const a of [0.61, 0.864]) {
+                  strip(a, Math.min(c, guide) - 0.004, 0.014, Math.abs(c - guide) + 0.008, top + 0.008, 0.007, steel);
+                  pipe([point(a + 0.007, c, bottom - 0.012), point(a + 0.007, c, top + 0.021)], 7, dark);
+                  strip(a, c - 0.005, 0.014, 0.01, bottom - 0.006, 0.007, steel);
+                }
+              }
               for (const a of [start, end - 0.047]) {
                 strip(a, c - 0.004, 0.047, 0.009, bottom, thickness + 0.005, steel);
                 cap(a + 0.032, c, top - 0.014, 18, 34, dark, "y");
@@ -1632,31 +1643,47 @@
         conveyor(true);
         conveyor(false);
 
-        // Twin task lights on the low infeed bridge.
-        layer = front ? 24 : 5;
-        for (const sign of [-1, 1]) {
-          const x = 0.429 + sign * 0.037;
-          box(x - 0.006, 0.809, 0.098, 0.012, 0.022, 0.103, cream);
-          const lamp = 0.429 + sign * 0.105;
-          const arm = [];
-          for (let i = 0; i <= 8; i++) {
-            const a = i * Math.PI / 16;
-            arm.push(pt(0.429 + sign * (0.012 + 0.093 * (1 - Math.cos(a))), 0.82, 0.203 + 0.066 * Math.sin(a)));
+        if (third) {
+          layer = front ? 24 : 5;
+          for (const sign of [-1, 1]) {
+            layer = front ? ((sign === 1) === right ? 24 : 20) : 5;
+            const x = 0.429 + sign * 0.032;
+            const lamp = 0.429 + sign * 0.036;
+            pipe([pt(x,0.884,0.123),pt(x,0.884,0.213),pt(x,0.881,0.236),
+              pt(lamp,0.863,0.249),pt(lamp,0.832,0.251),pt(lamp,0.823,0.239)],8,steel);
+            layer = front ? 24 : 5;
+            cap(lamp,0.823,0.231,25,42,steel);
+            cap(lamp,0.823,0.199,67,10,dark);
+            pushCylinder(...pt(lamp,0.823,0.202),65*scale,0.03*z,"z",
+              {color:steel,topScale:0.38,layer:layer+1,segments:20});
           }
-          pipe(arm, 9, steel);
-          cap(lamp, 0.82, 0.225, 100, 12, dark);
-          const radii = [96, 91, 81, 64, 35];
-          for (let j = 0; j < radii.length - 1; j++) {
-            pushCylinder(...pt(lamp, 0.82, 0.229 + j * 0.01), radii[j] * scale, z * 0.01,
-              "z", {color:steel, layer:layer + 1 + j, segments:20, stroke:"transparent", topScale:radii[j+1]/radii[j]});
+        } else {
+          // Twin task lights on the low infeed bridge.
+          layer = front ? 24 : 5;
+          for (const sign of [-1, 1]) {
+            const x = 0.429 + sign * 0.037;
+            box(x - 0.006, 0.809, 0.098, 0.012, 0.022, 0.103, cream);
+            const lamp = 0.429 + sign * 0.105;
+            const arm = [];
+            for (let i = 0; i <= 8; i++) {
+              const a = i * Math.PI / 16;
+              arm.push(pt(0.429 + sign * (0.012 + 0.093 * (1 - Math.cos(a))), 0.82, 0.203 + 0.066 * Math.sin(a)));
+            }
+            pipe(arm, 9, steel);
+            cap(lamp, 0.82, 0.225, 100, 12, dark);
+            const radii = [96, 91, 81, 64, 35];
+            for (let j = 0; j < radii.length - 1; j++) {
+              pushCylinder(...pt(lamp, 0.82, 0.229 + j * 0.01), radii[j] * scale, z * 0.01,
+                "z", {color:steel, layer:layer + 1 + j, segments:20, stroke:"transparent", topScale:radii[j+1]/radii[j]});
+            }
           }
+          box(0.386, 0.808, 0.19, 0.086, 0.024, 0.014, cream);
         }
-        box(0.386, 0.808, 0.19, 0.086, 0.024, 0.014, cream);
 
         // Rear housing and open green gantry, with two polished slide rails.
         layer = front ? 9 : 22;
         box(0.084, 0.021, deck, 0.466, 0.235, 0.125, cream);
-        box(0.105, 0.023, 0.515, 0.349, 0.155, 0.192, cream, {back:uv.door});
+        box(0.105, 0.023, 0.515, 0.349, 0.155, third ? 0.245 : 0.192, cream, {back:uv.door});
         layer = front ? 14 : 16;
         for (const x of [0.115, 0.465]) {
           box(x, 0.17, 0.515, 0.023, 0.122, 0.104, green, null, 0.021);
@@ -1682,45 +1709,153 @@
         }
         pipe([pt(0.27, 0.319, 0.534), pt(0.27, 0.38, 0.472)], 11, dark);
 
-        // Suspended control box, return lead and overhead support.
-        layer = right ? 19 : 13;
-        pipe([pt(0.413, 0.10, 0.7), pt(0.413, 0.10, 0.78), pt(0.427, 0.10, 0.796),
-          pt(0.49, 0.10, 0.796), pt(0.5, 0.10, 0.78), pt(0.5, 0.10, 0.738)], 28, cream);
-        box(0.426, 0.052, 0.62, 0.142, 0.099, 0.121, cream, {front:uv.panel});
-        layer = right ? 18 : 12;
-        pipe([pt(0.51, 0.099, 0.62), pt(0.516, 0.145, 0.597), pt(0.514, 0.16, 0.515)], 13, dark);
-        layer = front ? 16 : 13;
-        box(0.081, 0.23, 0.397, 0.085, 0.09, 0.035, cream, {front:uv.tray});
-        for (const [x, color] of [[0.093,"#ba353a"], [0.115, dark]]) cap(x, 0.374, deck, 25, 43, color);
+        function thirdPress() {
+          // Overhead control arm, anchored on the rear cabinet.
+          layer = front ? 13 : 23;
+          pipe([pt(0.466, 0.065, 0.518), pt(0.466, 0.065, 0.76), pt(0.462, 0.071, 0.776),
+            pt(0.454, 0.083, 0.783), pt(0.409, 0.228, 0.783), pt(0.405, 0.239, 0.776),
+            pt(0.404, 0.245, 0.765), pt(0.404, 0.245, 0.736)], 33, cream);
+          layer = front ? 18 : 11;
+          box(0.321, 0.191, 0.633, 0.177, 0.094, 0.11, cream, {front:uv.panel});
+          cap(0.404, 0.245, 0.743, 57, 24, steel);
+          cap(0.404, 0.245, 0.752, 50, 15, cream);
 
-        // Blower, ribbed exhaust stack and red pneumatic line.
-        layer = right ? 11 : 21;
-        pushCylinder(...pt(0.064, 0.18, 0.589), 130 * scale, 137 * scale, "y", {color:dark, segments:24, layer});
-        box(0.048, 0.13, 0.585, 0.032, 0.044, 0.09, steel);
-        box(0.064, 0.11, 0.551, 0.048, 0.044, 0.027, steel);
-        box(0.031, 0.108, 0.657, 0.066, 0.089, 0.097, steel);
-        const duct = points => pushTube(points, 67 * scale, "#949ca4", {layer, fine:true, duct:true, corrugated:true});
-        duct([pt(0.064, 0.15, 0.747), pt(0.064, 0.15, 1)]);
-        const elbow = [];
-        for (let i = 0; i <= 10; i++) {
-          const a = i * Math.PI / 20;
-          elbow.push(pt(0.064, 0.209 + 0.112 * Math.sin(a), 0.589 - 0.133 * (1 - Math.cos(a))));
+          // Ribbed drive motor with a coupling on the right end of the gantry.
+          layer = right ? 18 : 10;
+          box(0.489, 0.09, 0.515, 0.061, 0.106, 0.032, steel);
+          layer = right ? 19 : 10;
+          for (const [x, radius, length, color] of [
+            [0.494, 75, 44, dark], [0.527, 100, 150, "#484b51"], [0.556, 92, 22, dark],
+            [0.563, 74, 17, "#50535a"], [0.568, 34, 20, steel], [0.578, 18, 38, "#aa966a"]
+          ]) pushCylinder(...pt(x, 0.143, 0.557), radius*scale, length*scale, "x", {color, layer, segments:24});
+          for (let i = 0; i < 5; i++) cap(0.502+i*0.006, 0.143, 0.557, 104, 7, dark, "x");
+          cap(0.54, 0.143, 0.584, 51, 62, dark);
+          cap(0.54, 0.143, 0.606, 62, 28, "#36373d");
+          layer = front ? 20 : 9;
+          for (const x of [0.469, 0.489]) {
+            cap(x, 0.307, 0.56, 20, 78, steel, "y");
+            pipe([pt(x, 0.321, 0.56), pt(x+0.02, 0.35, 0.51), pt(x+0.029, 0.37, 0.446),
+              pt(x+0.022, 0.405, 0.402), pt(0.455, 0.439, 0.391)], 8, x<0.48 ? dark : steel);
+          }
+
+          // The exhaust bends towards the left above the clamp on the green crossbeam.
+          layer = right ? 12 : 24;
+          const stack = [];
+          for (let i = 0; i <= 24; i++) {
+            const t = Math.min(1, i/15);
+            stack.push(pt(0.145-0.062*t*t*(3-2*t), 0.205, 0.653+0.347*i/24));
+          }
+          const duct = points => pushTube(points, 72*scale, "#a6adb6", {layer, fine:true, duct:true, corrugated:true});
+          duct([pt(0.145, 0.205, 0.636), pt(0.106, 0.21, 0.628), pt(0.085, 0.237, 0.605),
+            pt(0.08, 0.27, 0.57), pt(0.08, 0.32, 0.526), pt(0.08, 0.35, deck)]);
+          layer = front ? 16 : layer + 1;
+          cap(0.145, 0.205, 0.628, 72, 92, steel);
+          for (const b of [0.644, 0.671, 0.685]) cap(0.145, 0.205, b, 78, 15, "#929ba6");
+          pipe([pt(0.145, 0.247, 0.671), pt(0.122, 0.27, 0.69), pt(0.111, 0.27, 0.718)], 9, steel);
+          layer++;
+          duct(stack);
+          layer++;
+          pushCylinder(...stack[24], 72*scale, 12, "z", {color:dark, layer, segments:24});
+
+          // Independent left feed rollers and the vertical squeegee cylinder.
+          layer = front ? 19 : 10;
+          box(0.058, 0.339, 0.504, 0.102, 0.087, 0.056, dark, {front:uv.tray});
+          for (const x of [0.058, 0.154]) {
+            pipe([pt(x, 0.402, deck), pt(x, 0.402, 0.554)], 14, steel);
+            box(x, 0.334, 0.495, 0.006, 0.1, 0.07, steel);
+          }
+          for (const y of [0.35, 0.385, 0.42]) cap(0.109, y, 0.558, 17, 242, steel, "x");
+          box(0.226, 0.3, 0.62, 0.013, 0.025, 0.152, steel);
+          box(0.223, 0.297, 0.661, 0.035, 0.054, 0.014, steel);
+          cap(0.25, 0.344, 0.581, 34, 184, dark);
+          for (const b of [0.585, 0.63, 0.652]) cap(0.25, 0.344, b, 40, 19, steel);
+          pipe([pt(0.25, 0.344, 0.58), pt(0.25, 0.344, 0.505)], 14, steel);
+          box(0.232, 0.33, 0.489, 0.039, 0.034, 0.022, "#485e86");
+          const hose = [];
+          for (let i = 0; i <= 20; i++) {
+            const a = i*Math.PI/20;
+            hose.push(pt(0.23+0.024*(1-Math.cos(a)), 0.334-0.124*i/20, 0.663+0.15*Math.sin(a)-0.031*i/20));
+          }
+          pipe(hose, 8, "#ad363c");
+          layer = front ? 15 : 12;
+          for (const x of [0.122, 0.315, 0.479]) cap(x, 0.199, 0.631, 13, 11, "#be9c61");
+
+          // Squeegee carriage, mounting brackets and screen rim.
+          layer = front ? 18 : 10;
+          for (const x of [0.19, 0.355]) {
+            box(x-0.011, 0.315, 0.504, 0.024, 0.047, 0.032, steel);
+            cap(x, 0.364, 0.52, 15, 23, dark, "y");
+            box(x-0.002, 0.355, 0.464, 0.014, 0.067, 0.012, "#9a9990");
+          }
+          for (const y of [0.319, 0.437]) box(0.19, y, 0.464, 0.175, 0.008, 0.009, steel);
+          box(0.264, 0.18, 0.631, 0.049, 0.047, 0.025, steel);
+          cap(0.296, 0.21, 0.655, 12, 46, dark);
+          pipe([pt(0.296, 0.21, 0.671), pt(0.315, 0.21, 0.681), pt(0.334, 0.21, 0.681)], 7, steel);
+
+          // Lower air manifold and the handwheel on the transfer table.
+          layer = front ? 18 : 4;
+          for (const x of [0.347, 0.377]) {
+            box(x, 0.504, 0.277, 0.02, 0.033, 0.033, dark);
+            cap(x+0.01, 0.539, 0.277, 18, 53, "#b5965c", "y");
+            pipe([pt(x+0.01, 0.557, 0.277), pt(x, 0.612, 0.24), pt(x, 0.632, 0.174),
+              pt(x+0.04, 0.613, 0.116), pt(x+0.083, 0.566, 0.081), pt(x+0.108, 0.484, 0.079),
+              pt(x+0.116, 0.438, 0.175)], 7, x<0.36 ? "#a93c38" : "#22639e");
+          }
+          layer = front ? 21 : 4;
+          box(0.31, 0.493, 0.374, 0.038, 0.157, 0.009, steel);
+          for (const x of [0.314, 0.342]) pipe([pt(x, 0.499, 0.385), pt(x, 0.644, 0.385)], 9, dark);
+          cap(0.329, 0.573, 0.393, 20, 212, steel, "y");
+          pipe([pt(0.329, 0.627, 0.393), pt(0.333, 0.628, 0.359), pt(0.355, 0.628, 0.312),
+            pt(0.41, 0.62, 0.202), pt(0.443, 0.609, 0.149), pt(0.469, 0.596, 0.125),
+            pt(0.484, 0.555, 0.122), pt(0.484, 0.496, 0.17)], 7, "#26659a");
+          cap(0.453, 0.521, 0.398, 62, 62, dark, "y");
+          cap(0.453, 0.542, 0.398, 44, 22, "#4c4c53", "y");
+          cap(0.453, 0.55, 0.398, 12, 20, steel, "y");
         }
-        elbow.push(pt(0.064, 0.321, deck));
-        duct(elbow);
-        cap(0.064, 0.15, 0.748, 75, 27, dark);
-        pushCylinder(...pt(0.064, 0.15, 0.987), 70 * scale, 0.013 * z, "z", {color:steel, layer:layer + 1, segments:20});
-        layer = front ? 18 : 15;
-        box(0.115, 0.199, 0.63, 0.015, 0.024, 0.219, steel);
-        box(0.115, 0.199, 0.841, 0.088, 0.024, 0.013, steel);
-        pushCoil(pt(0.177, 0.212, 0.843), pt(0.177, 0.212, 0.63), 10, 28 * scale, 7 * scale, "#ae3640",
-          {layer, fine:true, taper:true});
-        const hose = [];
-        for (let i = 0; i <= 16; i++) {
-          const a = Math.PI * i / 16;
-          hose.push(pt(0.208 + 0.044 * (1 - Math.cos(a)), 0.228 + 0.103 * i / 16, 0.625 + 0.168 * Math.sin(a)));
+
+        function firstPress() {
+          // Suspended control box, return lead and overhead support.
+          layer = right ? 19 : 13;
+          pipe([pt(0.413, 0.10, 0.7), pt(0.413, 0.10, 0.78), pt(0.427, 0.10, 0.796),
+            pt(0.49, 0.10, 0.796), pt(0.5, 0.10, 0.78), pt(0.5, 0.10, 0.738)], 28, cream);
+          box(0.426, 0.052, 0.62, 0.142, 0.099, 0.121, cream, {front:uv.panel});
+          layer = right ? 18 : 12;
+          pipe([pt(0.51, 0.099, 0.62), pt(0.516, 0.145, 0.597), pt(0.514, 0.16, 0.515)], 13, dark);
+          layer = front ? 16 : 13;
+          box(0.081, 0.23, 0.397, 0.085, 0.09, 0.035, cream, {front:uv.tray});
+          for (const [x, color] of [[0.093,"#ba353a"], [0.115, dark]]) cap(x, 0.374, deck, 25, 43, color);
+
+          // Blower, ribbed exhaust stack and red pneumatic line.
+          layer = right ? 11 : 21;
+          pushCylinder(...pt(0.064, 0.18, 0.589), 130 * scale, 137 * scale, "y", {color:dark, segments:24, layer});
+          box(0.048, 0.13, 0.585, 0.032, 0.044, 0.09, steel);
+          box(0.064, 0.11, 0.551, 0.048, 0.044, 0.027, steel);
+          box(0.031, 0.108, 0.657, 0.066, 0.089, 0.097, steel);
+          const duct = points => pushTube(points, 67 * scale, "#949ca4", {layer, fine:true, duct:true, corrugated:true});
+          duct([pt(0.064, 0.15, 0.747), pt(0.064, 0.15, 1)]);
+          const elbow = [];
+          for (let i = 0; i <= 10; i++) {
+            const a = i * Math.PI / 20;
+            elbow.push(pt(0.064, 0.209 + 0.112 * Math.sin(a), 0.589 - 0.133 * (1 - Math.cos(a))));
+          }
+          elbow.push(pt(0.064, 0.321, deck));
+          duct(elbow);
+          cap(0.064, 0.15, 0.748, 75, 27, dark);
+          pushCylinder(...pt(0.064, 0.15, 0.987), 70 * scale, 0.013 * z, "z", {color:steel, layer:layer + 1, segments:20});
+          layer = front ? 18 : 15;
+          box(0.115, 0.199, 0.63, 0.015, 0.024, 0.219, steel);
+          box(0.115, 0.199, 0.841, 0.088, 0.024, 0.013, steel);
+          pushCoil(pt(0.177, 0.212, 0.843), pt(0.177, 0.212, 0.63), 10, 28 * scale, 7 * scale, "#ae3640",
+            {layer, fine:true, taper:true});
+          const hose = [];
+          for (let i = 0; i <= 16; i++) {
+            const a = Math.PI * i / 16;
+            hose.push(pt(0.208 + 0.044 * (1 - Math.cos(a)), 0.228 + 0.103 * i / 16, 0.625 + 0.168 * Math.sin(a)));
+          }
+          pipe(hose, 9, "#ab363e");
         }
-        pipe(hose, 9, "#ab363e");
+        if (third) thirdPress();
+        else firstPress();
         finishAssembly(first, 0, 0, 0, w, h);
         labelX = w * 0.34;
         labelY = h * 0.255;
@@ -2698,7 +2833,7 @@
     junction: [638, 458, 122, 71], belt: [439, 539, 174, 93], buttons: [691, 541, 66, 95]
   };
 
-  const AUTO1_UV = {
+  const OPEN_PRESS_UV = {
     panel: [2, 2, 252, 170], door: [262, 12, 190, 254], vent: [460, 2, 174, 452],
     drive: [2, 180, 252, 168], head: [262, 274, 190, 150], screen: [5, 361, 246, 70],
     belt: [263, 447, 184, 51], side: [2, 445, 250, 121], tray: [462, 462, 169, 52]
@@ -2725,9 +2860,10 @@
   const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
   const auto1 = createAtlas("auto-1-uv-v1.webp", ["auto_printer_1"]);
   const auto2 = createAtlas("auto-2-uv-v1.webp", ["auto_printer_2"]);
+  const auto3 = createAtlas("auto-3-uv-v1.webp", ["auto_printer_3"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -3206,7 +3342,7 @@
     function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2]) {
+      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

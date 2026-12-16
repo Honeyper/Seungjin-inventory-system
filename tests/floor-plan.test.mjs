@@ -729,59 +729,88 @@ test("UV 건조기 회전·세로 배치에서 투입구 조작반과 점검문,
   assert.equal(images.length, 1);
 });
 
-test("자동 1호기를 독립적으로 저장하고 회전·반전한 방향에 맞게 조작반과 인쇄부를 표시한다", async () => {
-  const sandbox = {};
-  vm.runInNewContext(fpJs, sandbox);
-  const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
-  const auto = ASSET_CATALOG.find(a => a.type === "auto_printer_1");
-  assert.equal(auto.name, "자동 1호기");
-  assert.equal(auto.category, "machine");
-  assert.ok(build3dModelParts(auto, 180, 120, 180).some(part => part.includes(auto.color)));
-  const { draw, images, calls, layout } = textureScene();
-  const [machine] = normalizeFloorPlanLayout({
-    cols:10, rows:10, items:[{ ...auto, id:"a1", x:910, y:910, angle:270, flipX:true }]
-  }).items;
-  assert.equal(machine.type, auto.type);
-  assert.equal(machine.angle, 270);
-  assert.equal(machine.flipX, true);
-  layout.items.push(machine);
-  draw(45);
-  assert.equal(images[0].src, "https://example.org/app/assets/auto-1-uv-v1.webp");
-  const file = fs.readFileSync(new URL("../frontend/assets/auto-1-uv-v1.webp", import.meta.url));
-  assert.equal(file.toString("ascii", 8, 12), "WEBP");
-  images[0].onload();
-  await Promise.resolve();
-  for (const [yaw, angle, flipX, flipY, front] of [
-    [45,270,true,false,true], [-45,270,true,false,false], [45,0,false,false,true],
-    [45,0,false,true,false], [135,0,true,true,true], [45,90,false,false,false]
-  ]) {
-    calls.length = 0;
-    Object.assign(machine, {angle, flipX, flipY});
-    draw(yaw);
-    const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
-    assert.equal(painted(2,2), front);
-    assert.equal(painted(262,274), front);
-    assert.ok(painted(5,361) && painted(263,447));
-  }
-  assert.equal(images.length, 1);
-});
+for (const n of [1, 3]) {
+  test(`자동 ${n}호기를 독립적으로 저장하고 회전·반전한 방향에 맞게 조작반과 인쇄부를 표시한다`, async () => {
+    const sandbox = {};
+    vm.runInNewContext(fpJs, sandbox);
+    const { ASSET_CATALOG, build3dModelParts } = sandbox.SeungjinFloorPlan;
+    const auto = ASSET_CATALOG.find(a => a.type === `auto_printer_${n}`);
+    assert.equal(auto.name, `자동 ${n}호기`);
+    assert.equal(auto.category, "machine");
+    assert.ok(build3dModelParts(auto, 180, 120, 180).some(part => part.includes(auto.color)));
+    const { draw, images, calls, layout } = textureScene();
+    const [machine] = normalizeFloorPlanLayout({
+      cols:10, rows:10, items:[{ ...auto, id:"a"+n, x:910, y:910, angle:270, flipX:true }]
+    }).items;
+    assert.equal(machine.type, auto.type);
+    assert.equal(machine.angle, 270);
+    assert.equal(machine.flipX, true);
+    layout.items.push(machine);
+    draw(45);
+    assert.equal(images[0].src, `https://example.org/app/assets/auto-${n}-uv-v1.webp`);
+    const file = fs.readFileSync(new URL(`../frontend/assets/auto-${n}-uv-v1.webp`, import.meta.url));
+    assert.equal(file.toString("ascii", 8, 12), "WEBP");
+    images[0].onload();
+    await Promise.resolve();
+    for (const [yaw, angle, flipX, flipY, front] of [
+      [45,270,true,false,true], [-45,270,true,false,false], [45,0,false,false,true],
+      [45,0,false,true,false], [135,0,true,true,true], [45,90,false,false,false]
+    ]) {
+      calls.length = 0;
+      Object.assign(machine, {angle, flipX, flipY});
+      draw(yaw);
+      const painted = (u,v) => calls.some(([img,x,y]) => img === images[0] && x === u && y === v);
+      assert.equal(painted(2,2), front);
+      assert.equal(painted(262,274), front);
+      assert.ok(painted(5,361) && painted(263,447));
+    }
+    assert.equal(images.length, 1);
+  });
 
-test("자동 1호기의 전면 벨트는 측면 벨트보다 낮고 두 벨트 모두 끝 롤러와 이어진다", () => {
+  test(`자동 ${n}호기의 전면 벨트는 측면 벨트보다 낮고 두 벨트 모두 끝 롤러와 이어진다`, () => {
+    const sandbox = {};
+    vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+    const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+    const item = { type:`auto_printer_${n}`, id:"a"+n, w:2730, h:1820, z:2730, x:910, y:910 };
+    const layout = {cols:10, rows:10, items:[item]};
+    for (const yaw of [-145, -35, 35, 145]) {
+      const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3));
+      const beltHeight = (beltColor, rollerColor) => {
+        const belt = primitives.find(p => p.kind === "box" && p.color === beltColor);
+        const roller = primitives.find(p => p.kind === "cylinder" && p.color === rollerColor && p.pA.length === 20);
+        const top = belt.pts[4].rz;
+        assert.ok(Math.abs(Math.max(...roller.pA.map(p => p.rz)) - top) < 1e-6);
+        return top;
+      };
+      assert.ok(beltHeight("#377451", "#38694a") < beltHeight("#404145", "#3c4048"));
+    }
+  });
+}
+
+test("자동 3호기의 굽은 배기 덕트와 측면 모터는 1호기와 구분되며 두 기종이 각자 재질을 사용한다", async () => {
   const sandbox = {};
   vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
   const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
-  const item = { type:"auto_printer_1", id:"a1", w:2730, h:1820, z:2730, x:910, y:910 };
-  const layout = {cols:10, rows:10, items:[item]};
-  for (const yaw of [-145, -35, 35, 145]) {
-    const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw, tilt:60}, 3));
-    const beltHeight = (beltColor, rollerColor) => {
-      const belt = primitives.find(p => p.kind === "box" && p.color === beltColor);
-      const roller = primitives.find(p => p.kind === "cylinder" && p.color === rollerColor && p.pA.length === 20);
-      const top = belt.pts[4].rz;
-      assert.ok(Math.abs(Math.max(...roller.pA.map(p => p.rz)) - top) < 1e-6);
-      return top;
-    };
-    assert.ok(beltHeight("#377451", "#38694a") < beltHeight("#404145", "#3c4048"));
+  const { draw, images, calls, layout } = textureScene();
+  layout.cols = 16;
+  for (const n of [1,3]) {
+    layout.items.push({ id:"a"+n, type:"auto_printer_"+n, w:2730, h:1820, z:2730, x:n === 1 ? 455 : 3640, y:910 });
+  }
+  const { primitives } = buildSceneGeometry(layout, createCamera(layout, 960, 600, {yaw:30, tilt:60}, 3));
+  const bent = primitives.filter(p => p.duct && p.pts.length > 15);
+  assert.equal(bent.length, 1);
+  assert.equal(bent[0].itemId, "a3");
+  assert.ok(Math.abs(bent[0].pts[0].x - bent[0].pts.at(-1).x) > 1);
+  assert.ok(primitives.some(p => p.itemId === "a3" && p.axis === "x" && p.color === "#484b51"));
+  draw(30);
+  assert.equal(images.length, 2);
+  for (const image of images) image.onload();
+  await Promise.resolve();
+  calls.length = 0;
+  draw(30);
+  for (const n of [1,3]) {
+    const texture = images.find(img => img.src.endsWith("auto-"+n+"-uv-v1.webp"));
+    assert.ok(texture && calls.some(([img,x,y]) => img === texture && x === 2 && y === 2));
   }
 });
 

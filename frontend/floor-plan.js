@@ -735,6 +735,7 @@
     { type: "auto_printer", category: "machine", name: "자동 인쇄기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1800, color: "#1D4ED8", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_1", category: "machine", name: "자동 1호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#659D39", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_2", category: "machine", name: "자동 2호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2275, color: "#8D4759", shape: "machine", icon: "ti-cpu" },
+    { type: "auto_printer_3", category: "machine", name: "자동 3호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#4D852E", shape: "machine", icon: "ti-cpu" },
     { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
@@ -832,17 +833,24 @@
       return parts;
     }
 
-    if (item.type === "auto_printer_1" || item.type === "auto_printer_2") {
+    if (["auto_printer_1", "auto_printer_2", "auto_printer_3"].includes(item.type)) {
       const part = (x, y, w, h, z0, zh, color) => add({
         x: bw * x, y: bh * y, w: bw * w, h: bh * h, z0: bz * z0, zh: bz * zh, color
       });
-      if (item.type === "auto_printer_1") {
+      if (item.type !== "auto_printer_2") {
         part(0.04, 0.02, 0.51, 0.50, 0.044, 0.346, "#f0ebd9");
         part(0.084, 0.02, 0.46, 0.23, 0.39, 0.125, "#f0ebd9");
         part(0.105, 0.023, 0.349, 0.155, 0.515, 0.192, "#f0ebd9");
         part(0.115, 0.178, 0.373, 0.11, 0.515, 0.116, c);
-        part(0.426, 0.052, 0.142, 0.099, 0.62, 0.121, "#f0ebd9");
-        part(0.04, 0.108, 0.05, 0.08, 0.39, 0.61, "#bdc3c9");
+        if (item.type === "auto_printer_3") {
+          part(0.321, 0.191, 0.177, 0.094, 0.633, 0.11, "#f0ebd9");
+          part(0.058, 0.17, 0.05, 0.08, 0.715, 0.285, "#bdc3c9");
+          part(0.114, 0.17, 0.05, 0.08, 0.63, 0.105, "#bdc3c9");
+          part(0.488, 0.09, 0.08, 0.11, 0.52, 0.08, "#484b51");
+        } else {
+          part(0.426, 0.052, 0.142, 0.099, 0.62, 0.121, "#f0ebd9");
+          part(0.04, 0.108, 0.05, 0.08, 0.39, 0.61, "#bdc3c9");
+        }
         part(0.55, 0.236, 0.45, 0.166, 0.33, 0.033, "#404145");
         part(0.393, 0.52, 0.072, 0.46, 0.10, 0.024, "#377451");
         for (const y of [0.234, 0.388]) part(0.91, y, 0.016, 0.016, 0, 0.33, "#bdc3c9");
