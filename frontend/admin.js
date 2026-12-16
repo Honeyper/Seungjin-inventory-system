@@ -2581,8 +2581,8 @@ inboundInvoiceFile?.addEventListener("change", () => {
     key: "invoice",
     clearButton: inboundInvoiceClearButton
   });
-  // Prepare locally while the remaining form fields are being filled.
-  getInboundInvoicePayload().catch(() => null);
+  // Compress locally and pre-upload to Drive while the user fills remaining fields.
+  preuploadInboundAttachments({ invoice: true });
 });
 inboundDefectFiles?.addEventListener("change", () => {
   renderInboundFilePreview({
@@ -2592,7 +2592,7 @@ inboundDefectFiles?.addEventListener("change", () => {
     key: "defect",
     badge: inboundDefectCount
   });
-  getInboundDefectFilePayloads().catch(() => null);
+  preuploadInboundAttachments({ defect: true });
 });
 bindFileDropZone(inboundInvoiceUploadButton, inboundInvoiceFile);
 bindFileDropZone(inboundDefectUploadButton, inboundDefectFiles);
@@ -9557,6 +9557,45 @@ async function getInboundDefectFilePayloads() {
   });
 }
 
+function getInboundPreuploadMetadata() {
+  const productId = inboundProductId?.value?.trim() || "";
+  const productName = inboundProductName?.value?.trim() || "";
+  const clientName = inboundClient?.value?.trim() || "";
+  const inboundDateValue = inboundDate?.value?.trim() || "";
+  if (!productId || !productName || !clientName || !inboundDateValue) return null;
+  return {
+    managementId: "",
+    productName,
+    clientName,
+    inboundDate: inboundDateValue
+  };
+}
+
+function preuploadInboundAttachments({ invoice = false, defect = false } = {}) {
+  const meta = getInboundPreuploadMetadata();
+  if (invoice && inboundInvoiceFile?.files?.length) {
+    const selectedFile = inboundInvoiceFile.files[0];
+    getInboundInvoicePayload()
+      .then((prepared) => {
+        if (!prepared || !meta || inboundInvoiceFile?.files?.[0] !== selectedFile) return null;
+        return uploadInboundInvoiceFile(meta, prepared);
+      })
+      .catch(() => null);
+  }
+  if (defect && inboundDefectFiles?.files?.length) {
+    const selectedFiles = Array.from(inboundDefectFiles.files);
+    getInboundDefectFilePayloads()
+      .then((prepared) => {
+        const currentFiles = Array.from(inboundDefectFiles?.files || []);
+        const sameSelection = currentFiles.length === selectedFiles.length
+          && currentFiles.every((file, index) => file === selectedFiles[index]);
+        if (!prepared.length || !meta || !sameSelection) return null;
+        return uploadInboundDefectFiles(meta, prepared);
+      })
+      .catch(() => null);
+  }
+}
+
 async function getFilePayloadFromInput(input, { label, maxSize }) {
   const file = input?.files?.[0];
 
@@ -9565,7 +9604,7 @@ async function getFilePayloadFromInput(input, { label, maxSize }) {
   }
 
   window.SeungjinAttachments.validateImage(file, { label, maxSize });
-  const uploadFile = label === "거래명세서" ? await optimizeInboundInvoiceImage(file) : file;
+  const uploadFile = label === "거래명세서" ? await optimizeInboundInvoiceImage(file) : (typeof window.SeungjinAttachments.optimizePhoto === "function" ? await window.SeungjinAttachments.optimizePhoto(file) : file);
   return getFilePayload(uploadFile, { label, maxSize });
 }
 
@@ -9577,7 +9616,12 @@ async function getFilePayloadsFromInput(input, { label, maxSize }) {
   }
 
   files.forEach(file => window.SeungjinAttachments.validateImage(file, { label, maxSize }));
-  return window.SeungjinAttachments.mapLimit(files, file => getFilePayload(file, { label, maxSize }));
+  return window.SeungjinAttachments.mapLimit(files, async (file) => {
+    const uploadFile = typeof window.SeungjinAttachments.optimizePhoto === "function"
+      ? await window.SeungjinAttachments.optimizePhoto(file)
+      : file;
+    return getFilePayload(uploadFile, { label, maxSize });
+  }, 4);
 }
 
 async function getFilePayload(file, { label, maxSize }) {
@@ -10638,6 +10682,12 @@ function selectInboundProduct(product) {
   setInboundLockedFieldEditable(inboundTrayQty, editInboundTrayQtyButton, false);
   populateInboundPurchaseOrders(product.productCode);
   closeInboundProductPicker();
+  if (inboundInvoiceFile?.files?.length || inboundDefectFiles?.files?.length) {
+    preuploadInboundAttachments({
+      invoice: Boolean(inboundInvoiceFile?.files?.length),
+      defect: Boolean(inboundDefectFiles?.files?.length)
+    });
+  }
 }
 
 function openExistingStockModal() {
@@ -13409,7 +13459,7 @@ async function requestApi(action, payload = {}) {
   }
   try {
     const result = await performAdminApiRequest(action, payload);
-    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get")) {
+    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get") && !action.startsWith("upload")) {
       state.purchaseOrdersFetchedAt = 0;
       state.purchaseOrdersVersion = undefined;
     }

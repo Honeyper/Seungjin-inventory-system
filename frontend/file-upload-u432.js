@@ -158,8 +158,8 @@
       if (ring) ring.style.strokeDashoffset = "289";
       if (nm) nm.innerHTML = `${escapeHtml(displayName)} <small>· 0%</small>`;
 
-      const startAt = (global.performance?.now?.() || Date.now()) + (rm ? 0 : 280);
-      const dur = rm ? 120 : 880;
+      const startAt = (global.performance?.now?.() || Date.now()) + (rm ? 0 : 60);
+      const dur = rm ? 80 : 340;
 
       function step(now) {
         if (!zone.isConnected) return;
@@ -186,8 +186,8 @@
           zone.classList.add("is-out");
           later(() => {
             zone.classList.remove("is-up", "is-done", "is-out", "is-err");
-          }, rm ? 50 : 320);
-        }, rm ? 350 : 1050);
+          }, rm ? 50 : 220);
+        }, rm ? 220 : 420);
       }
 
       if (global.requestAnimationFrame) {

@@ -4616,10 +4616,78 @@ function rememberInboundUpload_(key, result) {
   try { CacheService.getScriptCache().put(key, JSON.stringify(result), 21600); } catch (_) {}
 }
 
+function driveFolderFastCacheKey_(rootFolderId, folderNames) {
+  const names = folderNames.map(sanitizeDriveName_);
+  return 'drive-folder-fast:v1:' + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([String(rootFolderId || ''), names]))
+  );
+}
+
+function readCachedDriveFolderFast_(rootFolderId, folderNames) {
+  try {
+    const raw = CacheService.getScriptCache().get(driveFolderFastCacheKey_(rootFolderId, folderNames));
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && parsed.id && parsed.url) return parsed;
+  } catch (_) {}
+  return null;
+}
+
+function writeCachedDriveFolderFast_(rootFolderId, folderNames, info) {
+  if (!info || !info.id || !info.url) return;
+  try {
+    CacheService.getScriptCache().put(driveFolderFastCacheKey_(rootFolderId, folderNames), JSON.stringify(info), 21600);
+  } catch (_) {}
+}
+
+function clearCachedDriveFolderFast_(rootFolderId, folderNames) {
+  try {
+    CacheService.getScriptCache().remove(driveFolderFastCacheKey_(rootFolderId, folderNames));
+  } catch (_) {}
+}
+
+function isDriveMultipartUploadAvailable_() {
+  if (typeof UrlFetchApp === 'undefined' || typeof ScriptApp === 'undefined') return false;
+  try {
+    return CacheService.getScriptCache().get('inbound-drive-multipart-disabled:' + CONFIG.ENV) !== '1';
+  } catch (_) {
+    return true;
+  }
+}
+
+function resolveInboundDriveTargetFolder_(rootFolderId, folderNames) {
+  const canFastPath = isDriveMultipartUploadAvailable_();
+  if (canFastPath) {
+    const cached = readCachedDriveFolderFast_(rootFolderId, folderNames);
+    if (cached) {
+      return {
+        folderId: cached.id,
+        folderUrl: cached.url,
+        folder: null,
+        fromFastCache: true,
+        refresh: () => {
+          clearCachedDriveFolderFast_(rootFolderId, folderNames);
+          const rootFolder = DriveApp.getFolderById(rootFolderId);
+          const folder = getOrCreateDriveFolderPath_(rootFolder, folderNames);
+          const info = { id: folder.getId(), url: folder.getUrl() };
+          writeCachedDriveFolderFast_(rootFolderId, folderNames, info);
+          return { folderId: info.id, folderUrl: info.url, folder };
+        }
+      };
+    }
+  }
+  const rootFolder = DriveApp.getFolderById(rootFolderId);
+  const folder = getOrCreateDriveFolderPath_(rootFolder, folderNames);
+  const folderId = folder.getId();
+  const folderUrl = folder.getUrl();
+  writeCachedDriveFolderFast_(rootFolderId, folderNames, { id: folderId, url: folderUrl });
+  return { folderId, folderUrl, folder, fromFastCache: false, refresh: null };
+}
+
 function makeInboundDriveUploadRequest_(job, token) {
   if (!/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(job.mimeType)) throw new Error('첨부파일 형식을 확인해주세요.');
   const boundary = 'sj_' + Utilities.getUuid().replace(/-/g, '');
-  const metadata = { name: job.name, parents: [job.folder.getId()], description: job.description };
+  const parentId = job.folderId || job.folder.getId();
+  const metadata = { name: job.name, parents: [parentId], description: job.description };
   const head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
     + JSON.stringify(metadata) + '\r\n--' + boundary + '\r\nContent-Type: ' + job.mimeType + '\r\n\r\n';
   const bytes = Utilities.newBlob(head).getBytes().concat(job.bytes, Utilities.newBlob('\r\n--' + boundary + '--\r\n').getBytes());
@@ -4636,10 +4704,22 @@ function createInboundDriveFiles_(jobs) {
   const disabledKey = 'inbound-drive-multipart-disabled:' + CONFIG.ENV;
   let disabled = false;
   try { disabled = CacheService.getScriptCache().get(disabledKey) === '1'; } catch (_) {}
+  const ensureFolder = (job) => {
+    if (job.folder) return job.folder;
+    if (typeof job.resolveFolder === 'function') {
+      const refreshed = job.resolveFolder();
+      job.folder = refreshed.folder;
+      job.folderId = refreshed.folderId;
+      if (refreshed.folderUrl) job.folderUrl = refreshed.folderUrl;
+      return job.folder;
+    }
+    return DriveApp.getFolderById(job.folderId);
+  };
   const native = (job, index) => {
-    const file = job.folder.createFile(Utilities.newBlob(job.bytes, job.mimeType, job.name));
+    const folder = ensureFolder(job);
+    const file = folder.createFile(Utilities.newBlob(job.bytes, job.mimeType, job.name));
     file.setDescription(job.description);
-    const result = { fileUrl: file.getUrl(), ...(job.imageLink ? {fileId:file.getId(),resourceKey:file.getResourceKey?.() || ""} : {}) };
+    const result = { fileUrl: file.getUrl(), folderUrl: job.folderUrl || folder.getUrl?.() || '', ...(job.imageLink ? {fileId:file.getId(),resourceKey:file.getResourceKey?.() || ""} : {}) };
     results[index] = result;
     if (job.saved) job.saved(result);
   };
@@ -4648,7 +4728,7 @@ function createInboundDriveFiles_(jobs) {
   while (next < jobs.length) {
     if (!canUpload || disabled || jobs[next].bytes.length > 5 * 1024 * 1024) { native(jobs[next], next++); continue; }
     const indexes = []; let size = 0;
-    while (next < jobs.length && indexes.length < 4 && jobs[next].bytes.length <= 5 * 1024 * 1024
+    while (next < jobs.length && indexes.length < 8 && jobs[next].bytes.length <= 5 * 1024 * 1024
       && (!indexes.length || size + jobs[next].bytes.length <= 4 * 1024 * 1024)) {
       indexes.push(next); size += jobs[next].bytes.length; next += 1;
     }
@@ -4662,9 +4742,26 @@ function createInboundDriveFiles_(jobs) {
       let data = {}; try { data = JSON.parse(response.getContentText() || '{}'); } catch (_) {}
       try {
         if (status >= 200 && status < 300 && data.id) {
-          const result = { fileId: data.id, resourceKey: data.resourceKey || '', fileUrl: data.webViewLink || 'https://drive.google.com/file/d/' + encodeURIComponent(data.id) + '/view' };
+          const result = { fileId: data.id, resourceKey: data.resourceKey || '', folderUrl: job.folderUrl || '', fileUrl: data.webViewLink || 'https://drive.google.com/file/d/' + encodeURIComponent(data.id) + '/view' };
           results[index] = result;
           if (job.saved) job.saved(result);
+        } else if (status === 404 && job.fromFastCache && typeof job.resolveFolder === 'function') {
+          // Cached folder was deleted/moved externally; re-resolve and upload once.
+          const refreshed = job.resolveFolder();
+          job.folder = refreshed.folder;
+          job.folderId = refreshed.folderId;
+          job.folderUrl = refreshed.folderUrl || job.folderUrl;
+          job.fromFastCache = false;
+          const retryResponse = UrlFetchApp.fetchAll([makeInboundDriveUploadRequest_(job, token)])[0];
+          const retryStatus = retryResponse.getResponseCode();
+          let retryData = {}; try { retryData = JSON.parse(retryResponse.getContentText() || '{}'); } catch (_) {}
+          if (retryStatus >= 200 && retryStatus < 300 && retryData.id) {
+            const result = { fileId: retryData.id, resourceKey: retryData.resourceKey || '', folderUrl: job.folderUrl || '', fileUrl: retryData.webViewLink || 'https://drive.google.com/file/d/' + encodeURIComponent(retryData.id) + '/view' };
+            results[index] = result;
+            if (job.saved) job.saved(result);
+          } else {
+            throw new Error('Drive에 첨부파일을 저장하지 못했습니다. 잠시 후 다시 확인해주세요.');
+          }
         } else if (status === 403 && ((data.error?.errors || []).some(error => ['accessNotConfigured', 'serviceDisabled'].includes(error.reason))
           || (data.error?.details || []).some(detail => detail.reason === 'SERVICE_DISABLED'))) {
           disabled = true;
@@ -4697,15 +4794,17 @@ function uploadInboundInvoice_(payload, context) {
   const fileName = `${sanitizeDriveName_(productName)}${extension}`;
   const bytes = context.invoiceBytes || Utilities.base64Decode(String(file.data).trim());
   const mimeType = String(file.mimeType || 'application/octet-stream').trim();
-  const rootFolder = DriveApp.getFolderById(CONFIG.DRIVE_ROOT_FOLDER_ID);
-  const targetFolder = getOrCreateDriveFolderPath_(rootFolder, [
+  const target = resolveInboundDriveTargetFolder_(CONFIG.DRIVE_ROOT_FOLDER_ID, [
     '거래명세서',
     '입고',
     dateFolderName,
     sanitizeDriveName_(clientName)
   ]);
   const result = createInboundDriveFiles_([{
-    bytes, mimeType, name: fileName, folder: targetFolder, description: `관리ID: ${context.managementId}`,
+    bytes, mimeType, name: fileName,
+    folder: target.folder, folderId: target.folderId, folderUrl: target.folderUrl,
+    fromFastCache: target.fromFastCache, resolveFolder: target.refresh,
+    description: `관리ID: ${context.managementId}`,
     saved: value => rememberInboundUpload_(uploadKey, value)
   }])[0];
   return result.fileUrl;
@@ -4783,11 +4882,14 @@ function uploadInboundDefectPhotos_(payload, context) {
     const key = inboundUploadCacheKey_('defect', payload, file);
     return { file, key, cached: readInboundUploadCache_(key) };
   });
-  let targetFolder = null;
+  let target = null;
   if (entries.some(entry => !entry.cached?.folderUrl)) {
     const dateFolderName = sanitizeDriveName_(dash_(payload.inboundDate || context.registeredDate));
-    const rootFolder = DriveApp.getFolderById(CONFIG.DEFECT_PHOTO_ROOT_FOLDER_ID);
-    targetFolder = getOrCreateDriveFolderPath_(rootFolder, ['입고', dateFolderName, sanitizeDriveName_(dash_(payload.clientName))]);
+    target = resolveInboundDriveTargetFolder_(CONFIG.DEFECT_PHOTO_ROOT_FOLDER_ID, [
+      '입고',
+      dateFolderName,
+      sanitizeDriveName_(dash_(payload.clientName))
+    ]);
   }
   const baseFileName = sanitizeDriveName_(dash_(payload.productName));
   const jobs = entries.flatMap((entry, index) => {
@@ -4795,12 +4897,18 @@ function uploadInboundDefectPhotos_(payload, context) {
     const file = entry.file;
     if (!file || !String(file.data || '').trim()) return [];
     const extension = getFileExtension_(file.name, file.mimeType);
-    const folderUrl = targetFolder.getUrl();
+    const defaultFolderUrl = target.folderUrl;
     return [{
       bytes: context.preparedBytes?.[index] || Utilities.base64Decode(String(file.data).trim()),
       mimeType: String(file.mimeType || 'application/octet-stream').trim(), name: `${baseFileName}_${index + 1}${extension}`,
-      folder: targetFolder, description: `관리ID: ${context.managementId}, 불량사진 ${index + 1}`,
-      saved: value => { entry.cached = { folderUrl }; rememberInboundUpload_(entry.key, { folderUrl, fileUrl: value.fileUrl }); }
+      folder: target.folder, folderId: target.folderId, folderUrl: defaultFolderUrl,
+      fromFastCache: target.fromFastCache, resolveFolder: target.refresh,
+      description: `관리ID: ${context.managementId}, 불량사진 ${index + 1}`,
+      saved: value => {
+        const finalFolderUrl = value.folderUrl || defaultFolderUrl;
+        entry.cached = { folderUrl: finalFolderUrl };
+        rememberInboundUpload_(entry.key, { folderUrl: finalFolderUrl, fileUrl: value.fileUrl });
+      }
     }];
   });
   createInboundDriveFiles_(jobs);

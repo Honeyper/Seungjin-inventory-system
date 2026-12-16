@@ -162,3 +162,22 @@ test("invoice optimization keeps legibility, caches the result, and releases the
 test("unavailable image decoder preserves the original invoice", async () => {
   assert.equal(await runtime().optimizeInvoice(imageFile), imageFile);
 });
+
+test("defect photo optimization downscales to 1600px JPEG 0.80, caches per File, and releases bitmap", async () => {
+  let decoded = 0;
+  let closed = 0;
+  const canvas = { getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob(resolve, type, quality) {
+    assert.equal(type, "image/jpeg"); assert.equal(quality, 0.80); resolve({ size: 120 * 1024 });
+  } };
+  const api = runtime({ document: { createElement: () => canvas }, File: class { constructor(_parts, name, opts) { this.name = name; this.type = opts?.type; } },
+    createImageBitmap: async () => { decoded++; return { width: 4000, height: 3000, close() { closed++; } }; } });
+  const largePhoto = { name: "불량사진.png", type: "image/png", size: 5 * 1024 * 1024, lastModified: 1 };
+  const optimized = await api.optimizePhoto(largePhoto);
+  assert.equal(await api.optimizePhoto(largePhoto), optimized);
+  assert.equal(optimized.name, "불량사진.jpg");
+  assert.equal(canvas.width, 1600); assert.equal(canvas.height, 1200);
+  assert.equal(decoded, 1); assert.equal(closed, 1);
+  // Small already-optimized files are returned untouched without decoding.
+  assert.equal(await api.optimizePhoto(imageFile), imageFile);
+  assert.equal(decoded, 1);
+});

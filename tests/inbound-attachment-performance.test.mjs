@@ -16,7 +16,7 @@ function runtime({cacheUnavailable=false}={}) {
   };folders.set(id,value);return value;
  }
  folder('root',null,'root');
- const c=loadFunctions(gas,['makeInboundDriveUploadRequest_','createInboundDriveFiles_','inboundUploadCacheKey_','readInboundUploadCache_','rememberInboundUpload_','uploadInboundInvoice_','uploadInboundInvoice','uploadInboundDefectPhotos','uploadInboundDefectPhotos_','getOrCreateDriveFolderPath_','sanitizeDriveName_','getFileExtension_'],{
+ const c=loadFunctions(gas,['driveFolderFastCacheKey_','readCachedDriveFolderFast_','writeCachedDriveFolderFast_','clearCachedDriveFolderFast_','isDriveMultipartUploadAvailable_','resolveInboundDriveTargetFolder_','makeInboundDriveUploadRequest_','createInboundDriveFiles_','inboundUploadCacheKey_','readInboundUploadCache_','rememberInboundUpload_','uploadInboundInvoice_','uploadInboundInvoice','uploadInboundDefectPhotos','uploadInboundDefectPhotos_','getOrCreateDriveFolderPath_','sanitizeDriveName_','getFileExtension_'],{
   CONFIG:{ENV:'dev',DRIVE_ROOT_FOLDER_ID:'root',DEFECT_PHOTO_ROOT_FOLDER_ID:'root'},Session:{getScriptTimeZone:()=> 'Asia/Seoul'},console:{info(){}},
   dash_:value=>String(value||'-'),Utilities:{DigestAlgorithm:{SHA_256:1},computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),
    base64Decode:data=>{decodes.push(data);return [...Buffer.from(data,'base64')];},newBlob:(bytes,mimeType,name)=>({bytes,mimeType,name}),formatDate:()=> '2026-10-28'},
@@ -58,4 +58,46 @@ test('사진 여덟 장은 한 번의 서버 요청으로 전송하고 큰 파�
  const api=client(),files=Array.from({length:8},(_,i)=>file('photo-'+i)),groups=api.groupUploadFiles(files);assert.equal(groups.length,1);
  let requests=0;const uploaded=await api.uploadBatch(groups,group=>{requests++;return Promise.resolve(group.length);});assert.equal(requests,1);assert.deepEqual(Array.from(uploaded),[8]);
  const large={data:'x'.repeat(5*1024*1024)};assert.deepEqual(Array.from(api.groupUploadFiles([large,large,file('small')]),g=>g.length),[1,2]);
+});
+test('Drive REST 캐시 적중 시 DriveApp 폴더 조회 없이 바로 8장 일괄 업로드하고 404 시 자동 복구한다',()=>{
+ const cache=new Map(),folders=new Map(),fetchBatches=[];let driveAppCalls=0,serial=0,failFirst404=false;
+ function folder(name,parent,id='folder-'+serial++) {
+  const value={name,parent,id,isTrashed:()=>false,getId:()=>id,getName:()=>name,getUrl:()=>`https://drive.google.com/drive/folders/${id}`,
+   getFoldersByName:n=>{const found=[...folders.values()].find(x=>x.parent===value&&x.name===n);return {hasNext:()=>Boolean(found),next:()=>found};},
+   createFolder:n=>folder(n,value)};
+  folders.set(id,value);return value;
+ }
+ folder('root',null,'root');
+ const c=loadFunctions(gas,['driveFolderFastCacheKey_','readCachedDriveFolderFast_','writeCachedDriveFolderFast_','clearCachedDriveFolderFast_','isDriveMultipartUploadAvailable_','resolveInboundDriveTargetFolder_','makeInboundDriveUploadRequest_','createInboundDriveFiles_','inboundUploadCacheKey_','readInboundUploadCache_','rememberInboundUpload_','uploadInboundInvoice_','uploadInboundInvoice','uploadInboundDefectPhotos','uploadInboundDefectPhotos_','getOrCreateDriveFolderPath_','sanitizeDriveName_','getFileExtension_'],{
+  CONFIG:{ENV:'dev',DRIVE_ROOT_FOLDER_ID:'root',DEFECT_PHOTO_ROOT_FOLDER_ID:'root'},Session:{getScriptTimeZone:()=> 'Asia/Seoul'},console:{info(){}},
+  dash_:value=>String(value||'-'),
+  Utilities:{DigestAlgorithm:{SHA_256:1},computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),
+   base64Decode:data=>[...Buffer.from(data,'base64')],newBlob:(bytes,mimeType,name)=>({getBytes:()=>Array.isArray(bytes)?bytes:[...Buffer.from(String(bytes))],bytes,mimeType,name}),
+   getUuid:()=>'11111111-2222-3333-4444-555555555555',formatDate:()=> '2026-12-16'},
+  CacheService:{getScriptCache:()=>({get:key=>cache.get(key),getAll:keys=>Object.fromEntries(keys.map(k=>[k,cache.get(k)])),put:(k,v)=>cache.set(k,v),putAll:values=>Object.entries(values).forEach(([k,v])=>cache.set(k,v)),remove:k=>cache.delete(k)})},
+  DriveApp:{getFolderById:id=>{driveAppCalls++;const f=folders.get(id);if(!f)throw Error('missing');return f;}},
+  ScriptApp:{getOAuthToken:()=>'test-token'},
+  UrlFetchApp:{fetchAll:reqs=>{
+   fetchBatches.push(reqs.length);
+   return reqs.map((_,i)=>{
+    if(failFirst404){failFirst404=false;return {getResponseCode:()=>404,getContentText:()=>'{}'};}
+    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({id:'rest-file-'+fetchBatches.length+'-'+i,webViewLink:'https://drive.google.com/file/d/rest-'+i+'/view'})};
+   });
+  }}
+ });
+ // 1st upload warms folder cache
+ const first=c.uploadInboundDefectPhotos({...payload,defectFiles:[file('a'),file('b')]});
+ assert.equal(first.uploadedCount,2);assert.ok(driveAppCalls>0);
+ // 2nd upload (8 photos) hits fast folder cache: ZERO DriveApp calls and ONE 8-photo fetchAll batch!
+ driveAppCalls=0;fetchBatches.length=0;
+ const eight=Array.from({length:8},(_,i)=>file('p-'+i,'u-'+i));
+ const second=c.uploadInboundDefectPhotos({...payload,defectFiles:eight});
+ assert.equal(second.uploadedCount,8);
+ assert.equal(driveAppCalls,0);
+ assert.deepEqual(fetchBatches,[8]);
+ // Stale cached folder returning 404 automatically re-resolves via DriveApp and succeeds.
+ failFirst404=true;driveAppCalls=0;
+ const recovered=c.uploadInboundDefectPhotos({...payload,defectFiles:[file('rec-1','rec-u1')]});
+ assert.equal(recovered.uploadedCount,1);
+ assert.ok(driveAppCalls>0);
 });
