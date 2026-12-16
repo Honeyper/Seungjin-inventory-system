@@ -362,15 +362,16 @@
         const topRise = opts.topRise ?? opts.rise ?? 0;
         const bottomRise = opts.bottomRise ?? opts.rise ?? 0;
         const frontZ = z1 - (opts.drop || 0);
+        const inset = opts.topInset ?? 0;
         const cornersWorld = [
           xf.toWorld(x0, y0, z0),
           xf.toWorld(x1, y0, z0 + bottomRise),
           xf.toWorld(x1, y1, z0 + bottomRise),
           xf.toWorld(x0, y1, z0),
-          xf.toWorld(x0, y0, z1),
-          xf.toWorld(x1, y0, z1 + topRise),
-          xf.toWorld(x1, y1, frontZ + topRise),
-          xf.toWorld(x0, y1, frontZ)
+          xf.toWorld(x0, y0 + inset, z1),
+          xf.toWorld(x1, y0 + inset, z1 + topRise),
+          xf.toWorld(x1, y1 - inset, frontZ + topRise),
+          xf.toWorld(x0, y1 - inset, frontZ)
         ];
         const pts = cornersWorld.map((p) => camera.project(p[0], p[1], p[2]));
         const midW = xf.toWorld((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -1152,10 +1153,11 @@
           const spindle = (b, r, height, taper, color) => pushCylinder(...pt(x, 0.452, b),
             r * scale, height * z, "z", {color, layer:tier + b, topScale:taper, minRadius:1, segments:12});
           spindle(belt, 25, 0.012, 1, ink);
-          spindle(belt + 0.012, 23, 0.073, 0.67, steel);
+          spindle(belt + 0.012, 23, 0.074, 0.77, "#a7afb3");
           spindle(belt + 0.044, 21, 0.005, 1, "#898e92");
           if ([0, 2, 3, 5, 7, 8].includes(i)) {
-            spindle(belt + 0.085, 23, 0.068, 0.74, brass);
+            spindle(belt + 0.078, 24, 0.012, 1, "#725939");
+            spindle(belt + 0.09, 23, 0.063, 0.74, brass);
             spindle(belt + 0.153, 9, 0.003, 1, ink);
           } else spindle(belt + 0.085, 8, 0.003, 1, ink);
           if (i < holders - 1) {
@@ -1165,41 +1167,103 @@
           }
         }
 
-        // Two independent bronze heads on transverse shafts, with blue guide wheels.
-        const stations = [0.337, 0.558];
+        // The wire follows the common tangents of three equal grooved pulleys.
+        // Work in millimetres so the bends stay circular on resized equipment.
+        const guides = [[0.277, 0.342], [0.418, 0.202], [0.557, 0.342]];
+        const groove = 46, wireRadius = 6;
+        const wrapRadius = (groove + wireRadius) * scale;
+        const wireZ = belt * z + 26 * scale;
+        const centres = guides.map(([x, y]) => [x * w, y * h]);
+        const normals = centres.map(([x, y], i) => {
+          const [nx, ny] = centres[(i + 1) % centres.length];
+          return Math.atan2(x - nx, ny - y);
+        });
+        const wirePoint = (i, angle) => [
+          centres[i][0] + wrapRadius * Math.cos(angle),
+          centres[i][1] + wrapRadius * Math.sin(angle), wireZ
+        ];
+        const guideLayer = front ? 20 : 30;
+        const wire = (points, near) => {
+          layer = guideLayer + (near ? 1 : -1);
+          pipe(points, wireRadius, "#39785a");
+        };
+        guides.forEach(([x, y], i) => {
+          const next = (i + 1) % guides.length;
+          const a = normals[i];
+          wire([wirePoint(i, a), wirePoint(next, a)], (i === 2) === front);
+          const start = normals[(i + guides.length - 1) % guides.length];
+          const sweep = (a - start + 2 * Math.PI) % (2 * Math.PI);
+          const steps = Math.ceil(sweep / (Math.PI / 16));
+          // Split the wrap where it passes behind the wheel, including mirrored views.
+          let arc = [wirePoint(i, start)], near;
+          for (let k = 1; k <= steps; k++) {
+            const mid = start + sweep * (k - 0.5) / steps;
+            const visible = camera.rotateNormal(...xf.dirWorld(Math.cos(mid), Math.sin(mid), 0))[1] >= 0;
+            if (k > 1 && visible !== near) {
+              wire(arc, near);
+              arc = [arc[arc.length - 1]];
+            }
+            near = visible;
+            arc.push(wirePoint(i, start + sweep * k / steps));
+          }
+          wire(arc, near);
+          const rim = (offset, radius, height, color, level) => {
+            pushCylinder(x * w, y * h, wireZ + offset * scale, radius * scale, height * scale, "z",
+              { color, layer:guideLayer + level, minRadius:1, segments:20 });
+          };
+          rim(-22, 54, 14, "#354b74", -0.4);
+          rim(-8, groove, 16, "#253c56", 0);
+          rim(8, 54, 14, "#5476ad", 0.4);
+          rim(22, 26, 19, steel, 1.2);
+          layer = guideLayer + 1.6;
+          if (i !== 1) {
+            pipe([pt(x, 0.191, belt), pt(x, 0.191, 0.711)], 17, steel);
+            pipe([[x * w, y * h, wireZ + 35 * scale], pt(x, y, 0.711)], 12, steel);
+            box(x - 0.013, 0.157, 0.704, 0.026, 0.22, 0.015, steel);
+            cap(x, 0.191, 0.719, 11, 12, ink);
+          }
+          cap(x, y, i === 1 ? belt + 67 * scale / z : 0.719, 10, 12, ink);
+        });
+
+        // A bronze outlet hangs from each crossbar. The narrow face points
+        // towards the row of holders, with the wire passing under the lip.
+        const stations = [0.337, 0.523];
+        const barZ = 0.771, valveZ = barZ - 0.005;
         for (const x of stations) {
-          layer = front ? 20 : 29;
-          cap(x - 0.043, 0.196, belt, 26, 68, steel);
-          cap(x - 0.043, 0.196, belt + 0.044, 14, 37, ink);
-          box(x - 0.057, 0.157, 0.704, 0.031, 0.218, 0.019, steel);
-          cap(x - 0.043, 0.196, 0.723, 14, 13, ink);
-          cap(x - 0.043, 0.324, belt, 55, 25, "#3b5988");
-          cap(x - 0.043, 0.324, 0.668, 39, 51, steel);
-          box(x - 0.011, 0.296, belt, 0.022, 0.072, 0.244, "#886d4b", {front:uv.tower});
-          box(x - 0.009, 0.3, 0.894, 0.018, 0.057, 0.022, brass);
-          pipe([pt(x, 0.326, 0.904), pt(x, 0.326, 0.994), pt(x, 0.395, 0.994)], 8, ink);
+          layer = front ? 22 : 30;
+          pushBox(...pt(x - 0.009, 0.295, 0.686), 0.018 * w, 0.081 * h, 0.227 * z, {
+            color:"#886d4b", textures:{front:uv.tower}, material:flame, layer,
+            topInset:0.021 * h, strokeWidth:0.26, stroke:"#433829"
+          });
+          box(x - 0.008, 0.313, 0.913, 0.016, 0.046, 0.018, brass);
+          pipe([pt(x, 0.336, 0.924), pt(x, 0.336, 0.994), pt(x, 0.395, 0.994)], 6, ink);
+          layer = front ? 23 : 29;
+          box(x - 0.006, 0.373, 0.689, 0.012, 0.006, 0.029, "#30291f");
+          cap(x, 0.372, barZ, 20, 31, brass, "y");
+          pipe([pt(x, 0.377, barZ), pt(x, 0.452, barZ)], 12, steel);
           layer = front ? 29 : 21;
-          cap(x, 0.382, 0.819, 21, 34, brass, "y");
-          box(x - 0.013, 0.641, 0.653, 0.026, 0.144, 0.012, steel);
-          pipe([pt(x, 0.746, 0.653), pt(x, 0.746, 0.896)], 11, steel);
-          pipe([pt(x, 0.326, 0.819), pt(x, 0.732, 0.819)], 13, steel);
-          box(x - 0.019, 0.688, 0.806, 0.04, 0.094, 0.024, steel);
-          cap(x + 0.014, 0.804, 0.793, 19, 104, brass, "y");
-          cap(x + 0.038, 0.853, 0.807, 16, 32, brass);
-          cap(x + 0.038, 0.853, 0.831, 18, 15, "#46587a");
-          cap(x + 0.044, 0.853, 0.793, 16, 150, brass, "x");
-          cap(x + 0.018, 0.853, 0.797, 12, 44, brass);
-          cap(x + 0.018, 0.853, 0.831, 18, 14, "#566b85");
-          cap(x + 0.052, 0.853, 0.793, 22, 21, "#91784e", "x");
+          pipe([pt(x, 0.452, barZ), pt(x, 0.729, barZ)], 12, steel);
+          box(x - 0.013, 0.641, belt, 0.026, 0.144, 0.012, steel);
+          pipe([pt(x, 0.732, belt + 0.012), pt(x, 0.732, 0.849)], 11, steel);
+          box(x - 0.019, 0.681, barZ - 0.014, 0.04, 0.102, 0.028, steel);
+          // Stepped brass fittings run continuously from the clamp to the hose.
+          layer = front ? 30 : 20;
+          pipe([pt(x + 0.011, 0.766, valveZ), pt(x + 0.011, 0.853, valveZ)], 12, "#827662");
+          box(x + 0.004, 0.832, valveZ - 0.013, 0.016, 0.042, 0.026, "#c8a15e");
+          pipe([pt(x + 0.02, 0.853, valveZ), pt(x + 0.052, 0.853, valveZ)], 15, "#c8a15e");
+          pipe([pt(x + 0.052, 0.853, valveZ), pt(x + 0.071, 0.853, valveZ)], 7, "#dcbb80");
+          for (const offset of [0.023, 0.041, 0.049]) {
+            cap(x + offset, 0.853, valveZ, 19, 14, "#987342", "x");
+          }
+          for (const offset of [0.014, 0.033]) {
+            pipe([pt(x + offset, 0.853, valveZ), pt(x + offset, 0.853, valveZ + 0.03)], 10, brass);
+            cap(x + offset, 0.853, valveZ + 0.024, 17, 14, "#435a78");
+          }
         }
-        layer = front ? 21 : 25;
-        pipe([pt(0.294, 0.206, 0.67), pt(0.323, 0.158, 0.686), pt(0.406, 0.146, 0.688),
-          pt(0.498, 0.24, 0.681), pt(0.536, 0.309, 0.666), pt(0.512, 0.394, 0.665),
-          pt(0.299, 0.398, 0.666), pt(0.277, 0.355, 0.668), pt(0.294, 0.206, 0.67)], 7, "#346454");
         layer = front ? 31 : 1;
         for (const [offset, color] of [[0, "#b26651"], [0.007, "#526d92"]]) {
-          pipe([pt(0.408 + offset, 0.853, 0.793), pt(0.417 + offset, 0.889, 0.778),
-            pt(0.426 + offset, 0.931, 0.717), pt(0.43 + offset, 0.96, 0.611),
+          pipe([pt(stations[0] + 0.071, 0.853, valveZ), pt(0.417 + offset, 0.889, 0.755),
+            pt(0.426 + offset, 0.931, 0.699), pt(0.43 + offset, 0.96, 0.611),
             pt(0.426 + offset, 0.964, 0.527), pt(0.417 + offset, 0.945, 0.477),
             pt(0.412 + offset, 0.918, 0.47), pt(0.411 + offset, 0.848, 0.523),
             pt(0.411 + offset, 0.746, 0.546)], 6, color);

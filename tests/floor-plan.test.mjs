@@ -1000,6 +1000,48 @@ test("화염 처리기의 가로·세로 배치에서 금속판이 받침 위에
   }
 });
 
+test("화염 처리기 와이어는 회전·반전 후에도 바퀴 홈을 따라 닫히고 분출구 아래를 지난다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  for (const [w,h,angle,flipX,flipY] of [
+    [2730,910,0,false,false], [900,2700,90,true,false], [2100,800,35,false,true]
+  ]) {
+    const item = {id:"ft", type:"flame_treater", w,h,angle,flipX,flipY,z:1400,x:455,y:455};
+    const layout = {cols:10, rows:10, items:[item]};
+    for (const yaw of [-145, -35, 35, 145]) {
+      const camera = createCamera(layout, 960, 600, {yaw, tilt:60}, 3);
+      const { primitives } = buildSceneGeometry(layout, camera);
+      const wire = primitives.filter(p => p.kind === "tube" && p.color === "#39785a");
+      const wheels = primitives.filter(p => p.kind === "cylinder" && p.color === "#253c56");
+      const outlets = primitives.filter(p => p.textures?.front?.[0] === 276);
+      assert.equal(wheels.length, 3);
+      assert.equal(outlets.length, 2);
+      assert.ok(wire.length >= 6);
+      // Recover the unprojected horizontal plane to measure the wrap in any view.
+      const xy = p => [(p.x - camera.ox) / (camera.zoom * p.p), p.ry];
+      const distance = ([a,b],[c,d]) => Math.hypot(a-c,b-d);
+      const loops = wire.flatMap(p => p.pts.map(xy));
+      for (const segment of wire) {
+        const end = xy(segment.pts.at(-1));
+        assert.ok(wire.some(other => other !== segment && distance(xy(other.pts[0]), end) < 1e-6));
+      }
+      for (const wheel of wheels) {
+        const [a,b] = [xy(wheel.pA[0]), xy(wheel.pA[wheel.pA.length / 2])];
+        const centre = [(a[0]+b[0])/2, (a[1]+b[1])/2];
+        const radius = distance(a,b)/2 + wire[0].radiusPx;
+        const gaps = loops.map(point => distance(point, centre) - radius);
+        assert.ok(Math.min(...gaps) > -1e-6);
+        assert.ok(gaps.filter(gap => Math.abs(gap) < 1e-6).length >= 3);
+      }
+      for (const outlet of outlets) {
+        assert.ok(outlet.pts[0].rz > wire[0].pts[0].rz);
+        assert.ok(distance(xy(outlet.pts[4]),xy(outlet.pts[7])) < distance(xy(outlet.pts[0]),xy(outlet.pts[3])));
+      }
+    }
+  }
+});
+
 test("신형 LED 건조기는 별도 애셋으로 저장하고 회전 시 조작판과 투입구를 함께 돌린다", async () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
