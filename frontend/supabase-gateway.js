@@ -14,6 +14,7 @@
     "getPurchaseOrders",
     "getTodayInbounds",
     "getInboundOrderSplit",
+    "getShippedBoxOrderLinks",
     "getInboundProductCorrection",
     "getInventoryVersion",
     "getInventoryBoxByQr",
@@ -50,6 +51,7 @@
     "adjustRemainingInventory",
     "updateShippingStatus",
     "reassignCommonContainerShippingOrder",
+    "linkShippedBoxesToOrder",
     "saveMobileShipping",
     "adjustMissingInventory",
     "updateInventoryBoxMove",
@@ -77,6 +79,7 @@
     adjustMissingInventory: ["getProducts", "getInventoryDashboard"],
     updateShippingStatus: ["getProducts", "getPurchaseOrders", "getInventoryDashboard"],
     reassignCommonContainerShippingOrder: ["getPurchaseOrders", "getInventoryDashboard"],
+    linkShippedBoxesToOrder: ["getPurchaseOrders", "getInventoryDashboard"],
     updateInventoryBoxMove: ["getInventoryDashboard"],
     returnTransferredInventory: ["getProducts", "getInventoryDashboard"],
     returnTakenOutInventory: ["getProducts", "getInventoryDashboard"]

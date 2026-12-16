@@ -1032,11 +1032,17 @@ const closeInboundDetailModalButton = document.querySelector("#closeInboundDetai
 const closeInboundDetailButton = document.querySelector("#closeInboundDetailButton");
 const editInboundFromDetailButton = document.querySelector("#editInboundFromDetailButton");
 const changeInboundProductButton = document.querySelector("#changeInboundProductTemplate")?.content.firstElementChild;
+const linkShippedOrdersButton = document.querySelector("#linkShippedOrdersButton");
 const splitInboundOrdersButton = document.querySelector("#splitInboundOrdersButton");
 const inboundOrderSplit = window.SeungjinInboundOrderSplit?.create({
   dialog: document.querySelector("#inboundOrderSplitDialog"),
   request: requestApi,
   onSaved: applyInboundOrderSplit
+});
+const shippedBoxOrderLink = window.SeungjinShippedBoxOrderLink?.create({
+  dialog: document.querySelector("#shippedBoxOrderLinkDialog"),
+  request: requestApi,
+  onSaved: applyShippedBoxOrderLinks
 });
 const inboundProductChangeDialog = document.querySelector("#inboundProductChangeDialog");
 const inboundProductChangeOrder = document.querySelector("#inboundProductChangeOrder");
@@ -2793,6 +2799,19 @@ editInboundFromDetailButton?.addEventListener("click", openDetailInboundEdit);
 changeInboundProductButton?.addEventListener("click", openInboundProductChangePicker);
 splitInboundOrdersButton?.addEventListener("click", () => {
   if (state.activeDetailInboundRecord) void inboundOrderSplit.open(state.activeDetailInboundRecord);
+});
+linkShippedOrdersButton?.addEventListener("click", () => {
+  const sourceRecord = state.activeDetailInboundSource === "shipping"
+    ? state.activeShippingDetailItem
+    : state.activeDetailInboundRecord;
+  const managementId = state.activeDetailInboundId || sourceRecord?.managementId || "";
+  const productId = state.activeDetailInboundProductId || sourceRecord?.productId || "";
+  if (!managementId || !productId || !shippedBoxOrderLink) return;
+  void shippedBoxOrderLink.open({
+    managementId,
+    productId,
+    productName: sourceRecord?.productName || ""
+  });
 });
 document.querySelector("#inboundProductChangeForm")?.addEventListener("submit", saveInboundProductChange);
 document.querySelector("#cancelInboundProductChange")?.addEventListener("click", () => inboundProductChangeDialog.close());
@@ -13147,6 +13166,11 @@ function openShippingDetail(item) {
     inventoryAuditFromDetailButton.hidden = true;
   }
   if (inventoryDiscardFromDetailButton) inventoryDiscardFromDetailButton.hidden = true;
+  if (splitInboundOrdersButton) splitInboundOrdersButton.hidden = true;
+  if (linkShippedOrdersButton) {
+    linkShippedOrdersButton.hidden = !hasNormalShippedBoxesForInbound(item.managementId, item.productId, item)
+      || !shippedBoxOrderLink || !window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks");
+  }
   inboundDetailModal.classList.remove("is-editing");
   renderShippingDetail(item);
   inboundDetailModal.hidden = false;
@@ -14710,9 +14734,55 @@ function applyInboundOrderSplit(result, { managementId, productId }) {
     state.activeDetailInboundRecord = saved[0];
     renderInboundDetail(saved[0]);
   }
-  showToast(`입고를 ${saved.length}건의 발주로 나눴습니다.`);
+  showToast(`입고를 ${saved.length}건으로 나눴습니다.`);
   void refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeInventory: state.inventoryLoaded })
     .catch(() => showToast("분할은 저장됐습니다. 목록을 새로고침해 주세요."));
+}
+
+function hasNormalShippedBoxesForInbound(managementId, productId, fallbackRecord = null) {
+  const invRecord = getInventoryRecordByManagementId(managementId, productId);
+  const shippedBoxes = Array.isArray(invRecord?.shippedShippingBoxes)
+    ? invRecord.shippedShippingBoxes
+    : Array.isArray(fallbackRecord?.shippedShippingBoxes)
+      ? fallbackRecord.shippedShippingBoxes
+      : null;
+  if (shippedBoxes) {
+    return shippedBoxes.some((box) => {
+      const status = normalizeInventoryStockStatus(box.rawStatus || box.status);
+      const shippingType = String(box.shippingType || "").replace(/\s+/g, "");
+      const quantity = parseShippingSettlementNumber(box.quantity || "");
+      return status === "출고완료" && quantity > 0 && (!shippingType || shippingType === "-" || shippingType === "정상출고");
+    });
+  }
+  return false;
+}
+
+function applyShippedBoxOrderLinks(result, { managementId, productId }) {
+  state.inventoryMutationRevision = (Number(state.inventoryMutationRevision) || 0) + 1;
+  state.purchaseOrderMutationRevision = (Number(state.purchaseOrderMutationRevision) || 0) + 1;
+  const base = state.inventoryDashboardSnapshot;
+  if (base && window.SeungjinInventoryIncremental && Array.isArray(result?.savedInventoryRows)
+    && Number(base.stateVersion) <= Number(result.stateVersion)) {
+    applyInventoryDashboardResult(window.SeungjinInventoryIncremental.merge(base, {
+      inventoryDelta: { fromVersion: Number(base.stateVersion), managementKeys: [`${managementId}\u0000${productId}`] },
+      rows: result.savedInventoryRows,
+      stateVersion: base.stateVersion,
+      qrStatusVersion: base.qrStatusVersion
+    }));
+  }
+  showToast(`기 출고된 ${formatNumber(result?.updatedBoxRows || 0)}박스의 연결 발주를 저장했습니다.`);
+  void Promise.all([loadPurchaseOrders(), loadInventoryDashboard(false)]).then(() => {
+    if (inboundDetailModal?.hidden !== false || state.activeDetailInboundId !== managementId || state.activeDetailInboundProductId !== productId) return;
+    const refreshed = getInventoryRecordByManagementId(managementId, productId);
+    if (!refreshed) return;
+    if (state.activeDetailInboundSource === "shipping") {
+      state.activeShippingDetailItem = refreshed;
+      renderShippingDetail(refreshed);
+    } else if (state.activeDetailInboundSource === "inventory" && !inboundDetailModal.classList.contains("is-editing")) {
+      state.activeDetailInboundRecord = normalizeInboundDetailRecord(refreshed);
+      renderInboundDetail(state.activeDetailInboundRecord);
+    }
+  }).catch(() => showToast("발주 연결은 저장됐습니다. 목록을 새로고침해 주세요."));
 }
 
 function getInventoryRecordByManagementId(managementId, productId = "") {
@@ -14797,6 +14867,18 @@ function setInboundDetailMode(mode) {
   if (splitInboundOrdersButton) {
     splitInboundOrdersButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound"
       || !inboundOrderSplit || !window.SeungjinDataGateway?.canRead("getInboundOrderSplit");
+  }
+
+  if (linkShippedOrdersButton) {
+    const canReadLink = Boolean(shippedBoxOrderLink && window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks"));
+    const invRecord = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
+    const hasShipped = invRecord
+      ? hasNormalShippedBoxesForInbound(state.activeDetailInboundId, state.activeDetailInboundProductId, invRecord)
+      : state.activeDetailInboundSource === "inbound";
+    linkShippedOrdersButton.hidden = isEdit
+      || !["inbound", "inventory"].includes(state.activeDetailInboundSource)
+      || !canReadLink
+      || !hasShipped;
   }
 
   if (editInboundFromDetailButton) {
@@ -15704,9 +15786,11 @@ function parseAttachmentUrls(value) {
 
 function renderInboundEditPurchaseOrderOptions(inbound) {
   const currentPurchaseOrderId = String(inbound.purchaseOrderId || "").trim();
+  const hasShipped = hasNormalShippedBoxesForInbound(inbound.managementId, inbound.productId, inbound)
+    || /출고/.test(String(inbound.stockStatus || inbound.status || ""));
   const editablePurchaseOrders = state.purchaseOrders.filter((order) => (
     order.productId === inbound.productId
-    && (order.purchaseOrderId === currentPurchaseOrderId || !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)))
+    && (order.purchaseOrderId === currentPurchaseOrderId || !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)) || (hasShipped && getPurchaseOrderDisplayStatus(order) !== "취소"))
   ));
   if (currentPurchaseOrderId && !editablePurchaseOrders.some((order) => order.purchaseOrderId === currentPurchaseOrderId)) {
     editablePurchaseOrders.unshift({
@@ -16196,7 +16280,25 @@ async function saveInboundEdit() {
       closeInboundDetailModal();
     }
 
-    showToast("입고 내역이 수정되었습니다.");
+    const shippedSummary = result?.shippedBoxSummary;
+    if (result?.purchaseOrderChanged && shippedSummary?.total > 0) {
+      if (shippedSummary.needsReview > 0 && shippedBoxOrderLink && window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks")) {
+        showToast("입고 발주를 변경했습니다. 기 출고된 박스의 발주 연결을 확인해주세요.");
+        void shippedBoxOrderLink.open({
+          managementId: payload.managementId,
+          productId: payload.productId,
+          productName: payload.productName || detailInbound?.productName || "",
+          suggestedOrderId: payload.purchaseOrderId,
+          introMessage: "입고 발주가 변경되었습니다. 기 출고된 박스의 연결 발주를 확인한 뒤 저장해주세요."
+        });
+      } else if (payload.purchaseOrderId && shippedSummary.autoLinkedToOrder > 0) {
+        showToast(`입고 발주를 변경했고, 기 출고된 ${formatNumber(shippedSummary.autoLinkedToOrder)}박스가 해당 발주 출고로 반영되었습니다.`);
+      } else {
+        showToast("입고 내역이 수정되었습니다.");
+      }
+    } else {
+      showToast("입고 내역이 수정되었습니다.");
+    }
   } catch (error) {
     showToast(saved ? "수정은 저장됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 내역 수정에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {

@@ -12,6 +12,8 @@
     const cancel = query("[data-split-cancel]");
     const save = query("[data-split-save]");
     const format = new Intl.NumberFormat("ko-KR");
+    const UNLINKED_ORDER = "__UNLINKED__";
+    const UNLINKED_LABEL = "미등록 (발주 미연결)";
     let active;
 
     function drawAssignments() {
@@ -36,8 +38,11 @@
         assignedGroups.set(assigned, group);
       }
       const orderGroups = [...assignedGroups.values()].sort((a, b) =>
-        Number(b.purchaseOrderId === active.currentOrderId) - Number(a.purchaseOrderId === active.currentOrderId));
-      active.groups = orderGroups.map(({ purchaseOrderId, boxIds }) => ({ purchaseOrderId, boxIds }));
+        Number(b.purchaseOrderId === active.currentOrderKey) - Number(a.purchaseOrderId === active.currentOrderKey));
+      active.groups = orderGroups.map(({ purchaseOrderId, boxIds }) => ({
+        purchaseOrderId: purchaseOrderId === UNLINKED_ORDER ? "" : purchaseOrderId,
+        boxIds
+      }));
       totals.replaceChildren(...orderGroups.map(group => {
         const item = document.createElement("li");
         item.textContent = `${orderNames.get(group.purchaseOrderId) || "미배정"} · ${format.format(group.boxIds.length)} box · ${format.format(group.quantity)} EA`;
@@ -59,12 +64,18 @@
       try {
         const { revision, boxes, orders, currentOrderId } = await request("getInboundOrderSplit", { managementId, productId });
         if (active !== current || !dialog.open) return;
-        if (orders.length < 2) {
-          status.textContent = "이 제품에 연결할 수 있는 발주가 두 건 이상 있어야 합니다.";
+        if (orders.length < 1) {
+          status.textContent = "이 제품에 연결할 수 있는 발주가 한 건 이상 있어야 합니다.";
           return;
         }
-        const orderNames = new Map(orders.map(order => [order.id, [order.name, order.variant].filter(Boolean).join(" · ")]));
-        const initial = orderNames.has(currentOrderId) ? currentOrderId : "";
+        const orderNames = new Map([
+          [UNLINKED_ORDER, UNLINKED_LABEL],
+          ...orders.map(order => [order.id, [order.name, order.variant].filter(Boolean).join(" · ")])
+        ]);
+        const currentOrderKey = currentOrderId
+          ? (orderNames.has(currentOrderId) ? currentOrderId : "")
+          : UNLINKED_ORDER;
+        const initial = currentOrderKey;
         const rows = new Map();
         body.replaceChildren(...boxes.map(box => {
           const row = document.createElement("tr");
@@ -84,10 +95,14 @@
           });
           return row;
         }));
-        orderPicker.replaceChildren(new Option("발주 선택", ""), ...orders.map(order =>
-          new Option([orderNames.get(order.id), order.dueDate, `${format.format(order.quantity)} EA`].filter(Boolean).join(" · "), order.id)));
+        orderPicker.replaceChildren(
+          new Option("발주 선택", ""),
+          new Option(UNLINKED_LABEL, UNLINKED_ORDER),
+          ...orders.map(order =>
+            new Option([orderNames.get(order.id), order.dueDate, `${format.format(order.quantity)} EA`].filter(Boolean).join(" · "), order.id))
+        );
         Object.assign(current, {
-          revision, boxes, rows, orderNames, currentOrderId, selected: new Set(),
+          revision, boxes, rows, orderNames, currentOrderId, currentOrderKey, selected: new Set(),
           assignments: new Map(boxes.map(box => [box.id, initial]))
         });
         const hasLockedBoxes = boxes.some(box => box.locked);

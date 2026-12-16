@@ -11,6 +11,7 @@ import {
   getAdditionalProductionSources,
   getInboundOrderSplitPreview,
   getInboundProductCorrectionImpact,
+  getShippedBoxOrderLinks,
   isInboundCancelledBox,
   matchesInventoryBoxQrIdentity,
   ShippingStateConflict,
@@ -580,6 +581,34 @@ async function loadShippingMutationState(payload: JsonRecord) {
   };
 }
 
+async function loadShippedBoxOrderLinksState(payload: JsonRecord, previewOnly = false) {
+  const { query, managementId, productId } = buildInboundQrFilters(payload);
+  const productFilter = `product_id=eq.${encodeURIComponent(productId)}`;
+  const version = previewOnly ? 0 : await loadStateVersion();
+  const [products, inbounds, orders, records, boxes] = await Promise.all([
+    databaseRows(`dev_products?${productFilter}&select=product_id,data`),
+    databaseRows(`dev_inbounds?${query}&select=management_id,data,updated_at&order=record_key`),
+    databaseRows(`dev_purchase_orders?${productFilter}&select=data&order=updated_at.desc,purchase_order_id`),
+    databaseRows(`dev_inventory_records?${query}&select=record_key,storage,data`),
+    databaseRows(`dev_inventory_boxes?${query}&select=box_id,management_id,product_id,storage,box_number,data,updated_at&order=box_id`)
+  ]);
+  const target = inbounds.find((row) => row.management_id === managementId);
+  const revision = await sha256(JSON.stringify([
+    target?.updated_at,
+    (target?.data as JsonRecord | undefined)?.purchaseOrderId || "",
+    boxes.map((box) => [box.box_id, box.updated_at])
+  ]));
+  return {
+    version,
+    products: products.map((row) => row.data),
+    inbounds: inbounds.map((row) => row.data),
+    orders: orders.map((row) => row.data),
+    records: mapInventoryRecordRows(records),
+    boxes: mapInventoryBoxRows(boxes),
+    shippedBoxOrderLinksRevision: revision
+  };
+}
+
 async function loadReassignCommonShippingOrderState(payload: JsonRecord) {
   const boxId = String(payload.boxId || "").trim();
   const productId = String(payload.productId || "").trim();
@@ -690,6 +719,9 @@ async function loadCanonicalState(action: string, payload: JsonRecord) {
   if (action === "reassignCommonContainerShippingOrder") {
     return loadReassignCommonShippingOrderState(payload);
   }
+  if (action === "linkShippedBoxesToOrder") {
+    return loadShippedBoxOrderLinksState(payload);
+  }
   return loadFullCanonicalState();
 }
 
@@ -754,7 +786,7 @@ async function commitCanonicalMutation(action: string, payload: JsonRecord, outb
         readMs:Math.round(readFinished-readStarted),commitMs:Math.round(Date.now()-commitStarted)
       }));
       const savedRecord = payload.returnSavedRecord === true ? savedRegistrationRecord(action, mutation.changes, mutation.result) : undefined;
-      const savedInventoryRows = ["updateInbound", "changeInboundProduct"].includes(action) && payload.returnInventoryRows === true
+      const savedInventoryRows = ["updateInbound", "changeInboundProduct", "linkShippedBoxesToOrder"].includes(action) && payload.returnInventoryRows === true
         ? buildInventoryDashboard(
           mutation.state.records.filter(row => row.managementId === payload.managementId && row.productId === payload.productId),
           mutation.state.boxes.filter(box => box.managementId === payload.managementId && box.productId === payload.productId),
@@ -1177,7 +1209,9 @@ async function syncInboundInventoryBackup(item: JsonRecord) {
   const quotedIds = (ids: string[]) => encodeURIComponent(`(${ids.map(id => JSON.stringify(id)).join(",")})`);
   const filter = `management_id=in.${quotedIds(managementIds)}`;
   // The backup endpoint replaces everything within the supplied key.
-  const includeSplitInbounds = item.action === "splitInboundOrders" || canonical?.preservedSplitBoxes;
+  const includeSplitInbounds = item.action === "splitInboundOrders"
+    || Boolean(canonical?.preservedSplitBoxes)
+    || Boolean(canonical?.preservedCanonicalBoxes);
   const [stockRows, boxRows, inboundRows, orderRows] = await Promise.all([
     databaseRows(`dev_inventory_records?${filter}&select=record_key,management_id,product_id,storage,data`),
     databaseRows(`dev_inventory_boxes?${filter}&select=box_id,management_id,product_id,storage,box_number,data`),
@@ -1219,8 +1253,11 @@ async function runNightlySheetSync() {
     try {
       replayItems = await Promise.all(items.map((item) => hydrateSheetOutboxItem(item)));
       const [item] = replayItems;
-      if (["cancelInboundBox", "changeInboundProduct", "splitInboundOrders"].includes(item.action)
-        || (item.action === "updateInbound" && (item.canonical_result as JsonRecord | undefined)?.preservedSplitBoxes)) {
+      if (["cancelInboundBox", "changeInboundProduct", "splitInboundOrders", "linkShippedBoxesToOrder"].includes(item.action)
+        || (item.action === "updateInbound" && (
+          (item.canonical_result as JsonRecord | undefined)?.preservedSplitBoxes
+          || (item.canonical_result as JsonRecord | undefined)?.preservedCanonicalBoxes
+        ))) {
         await syncInboundInventoryBackup(item);
         results = [{ id: item.id, ok: true }];
       } else {
@@ -1529,6 +1566,32 @@ async function handleRequest(request: Request) {
     }
     const result = await commitCanonicalMutation(action, {
       managementId, productId, boxId, expectedQuantity, userName: session.user_payload.name
+    });
+    return jsonResponse(request, { ok: true, data: result });
+  }
+
+  if (action === "getShippedBoxOrderLinks" || action === "linkShippedBoxesToOrder") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 기 출고 박스 발주를 연결할 수 있습니다." }, 403);
+    }
+    const { managementId, productId, expectedRevision, links } = payload;
+    if (![managementId, productId].every((value) => typeof value === "string" && value.trim())) {
+      throw new ValidationError("기 출고 박스를 연결할 입고를 선택해주세요.");
+    }
+    const identity = { managementId: managementId.trim(), productId: productId.trim() };
+    if (action === "getShippedBoxOrderLinks") {
+      const state = await loadShippedBoxOrderLinksState(identity, true);
+      return jsonResponse(request, { ok: true, data: getShippedBoxOrderLinks(state, identity) });
+    }
+    if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[0-9a-f]{64}$/.test(expectedRevision))) {
+      throw new ValidationError("기 출고 발주 연결 창을 다시 열어주세요.");
+    }
+    const result = await commitCanonicalMutation(action, {
+      ...identity,
+      expectedRevision,
+      links,
+      returnInventoryRows: true,
+      userName: session.user_payload.name
     });
     return jsonResponse(request, { ok: true, data: result });
   }

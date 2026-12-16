@@ -26,23 +26,27 @@ export function extractBoxOrderAllocations(box) {
   const shippingType = normalized(box.shipping_type || box.shippingType);
   if (shippingType && shippingType !== "정상출고") return [];
   const allocations = box.shipping_allocations || box.shippingAllocations;
-  if (!Array.isArray(allocations) || !allocations.length) return [];
-  const rows = [];
-  for (const alloc of allocations) {
-    if (!alloc || typeof alloc !== "object") continue;
-    if (Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length) {
-      for (const entry of alloc.orderAllocations) {
-        const orderId = String(entry?.purchaseOrderId || "").trim();
-        const amount = quantity(entry?.quantity);
+  if (Array.isArray(allocations) && allocations.length) {
+    const rows = [];
+    for (const alloc of allocations) {
+      if (!alloc || typeof alloc !== "object") continue;
+      if (Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length) {
+        for (const entry of alloc.orderAllocations) {
+          const orderId = String(entry?.purchaseOrderId || "").trim();
+          const amount = quantity(entry?.quantity);
+          if (orderId && amount > 0) rows.push({ purchaseOrderId: orderId, quantity: amount });
+        }
+      } else {
+        const orderId = String(alloc.purchaseOrderId || "").trim();
+        const amount = quantity(alloc.quantity);
         if (orderId && amount > 0) rows.push({ purchaseOrderId: orderId, quantity: amount });
       }
-    } else {
-      const orderId = String(alloc.purchaseOrderId || "").trim();
-      const amount = quantity(alloc.quantity);
-      if (orderId && amount > 0) rows.push({ purchaseOrderId: orderId, quantity: amount });
     }
+    return rows;
   }
-  return rows;
+  const directOrderId = String(box.shipping_purchase_order_id || box.shippingPurchaseOrderId || "").trim();
+  const directAmount = quantity(box.quantity);
+  return directOrderId && directAmount > 0 ? [{ purchaseOrderId: directOrderId, quantity: directAmount }] : [];
 }
 
 export function totalShippedByOrder(boxes) {
@@ -66,8 +70,9 @@ export function totalShippedByProduct(boxes) {
     if (!box.box_id || seen.has(box.box_id)) continue;
     seen.add(box.box_id);
     if (normalized(box.raw_status || box.status) !== "출고완료") continue;
-    const shippingType = normalized(box.shipping_type);
+    const shippingType = normalized(box.shipping_type || box.shippingType);
     if (shippingType && shippingType !== "정상출고") continue;
+    if (String(box.shipping_order_override || box.shippingOrderOverride || "").trim() === "unlinked") continue;
     if (extractBoxOrderAllocations(box).length > 0) continue;
     const amount = quantity(box.quantity);
     if (!amount) continue;
@@ -198,7 +203,7 @@ async function readLinkedBoxes(databaseRows, managementIds) {
       const offset = cursor;
       cursor += 50;
       const ids = managementIds.slice(offset, offset + 50).map((id) => `"${String(id).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
-      boxes.push(...await databaseRows(`dev_inventory_boxes?management_id=in.(${encodeURIComponent(ids)})&select=box_id,management_id,product_id,quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType&order=box_id.asc`));
+      boxes.push(...await databaseRows(`dev_inventory_boxes?management_id=in.(${encodeURIComponent(ids)})&select=box_id,management_id,product_id,quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType,shipping_allocations:data->shippingAllocations,shipping_purchase_order_id:data->>shippingPurchaseOrderId,shipping_order_override:data->>shippingOrderOverride&order=box_id.asc`));
     }
   }));
   return boxes;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import {
-  applyMutation, buildInventoryDashboard, getInboundOrderSplitPreview, matchesInventoryBoxQrIdentity
+  applyMutation, buildInventoryDashboard, getInboundOrderSplitPreview, getShippedBoxOrderLinks, matchesInventoryBoxQrIdentity
 } from "../supabase/functions/seungjin-dev-gateway/state-engine.js";
 import {
   buildOrderShippingLinks, summarizePurchaseOrderShipping
@@ -132,4 +132,179 @@ test("분할한 입고 수정을 해도 QR이 유지되고 추가 박스 ID가 �
     managementId, productId, requestId: "add-box-test", registrationMode: "boxes-only", boxQuantities: [20]
   }, locallyScoped, date);
   assert.deepEqual(added.result.boxIds, [key(5)]);
+});
+
+test("발주가 1건뿐일 때도 발주 1건과 미등록(미연결)으로 발주 나누기를 저장할 수 있다", () => {
+  const input = source();
+  input.orders = [input.orders[0]];
+  input.inbounds = [input.inbounds[0]];
+  Object.assign(input.boxes[2], { status: "출고완료", shippingType: "정상출고", shippingDate: "2026-12-08" });
+  Object.assign(input.boxes[3], { status: "출고완료", shippingType: "정상출고", shippingDate: "2026-12-08" });
+
+  const splitGroups = [
+    { purchaseOrderId: "PO-1", boxIds: [key(1), key(3)] },
+    { purchaseOrderId: "", boxIds: [key(2), key(4)] }
+  ];
+  const { state, result } = applyMutation("splitInboundOrders", request(splitGroups), input, date);
+  assert.equal(result.savedInbounds.length, 2);
+  assert.equal(result.savedInbounds[0].purchaseOrderId, "PO-1");
+  assert.equal(result.savedInbounds[0].inboundTotalQuantity, "200 ea");
+  assert.equal(result.savedInbounds[1].purchaseOrderId, "");
+  assert.equal(result.savedInbounds[1].purchaseOrderRound, "");
+  assert.equal(result.savedInbounds[1].dueDate, "-");
+  assert.equal(result.savedInbounds[1].inboundTotalQuantity, "140 ea");
+  assert.equal(state.orders[0].accumulatedInboundQuantity, 200);
+  assert.deepEqual(result.affectedPurchaseOrderIds, ["PO-1"]);
+
+  const links = buildOrderShippingLinks(state.orders, state.inbounds.map(row => ({
+    management_id: row.managementId, product_id: row.productId, purchase_order_id: row.purchaseOrderId
+  })));
+  const shipments = state.boxes.map(box => ({
+    ...box, box_id: box.boxId, management_id: box.managementId, product_id: box.productId
+  }));
+  assert.deepEqual(summarizePurchaseOrderShipping(state.orders, links, shipments)
+    .map(order => order.accumulatedShippingQuantity), [100]);
+
+  // 중복 미등록 그룹은 거절한다.
+  assert.throws(() => applyMutation("splitInboundOrders", request([
+    { purchaseOrderId: "", boxIds: [key(1), key(2)] },
+    { purchaseOrderId: "", boxIds: [key(3), key(4)] }
+  ]), input, date), /중복 없이/);
+
+  // 원래 미등록 입고의 출고대기 박스는 미등록 그룹(index 0)에 유지하고 나머지를 PO-1로 나눌 수 있다.
+  const unlinkedSource = source();
+  unlinkedSource.orders = [{ ...unlinkedSource.orders[0], accumulatedInboundQuantity: 0 }];
+  unlinkedSource.inbounds = [{ ...unlinkedSource.inbounds[0], purchaseOrderId: "", purchaseOrderRound: "" }];
+  unlinkedSource.records[0].purchaseOrderId = "";
+  unlinkedSource.boxes[0].status = "출고대기(검수완료)";
+  const fromUnlinked = applyMutation("splitInboundOrders", request([
+    { purchaseOrderId: "", boxIds: [key(1)] },
+    { purchaseOrderId: "PO-1", boxIds: [key(2), key(3), key(4)] }
+  ]), unlinkedSource, date);
+  assert.equal(fromUnlinked.result.savedInbounds[0].purchaseOrderId, "");
+  assert.equal(fromUnlinked.result.savedInbounds[1].purchaseOrderId, "PO-1");
+  assert.equal(fromUnlinked.state.orders[0].accumulatedInboundQuantity, 240);
+});
+
+test("공용용기 부분출고 행이 있어도 입고 수정에서 발주 변경이 가능하고 기 출고 박스를 발주별로 연결할 수 있다", () => {
+  const commonProductId = "JH-0003";
+  const commonMgmtId = "IN-261204-JH-0003-001";
+  const inboundRow = {
+    managementId: commonMgmtId, productId: commonProductId, productName: "스틱 용기",
+    inboundDate: "2026-12-04", inboundTime: "10:00", inboundType: "정상입고",
+    storage: "A-1", clientName: "(주)정훈", purchaseOrderId: "", purchaseOrderRound: "",
+    boxQuantity: "1,000 ea", inboundBoxCount: "2 box", remainQuantity: "500 ea",
+    remainderQuantities: [500], boxTotalCount: "3 box", inboundTotalQuantity: "2,500 ea",
+    inspectionQuantity: "100 ea", defectQuantity: "0 ea", defectRate: "0%", defectReason: "양호"
+  };
+  const state = {
+    shippedBoxOrderLinksRevision: "rev-1",
+    products: [{
+      productId: commonProductId, productName: "스틱 용기", finalProcess: "1도", trayQuantity: 50,
+      isCommonContainer: true, shippingProductNames: ["#01피치", "#02로즈"]
+    }],
+    orders: [
+      { purchaseOrderId: "PO-A", productId: commonProductId, shippingProductName: "#01피치", orderRound: "1차", totalOrderQuantity: 5000, status: "진행 중", storedStatus: "진행 중" },
+      { purchaseOrderId: "PO-B", productId: commonProductId, shippingProductName: "#02로즈", orderRound: "2차", totalOrderQuantity: 5000, status: "진행 중", storedStatus: "진행 중" }
+    ],
+    inbounds: [structuredClone(inboundRow)],
+    records: [{ ...structuredClone(inboundRow), recordKey: `${commonMgmtId}|${commonProductId}|A-1`, stockStatus: "출고완료" }],
+    boxes: [
+      // Legacy shipped box without shippingAllocations
+      { boxId: `${commonMgmtId}-B001`, managementId: commonMgmtId, productId: commonProductId, number: 1, quantity: 1000, status: "출고완료", rawStatus: "출고완료", shippingType: "정상출고", shippingDate: "2026-12-04", storage: "A-1" },
+      // Exhausted common-container source box + child shipment box
+      { boxId: `${commonMgmtId}-B002`, managementId: commonMgmtId, productId: commonProductId, number: 2, quantity: 0, status: "보관", rawStatus: "보관", commonContainerSource: true, storage: "A-1", commonContainerShippingHistory: [{ action: "출고완료" }] },
+      { boxId: `${commonMgmtId}-B003`, managementId: commonMgmtId, productId: commonProductId, number: 3, quantity: 500, status: "보관", rawStatus: "보관", storage: "A-1" },
+      {
+        boxId: `${commonMgmtId}-B002-S-1`, managementId: commonMgmtId, productId: commonProductId, number: 4,
+        sourceBoxId: `${commonMgmtId}-B002`, sourceBoxNumber: 2, quantity: 1000,
+        status: "출고완료", rawStatus: "출고완료", shippingType: "정상출고", shippingDate: "2026-12-08", storage: "A-1",
+        shippingAllocations: [{ productName: "#01피치", quantity: 1000, purchaseOrderId: "PO-A", purchaseOrderRound: "1차", orderAllocations: [{ purchaseOrderId: "PO-A", orderRound: "1차", quantity: 1000 }] }]
+      }
+    ]
+  };
+
+  // Previously threw INBOUND_BOX_CONFIGURATION_CONFLICT because boxes.length (4) !== 3.
+  const updated = applyMutation("updateInbound", {
+    ...inboundRow,
+    purchaseOrderId: "PO-A",
+    boxQuantity: 1000,
+    inboundBoxCount: 2,
+    remainQuantity: 500,
+    remainderQuantities: [500],
+    inspectionQuantity: 100,
+    defectQuantity: 0,
+    stockStatus: "일부 출고"
+  }, state, date);
+  assert.equal(updated.result.purchaseOrderChanged, true);
+  assert.equal(updated.result.purchaseOrderId, "PO-A");
+  assert.equal(updated.result.shippedBoxSummary.total, 2);
+  assert.equal(updated.result.shippedBoxSummary.needsReview, 1);
+  assert.equal(updated.state.boxes.length, 4);
+
+  // Preview and link legacy box B001 to PO-B, keep B002-S-1 on PO-A.
+  const preview = getShippedBoxOrderLinks(updated.state, { managementId: commonMgmtId, productId: commonProductId });
+  assert.equal(preview.items.length, 2);
+  assert.equal(preview.items[0].boxId, `${commonMgmtId}-B001`);
+  assert.equal(preview.items[0].followsInboundOrder, true);
+  assert.equal(preview.items[1].boxId, `${commonMgmtId}-B002-S-1`);
+  assert.equal(preview.items[1].currentOrderId, "PO-A");
+
+  const linked = applyMutation("linkShippedBoxesToOrder", {
+    managementId: commonMgmtId,
+    productId: commonProductId,
+    expectedRevision: "rev-1",
+    links: [
+      { boxId: `${commonMgmtId}-B001`, allocationIndex: null, purchaseOrderId: "PO-B" },
+      { boxId: `${commonMgmtId}-B002-S-1`, allocationIndex: 0, purchaseOrderId: "" }
+    ]
+  }, updated.state, date);
+  assert.equal(linked.result.updatedBoxRows, 2);
+
+  const linksMap = buildOrderShippingLinks(linked.state.orders, linked.state.inbounds.map(row => ({
+    management_id: row.managementId, product_id: row.productId, purchase_order_id: row.purchaseOrderId
+  })));
+  const shippedSummary = summarizePurchaseOrderShipping(
+    linked.state.orders,
+    linksMap,
+    linked.state.boxes.map(box => ({ ...box, box_id: box.boxId, management_id: box.managementId, product_id: box.productId }))
+  );
+  // B001 (1000) -> PO-B; B002-S-1 (1000) -> unlinked (must NOT fall back to inbound PO-A!).
+  assert.deepEqual(shippedSummary.map(order => [order.purchaseOrderId, order.accumulatedShippingQuantity]), [
+    ["PO-A", 0],
+    ["PO-B", 1000]
+  ]);
+});
+
+test("일반 제품 기 출고 박스를 발주별 연결·미연결해도 이중 집계 없이 정확히 반영된다", () => {
+  const input = source();
+  input.shippedBoxOrderLinksRevision = "rev-norm";
+  input.boxes.forEach((box) => Object.assign(box, { status: "출고완료", rawStatus: "출고완료", shippingType: "정상출고", shippingDate: "2026-12-08" }));
+
+  const linked = applyMutation("linkShippedBoxesToOrder", {
+    managementId,
+    productId,
+    expectedRevision: "rev-norm",
+    links: [
+      { boxId: key(2), allocationIndex: null, purchaseOrderId: "PO-2" },
+      { boxId: key(3), allocationIndex: null, purchaseOrderId: "" }
+    ]
+  }, input, date);
+  // Box 1 (100) + Box 4 (40) follow inbound PO-1; Box 2 (100) -> PO-2; Box 3 (100) -> unlinked.
+  const linksMap = buildOrderShippingLinks(linked.state.orders, linked.state.inbounds.map(row => ({
+    management_id: row.managementId, product_id: row.productId, purchase_order_id: row.purchaseOrderId
+  })));
+  const summary = summarizePurchaseOrderShipping(
+    linked.state.orders,
+    linksMap,
+    linked.state.boxes.map(box => ({ ...box, box_id: box.boxId, management_id: box.managementId, product_id: box.productId }))
+  );
+  assert.deepEqual(summary.map(order => [order.purchaseOrderId, order.accumulatedShippingQuantity]), [
+    ["PO-1", 140],
+    ["PO-2", 100],
+    ["PO-3", 0]
+  ]);
+  assert.throws(() => applyMutation("linkShippedBoxesToOrder", {
+    managementId, productId, expectedRevision: "stale", links: [{ boxId: key(1), purchaseOrderId: "PO-2" }]
+  }, linked.state, date), /변경되었습니다/);
 });

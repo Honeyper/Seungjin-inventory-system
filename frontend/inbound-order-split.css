@@ -7,6 +7,10 @@
   gap: 0.65rem;
   margin-bottom: 0.7rem;
 }
+.inbound-split-controls select {
+  appearance: none;
+  -webkit-appearance: none;
+}
 
 .inbound-split-table { max-height: 20rem; overflow: auto; border: 1px solid var(--line); border-radius: 0.5rem; }
 .inbound-split-table table { width: 100%; border-collapse: separate; border-spacing: 0; }
@@ -18,6 +22,41 @@
 
 .inbound-split-totals { margin: 0.75rem 0 0; padding-inline-start: 1.35rem; }
 .inbound-split-totals li + li { margin-top: 0.2rem; }
+
+.shipped-box-order-link-dialog { width: min(52rem, calc(100% - 2rem)); }
+.shipped-box-order-link-dialog .inbound-split-table td:nth-child(3),
+.shipped-box-order-link-dialog .inbound-split-table td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shipped-box-order-link-dialog .inbound-split-table tr.is-changed td { background: #f8fbff; }
+.shipped-link-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #164081;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid #d7e5ff;
+}
+.shipped-link-pill.is-unlinked {
+  background: #f4f6f9;
+  color: #5b687c;
+  border-color: #dce3ec;
+}
+.shipped-link-pill.is-changed {
+  background: #e6f0ff;
+  color: #0f3b8c;
+  border-color: #93b8ff;
+}
+.shipped-link-changed-tag,
+.shipped-link-follow-tag {
+  margin-left: 0.35rem;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.shipped-link-changed-tag { color: #2563eb; }
+.shipped-link-follow-tag { color: #64748b; }
 
 @media (max-width: 540px) {
   .inbound-split-controls { grid-template-columns: minmax(0, 1fr); }
