@@ -410,7 +410,7 @@ async function loadShippingMutationState(payload: JsonRecord) {
   const version = await loadStateVersion();
 
   const encodedScopeValue = encodeURIComponent(scopeValue);
-  const needsProductDefinition = needsProductScope || ["출고대기", "출고완료"].includes(status);
+  const needsProductDefinition = needsProductScope || ["출고대기", "출고완료", "수량출고"].includes(status);
   const productRowsPromise = needsProductDefinition && productId
     ? databaseRows(`dev_products?product_id=eq.${encodeURIComponent(productId)}&select=product_id,data`)
     : Promise.resolve([] as JsonRecord[]);
@@ -420,11 +420,16 @@ async function loadShippingMutationState(payload: JsonRecord) {
     databaseRows(`dev_inventory_boxes?${scopeColumn}=eq.${encodedScopeValue}&select=box_id,management_id,product_id,storage,box_number,data`)
   ]);
 
+  const shippingOrder = payload.shippingOrderId && ["수량출고", "출고완료"].includes(status)
+    ? (await readPurchaseOrdersWithShipping(databaseRows)).purchaseOrders
+        .find((order: JsonRecord) => order.purchaseOrderId === payload.shippingOrderId)
+    : undefined;
   return {
     version,
     // Management-scoped reads must not recalculate product-wide inbound totals.
     products: needsProductScope ? productRows.map((row) => row.data) : [],
     shippingProductReferences: productRows.map((row) => row.data),
+    shippingOrder,
     orders: [],
     inbounds: [],
     records: mapInventoryRecordRows(recordRows),

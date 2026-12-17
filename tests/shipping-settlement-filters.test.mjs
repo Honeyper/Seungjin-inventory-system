@@ -50,7 +50,8 @@ function runtime(rows = [
   });
   // Execute the real frontend functions without application startup or API requests.
   const names = ["getShippingSourceRows", "getShippingRows", "syncShippingFilterState", "getShippingFilterValue",
-    "getEffectiveShippingStatus", "isShippingInspected", "getShippingInspectionFilterValue", "getShippingStatusFilterValue",
+    "getEffectiveShippingStatus", "getShippingSpecialStatuses", "isNormalShippingBox", "isTransferredShippingBox",
+    "isTakenOutShippingBox", "shippingLedgerItems", "isShippingInspected", "getShippingInspectionFilterValue", "getShippingStatusFilterValue",
     "getCompletedShippingTypeLabel", "renderPlainShippingStatus", "normalizeInventoryStockStatus", "normalizeSearchText",
     "readShippingBoxDrafts", "compareShippingRows", "getShippingDateTimeTimestamp", "toDateInputValue", "toTimeInputValue",
     "normalizeEditableValue", "getShippingSettlementSourceRows", "getShippingSettlementItems", "getShippingSettlementBoxItems",
@@ -203,4 +204,27 @@ test("박스 상세가 없는 출고대기 행은 집계된 박스 수를 사용
   const app = runtime([row("LEGACY", [], {stockStatus: "출고대기", currentBoxCount: 12,
     shippingInspectionDate: today, currentTotalQuantity: 1200})]);
   assert.equal(summary(app).pendingBoxes, "12");
+});
+
+test("결산은 무불량 검사도 포함해 출고분 전체 검수 수량으로 불량률을 계산한다", () => {
+  const app = runtime([
+    row("A", [box("출고완료", 500), box("출고완료", 250)]),
+    row("B", [box("출고완료", 800, today, {inspectionQuantity:150, defectQuantity:0, defectRate:0})])
+  ]);
+  assert.deepEqual(summary(app), {totalQuantity:"1,550", totalBoxes:"3", pendingBoxes:"0", defectQuantity:"2", defectRate:"1"});
+});
+
+test("같은 건의 이관·반출·재고조정과 정상 출고를 구분하고 상태별 검색을 지원한다", () => {
+  const app = runtime([row("MIX", [
+    box("출고완료",100),box("출고완료",200,today,{shippingType:"이관(외주)"}),
+    box("출고완료",300,today,{shippingType:"반출"}),box("출고완료",400,today,{shippingType:"재고조정"}),
+    box("보류",50),box("출고대기",70),box("보관",30)
+  ])]);
+  assert.equal(summary(app).totalQuantity,"100");
+  const items = app.shippingLedgerItems(app.getShippingSettlementBoxItems());
+  assert.deepEqual(Array.from(items, x=>x.kind).sort(),["정상출고","이관","반출","보류","출고대기"].sort());
+  for (const status of ["이관","반출","재고조정","출고 보류","일부 출고",ready]) {
+    app.shippingStatusFilter.value = status;
+    assert.deepEqual(ids(app.getShippingRows()), ["MIX"], status);
+  }
 });

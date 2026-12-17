@@ -100,6 +100,12 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-17", title:"PC 출고관리와 잔량 확인", items:[
+    "출고 작업에서 박스와 출고 수량을 선택할 수 있습니다. 부분출고 후 남은 수량은 원래 QR에 유지됩니다.",
+    "마지막 정상 출고일부터 7일 이상 지난 잔량은 잔량 확인에서 볼 수 있습니다. 보관 재고로 분류한 박스는 제외됩니다.",
+    "박스별 보류·재검수, 출고 취소, 이관 복귀와 반출 재입고를 구분했습니다. 옮겨 담기와 재고 조정 기록도 확인할 수 있습니다.",
+    "결산에서 기간별 정상 출고 실적과 대기·보류·이관·반출 내역을 구분해 확인할 수 있습니다."
+  ] },
   { date:"2026-12-14", title:"입고 목록 정렬 버튼 정리", items:["차수, 최종공정, 잔량의 열 너비와 정렬 버튼 여백을 조정해 제목과 화살표가 한 줄에 들어갑니다."] },
   { date:"2026-12-14", title:"장기 보관 재고 기준 변경", items:["입고일로부터 6개월 이상 보관 중인 재고를 장기 보관으로 집계합니다."] },
   { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
@@ -772,6 +778,7 @@ const state = {
     key: "inboundDate",
     direction: "desc"
   },
+  shippingSection: "work",
   shippingListPeriodOnly: false,
   inboundPage: 1,
   inboundPageSize: 10,
@@ -2073,7 +2080,7 @@ shippingCancelForm?.addEventListener("submit", (event) => {
 });
 shippingCancelSelectAll?.addEventListener("change", () => {
   shippingCancelBoxList?.querySelectorAll('input[name="shippingCancelBox"]').forEach((input) => {
-    input.checked = Boolean(shippingCancelSelectAll.checked);
+    input.checked = !input.disabled && Boolean(shippingCancelSelectAll.checked);
   });
   syncShippingCancelBoxState();
 });
@@ -2095,7 +2102,8 @@ remainingInventorySelectAll?.addEventListener("change", () => {
   });
   syncRemainingInventoryBoxState();
 });
-remainingInventoryBoxList?.addEventListener("change", syncRemainingInventoryBoxState);
+remainingInventoryForm?.addEventListener("change", syncRemainingInventoryBoxState);
+remainingInventoryNote?.addEventListener("input", syncRemainingInventoryBoxState);
 remainingInventoryBoxList?.addEventListener("input", (event) => {
   if (event.target?.matches?.(".remaining-inventory-quantity-input")) {
     syncRemainingInventoryBoxState();
@@ -2110,12 +2118,9 @@ openShippingHoldGuidePhotoButton?.addEventListener("click", () => {
   }
 });
 reinspectFromHoldGuideButton?.addEventListener("click", () => {
-  const rowIndex = Number(reinspectFromHoldGuideButton.dataset.rowIndex);
-  const row = Number.isInteger(rowIndex) ? shippingTableBody?.rows[rowIndex] : null;
+  const row = state.heldShippingRow;
   closeShippingHoldGuideModal();
-  if (row) {
-    openShippingInspectionModal(row);
-  }
+  if (row) openShippingInspectionModal(row, true);
 });
 shippingInspectionForm?.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -2147,7 +2152,7 @@ transferReturnSelectAll?.addEventListener("change", () => {
   });
   syncTransferReturnBoxState();
 });
-transferReturnBoxList?.addEventListener("change", syncTransferReturnBoxState);
+transferReturnForm?.addEventListener("change", syncTransferReturnBoxState);
 shippingSettlementStartDate?.addEventListener("change", () => {
   normalizeShippingSettlementDateRange("start");
   refreshShippingListForSettlementPeriod();
@@ -2157,7 +2162,7 @@ shippingSettlementEndDate?.addEventListener("change", () => {
   refreshShippingListForSettlementPeriod();
 });
 shippingSettlementTodayButton?.addEventListener("click", () => {
-  const today = getLocalDateInputValue();
+  const today = shippingTodayKst();
   if (shippingSettlementStartDate) {
     shippingSettlementStartDate.value = today;
   }
@@ -2165,6 +2170,22 @@ shippingSettlementTodayButton?.addEventListener("click", () => {
     shippingSettlementEndDate.value = today;
   }
   refreshShippingListForSettlementPeriod();
+});
+document.querySelectorAll("[data-ship-range]").forEach(button => {
+  button.addEventListener("click", () => {
+    const today = shippingTodayKst();
+    shippingSettlementStartDate.value = button.dataset.shipRange === "week"
+      ? new Date(Date.parse(today) - 6 * 86400000).toISOString().slice(0,10)
+      : today.slice(0,8) + "01";
+    shippingSettlementEndDate.value = today;
+    refreshShippingListForSettlementPeriod();
+  });
+});
+document.querySelector("#shipLedgerChoices")?.addEventListener("click", event => {
+  if (!event.target.matches("button")) return;
+  state.shippingLedgerType = event.target.textContent;
+  state.shippingPage = 1;
+  renderShippingTable();
 });
 shippingPeriodListOnly?.addEventListener("change", () => {
   state.shippingListPeriodOnly = Boolean(shippingPeriodListOnly.checked);
@@ -2204,25 +2225,16 @@ editShippingCompletionShipperButton?.addEventListener("click", () => {
     Boolean(shippingCompletionShipper?.disabled)
   );
 });
-shippingCompletionType?.addEventListener("change", syncShippingTransferCompanyField);
+shippingCompletionType?.addEventListener("change", () => {
+  syncShippingTransferCompanyField();
+  syncShippingCompletionBoxState();
+});
 shippingInspectionDefectQuantity?.addEventListener("input", updateShippingInspectionDefectRate);
 shippingInspectionSelectAllBoxes?.addEventListener("change", () => {
   setShippingInspectionBoxSelection(Boolean(shippingInspectionSelectAllBoxes.checked));
 });
 shippingInspectionBoxList?.addEventListener("change", () => {
   syncShippingInspectionBoxState();
-});
-shippingInspectionBoxList?.addEventListener("input", (event) => {
-  if (event.target?.matches?.(".shipping-box-quantity-input")) {
-    const card = event.target.closest(".shipping-box-check-card");
-    const checkbox = card?.querySelector('input[name="shippingInspectionBox"]');
-    const quantity = Math.max(0, Math.round(parseShippingSettlementNumber(event.target.value || "")));
-
-    if (checkbox) {
-      checkbox.dataset.quantity = String(quantity);
-    }
-    syncShippingInspectionBoxState();
-  }
 });
 shippingCompletionBoxList?.addEventListener("change", () => {
   syncShippingCompletionBoxState();
@@ -2246,6 +2258,10 @@ shippingTable?.addEventListener("click", (event) => {
 });
 
 function handleShippingAction(row, action, button) {
+  if (action === "reinspect") return openShippingInspectionModal(row, true);
+  if (action === "restore" || action === "unclassify") return openRemainingInventoryModal(row, action);
+  if (action === "repack") return openShippingRepack(row);
+  if (action === "changes") return openShippingChanges(row);
   if (action === "inspect") {
     openShippingInspectionModal(row);
     return;
@@ -2511,6 +2527,22 @@ shippingSortDirection?.addEventListener("click", () => {
   state.shippingPage = 1;
   renderShippingTable();
 });
+document.querySelectorAll("[data-ship-section]").forEach(button => {
+  button.addEventListener("click", () => {
+    closeShippingRowActionMenu();
+    state.shippingSection = button.dataset.shipSection;
+    resetShippingFilters();
+    renderShippingTable();
+  });
+});
+let shippingDay = shippingTodayKst();
+window.setInterval(() => {
+  if (shippingDay !== shippingTodayKst()) {
+    shippingDay = shippingTodayKst();
+    if (getCurrentView() === "shipping") renderShippingTable();
+  }
+}, 60000);
+
 shippingFilterResetButton?.addEventListener("click", () => {
   resetShippingFilters();
   renderShippingTable();
@@ -2849,7 +2881,8 @@ window.addEventListener("resize", () => {
   closeInboundRowActionMenu();
   closeShippingRowActionMenu();
 });
-window.addEventListener("scroll", () => {
+window.addEventListener("scroll", (event) => {
+  if (event.target === shippingRowActionMenu) return;
   closeRowActionMenu();
   closeInboundRowActionMenu();
   closeShippingRowActionMenu();
@@ -4739,12 +4772,25 @@ function fitTableProductNames() {
   });
 }
 
-async function openShippingInspectionModal(row) {
+async function openShippingInspectionModal(row, reinspectHeld = false) {
   if (!row || !shippingInspectionModal) {
     return;
   }
 
   state.activeShippingInspectionRow = row;
+  state.reinspectHeld = reinspectHeld;
+  const title = document.querySelector("#shippingInspectionTitle");
+  title.textContent = reinspectHeld ? "보류 박스 재검수" : "출고대기 등록";
+  title.nextElementSibling.textContent = reinspectHeld
+    ? "재검수할 박스만 선택하세요. 보류를 해제하고 저장하면 출고대기로 전환됩니다."
+    : "박스를 선택하고 검수 결과를 기록하세요. 수량은 출고 처리 시 지정합니다.";
+  document.querySelector("#shippingInspectionBoxTitle").textContent = reinspectHeld ? "재검수 대상" : "이번 출고 박스";
+  document.querySelector("#shippingInspectionBoxTitle + p").textContent = reinspectHeld
+    ? "선택하지 않은 보류 박스와 기존 대기 박스는 그대로 유지됩니다."
+    : "대기 등록 시 선택을 해제한 대기 박스는 보관으로 돌아갑니다. 보류·폐기는 선택한 박스에만 적용됩니다.";
+  const candidates = getShippingRowBoxes(row, "activeShippingBoxes").filter(box =>
+    normalizeInventoryStockStatus(box.status) === (reinspectHeld ? "보류" : "출고대기"));
+  const previous = candidates.find(box => box.inspectionQuantity > 0) || candidates[0];
   shippingInspectionRecordId.textContent = row.children[1]?.textContent.trim() || "-";
   shippingInspectionClient.textContent = row.children[2]?.textContent.trim() || "-";
   shippingInspectionProduct.textContent = row.children[3]?.textContent.trim() || "-";
@@ -4753,10 +4799,9 @@ async function openShippingInspectionModal(row) {
   shippingInspectionForm?.reset();
   resetShippingInspectionPhotoPreview();
   renderShippingInspectionSavedPhotoPreview(row);
-  setShippingInspectionDefectReasons(row.dataset.defectReason || "양호");
-  if (shippingInspectionHoldStatus) {
-    shippingInspectionHoldStatus.checked = row.children[14]?.textContent.trim() === "출고 보류";
-  }
+  setShippingInspectionDefectReasons(previous?.defectReason || "양호");
+  shippingInspectionHoldStatus.checked = reinspectHeld;
+  shippingInspectionNote.value = previous?.note === "-" ? "" : previous?.note || "";
   if (shippingInspectionDiscardStatus) {
     shippingInspectionDiscardStatus.checked = false;
   }
@@ -4778,9 +4823,10 @@ async function openShippingInspectionModal(row) {
   }
 
   await ensureProductsLoaded();
+  if (state.activeShippingInspectionRow !== row) return;
   renderShippingInspectionBoxList(row);
 
-  const previousInspectionQuantity = parseShippingSettlementNumber(row.dataset.inspectionQuantity || "");
+  const previousInspectionQuantity = parseShippingSettlementNumber(previous?.inspectionQuantity || "");
   const trayQuantity = getShippingInspectionTrayQuantity(row);
   if (shippingInspectionQuantity && trayQuantity <= 0 && previousInspectionQuantity > 0) {
     shippingInspectionQuantity.value = String(Math.round(previousInspectionQuantity));
@@ -4790,7 +4836,7 @@ async function openShippingInspectionModal(row) {
   }
 
   if (shippingInspectionDefectQuantity) {
-    const previousDefectQuantity = parseShippingSettlementNumber(row.dataset.defectQuantity || "");
+    const previousDefectQuantity = parseShippingSettlementNumber(previous?.defectQuantity || "");
     shippingInspectionDefectQuantity.value = String(Math.max(0, Math.round(previousDefectQuantity)));
   }
 
@@ -4823,102 +4869,25 @@ function renderShippingInspectionBoxList(row) {
     return;
   }
 
-  const fallbackCount = Math.max(1, Math.round(parseShippingSettlementNumber(row.children[7]?.textContent || "")));
-  const fallbackQuantity = Math.round(parseShippingSettlementNumber(row.children[8]?.textContent || row.dataset.quantity || ""));
-  const storageLocation = row.children[6]?.textContent.trim() || "-";
   const trayQuantity = getShippingInspectionTrayQuantity(row);
-  const fallbackBoxes = buildFallbackShippingBoxes(fallbackCount, fallbackQuantity);
-  const boxMap = new Map(fallbackBoxes.map((box) => [Number(box.number), box]));
-  getShippingRowBoxes(row, "activeShippingBoxes").forEach((box) => {
-    const number = Number(box.number);
-    const fallbackBox = boxMap.get(number) || {};
-    boxMap.set(number, {
-      ...fallbackBox,
-      ...box,
-      quantity: parseShippingSettlementNumber(box.quantity || fallbackBox.quantity || "")
-    });
-  });
-  const shippedBoxes = getShippingRowBoxes(row, "shippedShippingBoxes")
-    .map((box) => ({ ...box, status: box.status || "출고완료", shipped: true }));
-  shippedBoxes.forEach((box) => {
-    boxMap.set(Number(box.number), box);
-  });
-  const boxes = [...boxMap.values()]
-    .sort((left, right) => left.number - right.number);
-  const hasRegisteredBoxes = boxes.some((box) => {
-    const boxStatus = normalizeInventoryStockStatus(box.status);
-    return ["출고대기", "보류"].includes(boxStatus);
-  });
-
-  shippingInspectionBoxList.innerHTML = boxes.length ? boxes.map((box) => {
-    const quantity = Math.max(0, Math.round(box.quantity));
-    const quantityText = quantity > 0 ? `${quantity.toLocaleString("ko-KR")} ea` : "- ea";
-    const boxStatus = normalizeInventoryStockStatus(box.status);
-    const isDisabled = box.shipped || boxStatus === "출고완료";
-    const isChecked = !isDisabled && (hasRegisteredBoxes ? ["출고대기", "보류"].includes(boxStatus) : true);
-    const statusText = boxStatus === "출고완료"
-      ? "출고 완료"
-      : boxStatus === "출고대기"
-        ? "출고 대기"
-        : boxStatus === "보류"
-          ? "출고 보류"
-          : "";
-
-    return `
-      <label class="shipping-box-check-card${isDisabled ? " disabled" : ""}">
-        <input type="checkbox" name="shippingInspectionBox" value="${box.number}" data-quantity="${quantity}" ${isDisabled ? "disabled" : ""} ${isChecked ? "checked" : ""} />
-        <span>
-          <strong>${box.number}번 박스</strong>
-          <small>${escapeHtml(storageLocation)} · ${quantityText}${statusText ? ` · ${statusText}` : ""}</small>
-          <span class="shipping-box-quantity-field">
-            <input class="shipping-box-quantity-input" type="number" min="0" step="1" inputmode="numeric" value="${quantity}" aria-label="${box.number}번 박스 수량" ${isDisabled ? "disabled" : ""} />
-            <em>ea</em>
-          </span>
-        </span>
-      </label>
-    `;
+  const boxes = getShippingRowBoxes(row, "activeShippingBoxes").filter(box =>
+    (normalizeInventoryStockStatus(box.status) === "보류") === state.reinspectHeld);
+  shippingInspectionBoxList.innerHTML = boxes.length ? boxes.map(box => {
+    const status = normalizeInventoryStockStatus(box.status);
+    const checked = status === "출고대기";
+    return `<label class="shipping-box-check-card">
+      <input type="checkbox" name="shippingInspectionBox" value="${box.number}" data-quantity="${box.quantity}" ${checked ? "checked" : ""}>
+      <span><strong>${box.number}번 박스 · ${formatNumber(box.quantity)}개</strong>
+      <small>${escapeHtml(box.storage || row.children[6].textContent)} · ${escapeHtml(status)}</small></span>
+    </label>`;
   }).join("") : '<p class="shipping-box-empty">출고 가능한 박스가 없습니다.</p>';
-
-  const selectableBoxes = boxes.filter((box) => {
-    const boxStatus = normalizeInventoryStockStatus(box.status);
-    return !(box.shipped || boxStatus === "출고완료");
-  });
-  if (shippingInspectionSelectAllBoxes) {
-    const selectedBoxes = selectableBoxes.filter((box) => {
-      const boxStatus = normalizeInventoryStockStatus(box.status);
-      return hasRegisteredBoxes ? ["출고대기", "보류"].includes(boxStatus) : true;
-    });
-    shippingInspectionSelectAllBoxes.checked = selectableBoxes.length > 0 && selectedBoxes.length === selectableBoxes.length;
-    shippingInspectionSelectAllBoxes.indeterminate = selectedBoxes.length > 0 && selectedBoxes.length < selectableBoxes.length;
-    shippingInspectionSelectAllBoxes.disabled = selectableBoxes.length === 0;
-  }
+  if (shippingInspectionSelectAllBoxes) shippingInspectionSelectAllBoxes.disabled = !boxes.length;
 
   if (shippingInspectionQuantity) {
     shippingInspectionQuantity.value = trayQuantity > 0 ? String(Math.round(trayQuantity)) : "";
   }
 
   syncShippingInspectionBoxState();
-}
-
-function buildFallbackShippingBoxes(count = 0, totalQuantity = 0) {
-  const boxCount = Math.max(0, Math.round(count));
-  const quantity = Math.max(0, Math.round(totalQuantity));
-  const unitQuantity = boxCount > 0 ? Math.round(quantity / boxCount) : 0;
-
-  return Array.from({ length: boxCount }, (_, index) => {
-    const number = index + 1;
-    const isLast = number === boxCount;
-    return {
-      number,
-      boxId: "",
-      quantity: isLast ? Math.max(quantity - unitQuantity * (boxCount - 1), 0) : unitQuantity,
-      status: "보관",
-      shippingDate: "",
-      shippingTime: "",
-      shippingType: "",
-      shipper: ""
-    };
-  });
 }
 
 function getShippingInspectionTrayQuantity(row) {
@@ -4967,10 +4936,9 @@ function findShippingInspectionTrayQuantity(productId = "", clientName = "", pro
 function getSelectedShippingInspectionBoxes() {
   return Array.from(shippingInspectionBoxList?.querySelectorAll('input[name="shippingInspectionBox"]:checked') || [])
     .map((input) => {
-      const quantityInput = input.closest(".shipping-box-check-card")?.querySelector(".shipping-box-quantity-input");
       return {
         number: Number(input.value),
-        quantity: parseShippingSettlementNumber(quantityInput?.value || input.dataset.quantity || "")
+        quantity: parseShippingSettlementNumber(input.dataset.quantity || "")
       };
     })
     .filter((box) => Number.isFinite(box.number) && box.number > 0);
@@ -5010,8 +4978,7 @@ function updateShippingInspectionBoxSummary(
 
   const inspectionQuantity = parseShippingSettlementNumber(shippingInspectionQuantity?.value || "");
   const selectedQuantity = checkedInputs.reduce((total, input) => {
-    const quantityInput = input.closest(".shipping-box-check-card")?.querySelector(".shipping-box-quantity-input");
-    return total + parseShippingSettlementNumber(quantityInput?.value || input.dataset.quantity || "");
+    return total + parseShippingSettlementNumber(input.dataset.quantity || "");
   }, 0);
   shippingInspectionBoxSummary.textContent = inputs.length
     ? `${inputs.length}개 박스 중 ${checkedInputs.length}개 선택 · 선택 수량 ${Math.round(selectedQuantity).toLocaleString("ko-KR")} ea · 검수 기준 ${Math.round(inspectionQuantity).toLocaleString("ko-KR")} ea`
@@ -5026,6 +4993,13 @@ function getShippingRowBoxes(row, datasetKey, fallbackCount = 0, fallbackQuantit
         .map((box, index) => ({
           number: Number(box.number) || index + 1,
           boxId: box.boxId || "",
+          storage: box.storage || "",
+          sourceBoxId: box.sourceBoxId || "",
+          ordinaryQuantityShipment: Boolean(box.ordinaryQuantityShipment),
+          stockCorrections: box.stockCorrections || [],
+          inspector: box.inspector || "",
+          sourceBoxNumber: Number(box.sourceBoxNumber) || null,
+          defectPhotoFolderUrl: box.defectPhotoFolderUrl || "",
           shippingAllocations: box.shippingAllocations || [],
           quantity: parseShippingSettlementNumber(box.quantity),
           status: box.status || "",
@@ -5066,6 +5040,7 @@ function getShippingRowBoxes(row, datasetKey, fallbackCount = 0, fallbackQuantit
 }
 
 function getShippingRowWithDraft(row) {
+  if (row?.dataset?.activeShippingBoxes) return row;
   if (!row) {
     return row;
   }
@@ -5118,17 +5093,18 @@ function renderShippingCompletionBoxList(row) {
 
   shippingCompletionBoxList.innerHTML = activeBoxes.length
     ? activeBoxes.map((box) => `
-      <article class="shipping-box-check-card readonly">
-        <span>
-          <strong>${box.number}번 박스</strong>
-          <small>${box.quantity > 0 ? `${formatNumber(box.quantity)} ea` : "- ea"}</small>
-        </span>
-      </article>
+      <label class="shipping-box-check-card">
+        <span><strong>${box.number}번 · ${formatNumber(box.quantity)}개</strong>
+        <small>${escapeHtml(box.storage || row.children[6].textContent)}</small></span>
+        <input type="number" data-ship-qty min="0" max="${box.quantity}" step="1" required
+          aria-label="${box.number}번 박스 출고 수량" value="${box.quantity}">개
+      </label>
     `).join("")
     : '<p class="shipping-box-empty">출고 대상 박스가 없습니다.</p>';
 
+  setupShippingQuantity(row, activeBoxes);
   renderShippingCompletionDefectPhotos(activeBoxes, row);
-  renderShippingCompletionShippedBoxes(shippedBoxes);
+  renderShippingCompletionShippedBoxes(shippedBoxes.filter(isNormalShippingBox));
   syncShippingCompletionBoxState();
 }
 
@@ -5190,20 +5166,17 @@ function renderShippingCompletionShippedBoxes(boxes = []) {
     <strong>이미 출고된 박스</strong>
     <div>
       ${boxes.map((box) => `
-        <span>${box.number}번${box.shippingDate ? ` · ${escapeHtml(box.shippingDate)}` : ""}</span>
+        <span>${box.sourceBoxNumber || box.number}번 · ${formatNumber(box.quantity)}개${box.shippingDate ? ` · ${escapeHtml(box.shippingDate)}` : ""}</span>
       `).join("")}
     </div>
   `;
-}
-
-function getSelectedShippingCompletionBoxes() {
-  return getShippingCompletionTargetBoxes(state.activeShippingCompletionRow);
 }
 
 function getShippingCompletionTargetBoxes(row) {
   return getShippingRowBoxes(row, "activeShippingBoxes")
     .filter((box) => isShippingCompletionReadyBox(box))
     .map((box) => ({
+      ...box,
       number: Number(box.number),
       quantity: parseShippingSettlementNumber(box.quantity || ""),
       defectPhotoFolderUrl: box.defectPhotoFolderUrl || ""
@@ -5225,17 +5198,23 @@ function isShippingCompletionReadyBox(box) {
 }
 
 function syncShippingCompletionBoxState() {
-  const boxes = getShippingCompletionTargetBoxes(state.activeShippingCompletionRow);
-  const selectedQuantity = boxes.reduce((sum, box) => sum + parseShippingSettlementNumber(box.quantity || ""), 0);
-
-  if (shippingCompletionBoxSummary) {
-    shippingCompletionBoxSummary.textContent = boxes.length
-      ? `출고 대상 ${boxes.length}개 박스 · ${formatNumber(selectedQuantity)} ea`
-      : "출고 대상 박스가 없습니다.";
-  }
+  const row = state.activeShippingCompletionRow;
+  if (!row || !shippingCompletionBoxSummary) return;
+  const plan = shippingQuantityPlan(row, getShippingCompletionTargetBoxes(row));
+  const common = row.dataset.common === "true" && shippingCompletionType.value === "정상출고";
+  shippingCompletionQuantity.textContent = `${formatNumber(plan.total)}개`;
+  const remainders = plan.selected.filter(box => box.take < box.quantity)
+    .map(box => `${box.number}번 QR에 ${formatNumber(box.quantity - box.take)}개 보관`);
+  shippingCompletionBoxSummary.textContent = plan.error || (common ? "공용용기 제품별 출고 수량은 다음 단계에서 지정합니다." :
+    `출고 ${plan.selected.length}박스 · ${formatNumber(plan.total)}개 / 남음 ${plan.boxCount}박스 · ${formatNumber(plan.balance)}개` +
+    (remainders.length ? " · " + remainders.join(", ") : ""));
+  shippingCompletionBoxSummary.classList.toggle("balance-overdue", Boolean(plan.error));
+  saveShippingCompletionButton.disabled = Boolean(plan.error) || state.isSavingShippingCompletion;
+  document.querySelector("#shippingApplyOrder").disabled = !plan.order;
 }
 
 function closeShippingInspectionModal() {
+  if (state.isSavingShippingInspection) return;
   if (!shippingInspectionModal) {
     return;
   }
@@ -5398,6 +5377,14 @@ function updateShippingInspectionDefectRate() {
   shippingInspectionDefectRate.textContent = `${formatShippingSettlementPercent(getShippingInspectionRateValue())}%`;
 }
 
+shippingInspectionForm?.addEventListener("change", event => {
+  const input = event.target;
+  if (input.name !== "shippingDefectReason" || !input.checked) return;
+  shippingInspectionForm.querySelectorAll('input[name="shippingDefectReason"]').forEach(other => {
+    if ((other.value === "양호") !== (input.value === "양호")) other.checked = false;
+  });
+});
+
 async function saveShippingInspection() {
   const row = state.activeShippingInspectionRow;
   if (!row) {
@@ -5410,12 +5397,13 @@ async function saveShippingInspection() {
   const selectedBoxes = getSelectedShippingInspectionBoxes();
   const discardRequested = Boolean(shippingInspectionDiscardStatus?.checked);
   if (discardRequested && !shippingDiscardReasonControl.validate()) return;
-  const registeredBoxes = getShippingRowBoxes(row, "activeShippingBoxes").filter((box) => (
-    ["출고대기", "보류"].includes(normalizeInventoryStockStatus(box.status))
-  ));
-  const clearShippingWaiting = !discardRequested && selectedBoxes.length === 0 && registeredBoxes.length > 0;
+  const active = getShippingRowBoxes(row, "activeShippingBoxes");
+  const clearShippingWaiting = !state.reinspectHeld && !discardRequested && !shippingInspectionHoldStatus?.checked && !selectedBoxes.length &&
+    active.some(box => normalizeInventoryStockStatus(box.status) === "출고대기");
+  const releaseHold = !discardRequested && !shippingInspectionHoldStatus?.checked && active.some(box =>
+    normalizeInventoryStockStatus(box.status) === "보류" && selectedBoxes.some(target => target.number === box.number));
 
-  if (!selectedReasons.length) {
+  if (!clearShippingWaiting && !selectedReasons.length) {
     if (shippingInspectionMessage) {
       shippingInspectionMessage.textContent = "불량내역을 하나 이상 선택해주세요.";
     }
@@ -5429,31 +5417,22 @@ async function saveShippingInspection() {
     return;
   }
 
-  const invalidBoxQuantity = selectedBoxes.find((box) => !Number.isFinite(box.quantity) || box.quantity < 0);
-  if (invalidBoxQuantity) {
-    if (shippingInspectionMessage) {
-      shippingInspectionMessage.textContent = `${invalidBoxQuantity.number}번 박스 수량을 0ea 이상 입력해주세요.`;
-    }
-    return;
-  }
-
   const inspectionQuantity = parseShippingSettlementNumber(shippingInspectionQuantity?.value || "");
   const defectQuantity = parseShippingSettlementNumber(shippingInspectionDefectQuantity?.value || "");
   const defectRate = getShippingInspectionRateValue();
 
-  if (inspectionQuantity < 0) {
-    if (shippingInspectionMessage) {
-      shippingInspectionMessage.textContent = "검수 수량을 0ea 이상 입력해주세요.";
-    }
+  if (!discardRequested && !clearShippingWaiting &&
+      (!Number.isSafeInteger(inspectionQuantity) || !Number.isSafeInteger(defectQuantity)
+      || defectQuantity < 0 || defectQuantity > inspectionQuantity
+      || (selectedReasons.includes("양호") && (defectQuantity > 0 || selectedReasons.length > 1)))) {
+    shippingInspectionMessage.textContent = "검수 수량과 불량 수량, 불량 사유를 확인해주세요.";
     return;
   }
-
-  if (defectQuantity < 0) {
-    if (shippingInspectionMessage) {
-      shippingInspectionMessage.textContent = "불량 갯수는 0ea 이상 입력해주세요.";
-    }
-    return;
-  }
+  if (!clearShippingWaiting && shippingInspectionHoldStatus?.checked && !discardRequested &&
+      !window.confirm(`선택한 ${selectedBoxes.length}박스를 보류할까요? 나머지 박스는 기존 상태를 유지합니다.`)) return;
+  if (discardRequested && !window.confirm(`${row.dataset.productName} · ${selectedBoxes.map(b => b.number + "번").join(", ")} 박스의 ${formatNumber(selectedBoxes.reduce((sum,b) => sum+b.quantity,0))}개를 폐기할까요?`)) return;
+  if (releaseHold && !window.confirm("선택한 보류 박스를 해제하고 출고대기로 등록할까요?")) return;
+  if (clearShippingWaiting && !window.confirm("대기 중인 박스를 모두 보관 상태로 돌릴까요?")) return;
 
   if (state.isSavingShippingInspection) {
     return;
@@ -5472,7 +5451,6 @@ async function saveShippingInspection() {
     shippingInspectionMessage.textContent = "";
   }
 
-  const hasGoodReason = selectedReasons.includes("양호");
   const holdRequested = Boolean(shippingInspectionHoldStatus?.checked);
   let uploadResult = null;
   const managementId = shippingInspectionRecordId?.textContent.trim() || "";
@@ -5514,7 +5492,7 @@ async function saveShippingInspection() {
     const defectPhotoFolderUrl = uploadResult?.folderUrl || existingDefectPhotoUrls.join(" ");
     const defectPhotoCount = uploadResult?.uploadedCount || existingDefectPhotoUrls.length || 0;
 
-    const saveResult = await requestApi("saveShippingInspection", {
+    await requestApi("saveShippingInspection", {
       managementId,
       productId: row.dataset.productId || "",
       clientName,
@@ -5530,11 +5508,10 @@ async function saveShippingInspection() {
       defectQuantity,
       defectRate,
       selectedBoxes: selectedBoxes.map((box) => box.number),
-      boxQuantities: selectedBoxes.reduce((quantities, box) => {
-        quantities[box.number] = box.quantity;
-        return quantities;
-      }, {}),
-      defectReasons: selectedReasons,
+      inspectionSnapshot: shippingSnapshot(active),
+      reinspectHeld: state.reinspectHeld,
+      releaseHold,
+      defectReasons: clearShippingWaiting ? ["양호"] : selectedReasons,
       memo,
       holdRequested,
       discardRequested,
@@ -5543,66 +5520,12 @@ async function saveShippingInspection() {
       defectPhotoCount
     });
 
-    if (clearShippingWaiting || discardRequested) {
-      clearShippingBoxDraft(getShippingDraftKeyFromRow(row));
-      closeShippingInspectionModal();
-      showToast(clearShippingWaiting
-        ? "출고대기 박스를 보관 상태로 변경했습니다."
-        : `${selectedBoxes.length}개 박스를 폐기 처리했습니다.`);
-      void refreshInventoryDashboardAfterMutation();
-      return;
-    }
-
-    const inspectionCell = row.children[11];
-    const anomalyCell = row.children[12];
-    const statusCell = row.children[14];
-    const actionCell = row.children[15];
-    const anomalyStatus = saveResult?.anomalyStatus || (hasGoodReason ? "정상" : "이상");
-    row.dataset.inspectionQuantity = String(inspectionQuantity);
-    row.dataset.defectQuantity = String(defectQuantity);
-    row.dataset.defectRate = String(defectRate);
-    row.dataset.defectReason = selectedReasons.join(", ");
-    row.dataset.defectPhotoFolderUrl = saveResult?.defectPhotoFolderUrl || defectPhotoFolderUrl || "";
-    row.dataset.defectPhotoCount = String(saveResult?.defectPhotoCount || defectPhotoCount || 0);
-    row.dataset.shippingInspectionDate = toDateInputValue(inspectionDate);
-    saveShippingBoxDraft(
-      getShippingDraftKeyFromRow(row),
-      selectedBoxes.map((box) => ({
-        ...box,
-        inspectionDate,
-        inspectionQuantity,
-        defectQuantity,
-        defectRate,
-        defectPhotoFolderUrl: saveResult?.defectPhotoFolderUrl || defectPhotoFolderUrl || ""
-      })),
-      holdRequested ? "보류" : SHIPPING_READY_STATUS_LABEL
-    );
-
-    if (inspectionCell) {
-      inspectionCell.innerHTML = '<span class="shipping-badge done">검수 완료</span>';
-    }
-    if (anomalyCell) {
-      anomalyCell.textContent = anomalyStatus;
-    }
-    if (statusCell) {
-      statusCell.innerHTML = holdRequested
-        ? '<span class="shipping-badge hold">출고 보류</span>'
-        : `<span class="shipping-badge wait">출고 대기 ${selectedBoxes.length}box</span>`;
-    }
-
-    if (actionCell) {
-      if (holdRequested) {
-        actionCell.innerHTML = renderShippingHoldActions(defectPhotoFolderUrl, defectPhotoCount || defectFiles.length);
-      } else {
-        actionCell.innerHTML = renderShippingActionSet(
-          { action: "ship", label: "출고", variant: "primary" },
-          [{ action: "inspect", label: "수정", icon: "ti-edit" }]
-        );
-      }
-    }
-
+    clearShippingBoxDraft(getShippingDraftKeyFromRow(row));
+    state.isSavingShippingInspection = false;
     closeShippingInspectionModal();
-    void refreshInventoryDashboardAfterMutation();
+    showToast(clearShippingWaiting ? "출고대기를 해제했습니다." : discardRequested ? "폐기 처리했습니다." :
+      holdRequested ? "출고를 보류했습니다." : `${selectedBoxes.length}박스를 출고대기로 등록했습니다.`);
+    refreshShippingAfterSave();
   } catch (error) {
     if (shippingInspectionMessage) {
       shippingInspectionMessage.textContent = error.message || "출고 검수 저장 중 문제가 발생했습니다.";
@@ -5615,32 +5538,6 @@ async function saveShippingInspection() {
       submitButton.textContent = previousSubmitText;
     }
   }
-}
-
-function renderShippingHoldActions(photoUrl = "", photoCount = 0) {
-  const secondaryActions = [
-    { action: "inspect", label: "재검수", icon: "ti-clipboard-check" }
-  ];
-
-  if (photoUrl) {
-    secondaryActions.push({
-      action: "photo",
-      label: `사진 보기${Number(photoCount) > 0 ? ` (${Number(photoCount)})` : ""}`,
-      icon: "ti-photo",
-      photoUrl,
-      photoCount: Number(photoCount) || 0
-    });
-  }
-
-  return renderShippingActionSet(
-    {
-      action: "holdGuide",
-      label: "보류 상세",
-      photoUrl,
-      photoCount: Number(photoCount) || 0
-    },
-    secondaryActions
-  );
 }
 
 function renderShippingActionSet(primaryAction, secondaryActions = []) {
@@ -5685,10 +5582,19 @@ function showShippingHoldGuide(row, button) {
   const recordId = row.children[1]?.textContent.trim() || "-";
   const clientName = row.children[2]?.textContent.trim() || "-";
   const productName = row.children[3]?.textContent.trim() || "선택 제품";
-  const anomalyStatus = row.children[12]?.textContent.trim() || "이상";
-  const photoCount = Number(button?.dataset.photoCount || 0);
-  const photoUrl = button?.dataset.photoUrl || "";
-
+  const held = getShippingRowBoxes(row, "activeShippingBoxes").filter(box => normalizeInventoryStockStatus(box.status) === "보류");
+  if (!held.length) return showToast("보류 상태가 바뀌었습니다. 목록에서 다시 선택하세요.");
+  state.heldShippingRow = row;
+  const anomalyStatus = `${held.length}박스 · ${formatNumber(held.reduce((sum,b) => sum+b.quantity,0))}개`;
+  document.querySelector("#shipHeldBoxes").innerHTML = held.map(box => `<article>
+    <div><strong>${box.number}번 · ${formatNumber(box.quantity)}개</strong>
+      <small>${escapeHtml(box.storage || row.children[6].textContent)} · ${escapeHtml(box.inspectionDate || "검수일 미등록")} ${escapeHtml(box.inspector)}</small></div>
+    <div><b>${escapeHtml(box.defectReason && box.defectReason !== "양호" ? box.defectReason : "보류 사유 확인 필요")}</b>
+      <p>${escapeHtml(box.note && box.note !== "-" ? box.note : "검수 메모 없음")}</p></div>
+  </article>`).join("");
+  const urls = getUniqueDefectPhotoUrls(held).filter(url => /^https?:\/\//i.test(url));
+  const photoUrl = urls[0];
+  const photoCount = urls.length;
   if (!shippingHoldGuideModal) {
     window.alert(`출고 보류 안내\n\n${productName}\n\n출고 처리는 불가하며, 사진과 메모를 확인한 뒤 필요 시 재검수를 진행해주세요.`);
     return;
@@ -5713,10 +5619,13 @@ function showShippingHoldGuide(row, button) {
     openShippingHoldGuidePhotoButton.hidden = !photoUrl;
     openShippingHoldGuidePhotoButton.dataset.photoUrl = photoUrl;
   }
-  if (reinspectFromHoldGuideButton) {
-    reinspectFromHoldGuideButton.dataset.rowIndex = String(row.rowIndex - 1);
+  const meta = shippingHoldGuidePhotoCount.parentElement;
+  meta.querySelectorAll("a").forEach(link => link.remove());
+  for (const [i, url] of urls.slice(1).entries()) {
+    const link = document.createElement("a");
+    Object.assign(link,{href:url, target:"_blank", rel:"noopener", textContent:`사진 ${i+2}`});
+    meta.append(link);
   }
-
   shippingHoldGuideModal.hidden = false;
   resetModalScrollPosition(shippingHoldGuideModal);
   document.body.classList.add("modal-open");
@@ -5733,9 +5642,7 @@ function closeShippingHoldGuideModal() {
     openShippingHoldGuidePhotoButton.hidden = true;
     delete openShippingHoldGuidePhotoButton.dataset.photoUrl;
   }
-  if (reinspectFromHoldGuideButton) {
-    delete reinspectFromHoldGuideButton.dataset.rowIndex;
-  }
+  state.heldShippingRow = null;
   if (
     shippingInspectionModal?.hidden !== false &&
     shippingCompletionModal?.hidden !== false &&
@@ -5762,7 +5669,7 @@ async function queueShippingThenComplete(row) {
     if (getShippingCompletionTargetBoxes(row).length) {
       completeShipping(row);
     } else {
-      showToast("출고건 등록된 박스가 없습니다.");
+      showToast("출고대기 중인 박스가 없습니다.");
     }
     return;
   }
@@ -5802,7 +5709,7 @@ function openShippingWaitingConfirmModal(row) {
   const waitingTargetBoxes = getShippingWaitingTargetBoxes(row);
 
   if (!waitingTargetBoxes.length) {
-    showToast("출고건 등록된 박스가 없습니다.");
+    showToast("출고대기 중인 박스가 없습니다.");
     return;
   }
 
@@ -5874,7 +5781,7 @@ async function confirmShippingWaiting() {
 
   if (!waitingTargetBoxes.length) {
     if (shippingWaitingConfirmMessage) {
-      shippingWaitingConfirmMessage.textContent = "출고건 등록된 박스가 없습니다.";
+      shippingWaitingConfirmMessage.textContent = "출고대기 중인 박스가 없습니다.";
     }
     return;
   }
@@ -5918,20 +5825,11 @@ function getRemainingInventoryTargetBoxes(row) {
     .filter((box) => Number.isFinite(box.number) && box.number > 0);
 }
 
-function getRemainingInventoryAdjustmentTargetBoxes(row) {
-  const allBoxes = getShippingRowBoxes(row, "allShippingBoxes");
-  const activeBoxes = getShippingRowBoxes(row, "activeShippingBoxes");
-  const sourceBoxes = allBoxes.length ? allBoxes : activeBoxes;
-
-  return sourceBoxes
-    .filter((box) => parseShippingSettlementNumber(box.quantity) > 0
-      && normalizeInventoryStockStatus(box.status) === "보관")
-    .map((box) => ({
-      ...box,
-      number: Number(box.number),
-      quantity: parseShippingSettlementNumber(box.quantity)
-    }))
-    .filter((box) => Number.isFinite(box.number) && box.number > 0);
+function getShippingCorrectionTargets(row, mode) {
+  if (mode === "restore") return getShippingRowBoxes(row, "allShippingBoxes").filter(canUndoStockCorrection);
+  if (mode === "unclassify") return getShippingRowBoxes(row, "allShippingBoxes")
+    .filter(box => box.quantity > 0 && isClassifiedRemainingInventoryBox(box));
+  return getRemainingInventoryTargetBoxes(row);
 }
 
 function isProtectedInventoryAuditBox(item, box) {
@@ -5979,15 +5877,9 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
   const isAudit = mode === "audit";
   const selectedBoxSet = new Set(selectedBoxNumbers.map(Number).filter(Number.isFinite));
   const isAdjustment = mode === "adjust";
-  const shippedBoxes = isAudit
-    ? getShippedShippingBoxes(source)
-    : getShippingRowBoxes(source, "shippedShippingBoxes");
-  const isDirectClassification = !isAudit && !isAdjustment && !shippedBoxes.length;
-  const targetBoxes = isAudit
-    ? getInventoryAuditTargetBoxes(source)
-    : isAdjustment
-      ? getRemainingInventoryAdjustmentTargetBoxes(source)
-      : getRemainingInventoryTargetBoxes(source);
+  const isCorrection = ["adjust", "restore", "unclassify"].includes(mode);
+  const shippedBoxes = isAudit ? getShippedShippingBoxes(source) : getShippingRowBoxes(source, "shippedShippingBoxes");
+  const targetBoxes = isAudit ? getInventoryAuditTargetBoxes(source) : getShippingCorrectionTargets(source, mode);
   if (!targetBoxes.length) {
     showToast(
       isAudit
@@ -5999,49 +5891,31 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
 
   remainingInventoryModal.classList.toggle("is-audit", isAudit);
   state.activeRemainingInventoryRow = source;
-  state.activeRemainingInventoryMode = isAudit ? "audit" : isAdjustment ? "adjust" : "classify";
+  state.activeRemainingInventoryMode = mode;
   state.isSavingRemainingInventory = false;
-
-  if (remainingInventoryKicker) {
-    remainingInventoryKicker.textContent = isAudit || isAdjustment ? "재고 조사" : "보관 재고";
-  }
-  if (remainingInventoryTitle) {
-    remainingInventoryTitle.textContent = isAudit
-      ? "재고 정리"
-      : isAdjustment ? "재고 조정" : "보관 재고 등록";
-  }
-  if (remainingInventoryDescription) {
-    remainingInventoryDescription.textContent = isAudit
-      ? "정리가 필요한 재고를 선택해 재고조정 처리합니다."
-      : isAdjustment
-        ? "재고 조사 중 확인된 출고 누락 박스를 선택해 출고완료(재고조정)로 처리합니다."
-        : isDirectClassification
-          ? "출고대기 등록 없이 현재 보관 박스를 자사재고 또는 사출 보관재고로 구분합니다."
-          : "부분출고 후 남은 박스를 자사재고 또는 사출 보관재고로 구분합니다.";
-  }
-  if (remainingInventoryCategorySection) {
-    remainingInventoryCategorySection.hidden = isAudit || isAdjustment;
-  }
-  if (remainingInventoryBoxTitle) {
-    remainingInventoryBoxTitle.textContent = isAudit
-      ? "정리할 박스"
-      : isAdjustment ? "조정할 박스" : isDirectClassification ? "등록할 보관 박스" : "등록할 남은 박스";
-  }
-  if (remainingInventoryBoxHelp) {
-    remainingInventoryBoxHelp.textContent = isAudit
-      ? "정리가 필요한 재고를 선택해주세요. 선택한 박스는 출고완료(재고조정)로 처리됩니다."
-      : isAdjustment
-        ? "재고 조사 결과 실제로 출고되었거나 재고에서 확인되지 않은 박스만 선택해주세요."
-        : isDirectClassification
-          ? "보관재고로 구분할 박스만 선택해주세요. 수량과 QR 정보는 바뀌지 않습니다."
-          : "같은 제품 안에서도 박스별로 다른 재고 구분을 저장할 수 있습니다.";
-  }
-  if (remainingInventoryNoteField) {
-    remainingInventoryNoteField.hidden = !isAdjustment;
-  }
-  if (remainingInventoryNote) {
-    remainingInventoryNote.value = "";
-  }
+  const [title, description, help, submit] = {
+    audit: ["재고 정리","재고 조사에서 확인되지 않은 박스만 선택하세요.","선택한 박스 전체를 재고에서 제외합니다.","선택 박스 재고 정리"],
+    adjust: ["재고 조정","실사에서 부족한 수량만 차감합니다. 정상 출고 실적에는 포함되지 않습니다.",
+      "실제로 보낸 제품은 출고 처리하세요. 다른 박스에 합쳤다면 옮겨 담기를 사용하세요.","부족 수량 차감"],
+    restore: ["재고 조정 취소","조정 뒤 변경되지 않은 박스의 마지막 차감만 취소할 수 있습니다.",
+      "표시된 수량이 원래 QR에 복원됩니다.","선택 수량 복원"],
+    unclassify: ["보관 구분 해제","수량과 QR은 유지하고 출고 작업 목록으로 되돌립니다.",
+      "다시 출고하거나 잘못 분류한 박스만 선택하세요.","보관 구분 해제"],
+    classify: ["보관 재고 등록","분류한 박스는 출고 작업과 잔량 알림에서 빠집니다.",
+      "잘못 분류하면 출고 내역에서 보관 구분을 해제할 수 있습니다.","재고 구분 저장"]
+  }[mode];
+  remainingInventoryModal.dataset.mode = mode;
+  remainingInventoryTitle.textContent = title;
+  remainingInventoryDescription.textContent = description;
+  remainingInventoryCategorySection.hidden = mode !== "classify";
+  remainingInventoryBoxTitle.textContent = isAdjustment ? "박스별 부족 수량" : "대상 박스";
+  remainingInventoryBoxHelp.textContent = help;
+  remainingInventoryNoteField.hidden = !isCorrection;
+  remainingInventoryNote.value = "";
+  remainingInventoryNote.required = isCorrection;
+  saveRemainingInventoryButton.dataset.label = submit;
+  saveRemainingInventoryButton.textContent = submit;
+  remainingInventoryForm.querySelectorAll('[name="remainingInventoryCategory"]').forEach(input => input.checked = false);
 
   const managementId = isAudit
     ? source.managementId || "-"
@@ -6068,18 +5942,8 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
     remainingInventoryInboundDate.textContent = toDateInputValue(inboundDate) || "-";
   }
   if (remainingInventoryLatestShippingDate) {
-    const shippingDates = shippedBoxes
-      .map((box) => toDateInputValue(box.shippingDate))
-      .filter(Boolean)
-      .sort();
-    const latestShippingDate = shippingDates[shippingDates.length - 1] || "";
-    if (remainingInventoryLatestShippingLabel) {
-      remainingInventoryLatestShippingLabel.textContent = isDirectClassification ? "출고 이력" : "최종 출고일";
-    }
-    const fallbackShippingDate = isAudit ? source.shippingDate : source.dataset.shippingDate;
-    remainingInventoryLatestShippingDate.textContent = isDirectClassification
-      ? "없음"
-      : latestShippingDate || toDateInputValue(fallbackShippingDate) || "-";
+    remainingInventoryLatestShippingLabel.textContent = "최종 정상 출고";
+    remainingInventoryLatestShippingDate.textContent = shippingBalanceAge({shippedShippingBoxes:shippedBoxes}).last || "없음";
   }
   if (remainingInventoryCurrentStockField) {
     remainingInventoryCurrentStockField.hidden = !isAudit;
@@ -6091,25 +5955,16 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
     remainingInventoryCurrentStock.textContent = `${formatNumber(currentBoxCount)} box · ${formatNumber(currentTotalQuantity)} ea`;
   }
   if (remainingInventorySelectAll) {
-    remainingInventorySelectAll.checked = !isAudit;
+    remainingInventorySelectAll.checked = false;
     remainingInventorySelectAll.indeterminate = false;
   }
   if (remainingInventoryMessage) {
     remainingInventoryMessage.textContent = "";
   }
-  if (saveRemainingInventoryButton) {
-    saveRemainingInventoryButton.disabled = false;
-    saveRemainingInventoryButton.textContent = isAudit
-      ? "선택 박스 재고 정리"
-      : isAdjustment ? "재고 조정 처리" : "재고 구분 저장";
-  }
-
-  if (!isAudit && !isAdjustment) {
-    remainingInventoryForm?.querySelector('input[name="remainingInventoryCategory"][value="자사재고"]')?.click();
-  }
-
   if (remainingInventoryBoxList) {
     remainingInventoryBoxList.innerHTML = targetBoxes.map((box) => {
+      const last = box.stockCorrections?.at(-1);
+      const amount = mode === "restore" ? last.missing : box.quantity;
       const category = box.inventoryCategory || "미분류";
       const status = normalizeInventoryStockStatus(box.status) || "보관";
       return `
@@ -6119,27 +5974,24 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
             name="remainingInventoryBox"
             value="${box.number}"
             data-box-id="${escapeAttribute(box.boxId || "")}"
-            data-quantity="${box.quantity}"
-            ${isAudit ? (selectedBoxSet.has(box.number) ? "checked" : "") : "checked"}
+            data-quantity="${amount}"
+            ${isAudit && selectedBoxSet.has(box.number) ? "checked" : ""}
           />
           <span>
             <strong>${formatNumber(box.number)}번 박스</strong>
-            <small>${escapeHtml(status)}${category !== "미분류" ? ` · ${escapeHtml(category)}` : ""}</small>
+            <small>${escapeHtml(box.storage || status)}${category !== "미분류" ? ` · ${escapeHtml(category)}` : ""}${isAdjustment ? ` · 현재 ${formatNumber(amount)}개` : ""}</small>
+            ${mode === "restore" ? `<small>${escapeHtml(last.at)} · ${escapeHtml(last.reason)}</small>` : ""}
           </span>
           ${isAdjustment ? `
             <span class="remaining-inventory-quantity-field">
               <input
                 class="remaining-inventory-quantity-input"
                 type="number"
-                min="0"
-                step="1"
-                inputmode="numeric"
-                value="${Math.round(box.quantity)}"
-                aria-label="${formatNumber(box.number)}번 박스 조정 수량"
-              />
-              <em>ea</em>
+                min="1" max="${amount}" step="1" inputmode="numeric" required
+                placeholder="부족분" aria-label="${box.number}번 박스 부족 수량" />
+              <em>개</em>
             </span>
-          ` : `<b>${formatNumber(box.quantity)} ea</b>`}
+          ` : `<b>${formatNumber(amount)}개</b>`}
         </label>
       `;
     }).join("");
@@ -6153,6 +6005,7 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
 }
 
 function closeRemainingInventoryModal() {
+  if (state.isSavingRemainingInventory) return;
   if (!remainingInventoryModal) {
     return;
   }
@@ -6197,25 +6050,29 @@ function syncRemainingInventoryBoxState() {
       quantityInput.disabled = !input.checked;
     }
   });
-  const selectedQuantity = checkedInputs.reduce((sum, input) => {
-    const quantityInput = input.closest(".remaining-inventory-box-card")
-      ?.querySelector(".remaining-inventory-quantity-input");
-    return sum + parseShippingSettlementNumber(
-      isAdjustment && quantityInput ? quantityInput.value : input.dataset.quantity || ""
-    );
-  }, 0);
-
-  if (remainingInventorySelectAll) {
-    remainingInventorySelectAll.checked = inputs.length > 0 && checkedInputs.length === inputs.length;
-    remainingInventorySelectAll.indeterminate = checkedInputs.length > 0 && checkedInputs.length < inputs.length;
+  const mode = state.activeRemainingInventoryMode;
+  const total = checkedInputs.reduce((sum, input) => sum + Number(input.dataset.quantity), 0);
+  let missing = 0;
+  let error = "";
+  if (isAdjustment) {
+    for (const input of checkedInputs) {
+      const value = input.closest(".remaining-inventory-box-card").querySelector(".remaining-inventory-quantity-input").valueAsNumber;
+      if (!Number.isSafeInteger(value) || value < 1 || value > Number(input.dataset.quantity)) {
+        error = `${input.value}번 부족 수량을 1~${formatNumber(input.dataset.quantity)}개 사이로 입력하세요.`;
+        break;
+      }
+      missing += value;
+    }
   }
-  if (remainingInventoryBoxSummary) {
-    remainingInventoryBoxSummary.textContent = inputs.length
-      ? `${inputs.length}개 중 ${checkedInputs.length}개 선택 · ${formatNumber(selectedQuantity)} ea`
-      : state.activeRemainingInventoryMode === "audit"
-        ? "정리할 박스를 선택해주세요."
-        : "등록할 남은 박스를 선택해주세요.";
-  }
+  remainingInventorySelectAll.checked = inputs.length > 0 && checkedInputs.length === inputs.length;
+  remainingInventorySelectAll.indeterminate = checkedInputs.length > 0 && checkedInputs.length < inputs.length;
+  const summary = !checkedInputs.length ? "대상 박스를 선택하세요." : error || (isAdjustment
+    ? `선택 수량 ${formatNumber(total)}개 − 부족 ${formatNumber(missing)}개 → 남음 ${formatNumber(total-missing)}개`
+    : `${checkedInputs.length}박스 · ${formatNumber(total)}개 ${mode === "restore" ? "복원" : mode === "audit" ? "재고 제외" : "수량 유지"}`);
+  remainingInventoryBoxSummary.textContent = summary;
+  const needsCategory = mode === "classify" && !remainingInventoryForm.querySelector('[name="remainingInventoryCategory"]:checked');
+  const needsNote = remainingInventoryNote.required && !remainingInventoryNote.value.trim();
+  saveRemainingInventoryButton.disabled = state.isSavingRemainingInventory || !checkedInputs.length || Boolean(error || needsCategory || needsNote);
 }
 
 async function saveRemainingInventory() {
@@ -6232,6 +6089,8 @@ async function saveRemainingInventory() {
     ?.value || "";
   const isAudit = state.activeRemainingInventoryMode === "audit";
   const isAdjustment = state.activeRemainingInventoryMode === "adjust";
+  const mode = state.activeRemainingInventoryMode;
+  const correction = {adjust:"재고차감",restore:"재고차감취소",unclassify:"보관구분해제"}[mode];
   const selectedBoxQuantities = {};
 
   if (!selectedInputs.length) {
@@ -6248,7 +6107,7 @@ async function saveRemainingInventory() {
       const quantityInput = input.closest(".remaining-inventory-box-card")
         ?.querySelector(".remaining-inventory-quantity-input");
       const quantity = Number(quantityInput?.value);
-      if (!Number.isInteger(quantity) || quantity < 0) {
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > Number(input.dataset.quantity)) {
         return true;
       }
       selectedBoxQuantities[input.value] = quantity;
@@ -6256,7 +6115,7 @@ async function saveRemainingInventory() {
     });
     if (hasInvalidQuantity) {
       if (remainingInventoryMessage) {
-        remainingInventoryMessage.textContent = "박스별 조정 수량을 0 이상의 정수로 입력해주세요.";
+        remainingInventoryMessage.textContent = "부족 수량은 1개 이상 현재 수량 이하의 정수로 입력하세요.";
       }
       return;
     }
@@ -6267,7 +6126,11 @@ async function saveRemainingInventory() {
     });
   }
 
-  if (!isAudit && !isAdjustment && !category) {
+  if (correction && !remainingInventoryNote.value.trim()) {
+    remainingInventoryMessage.textContent = "처리 사유를 입력하세요.";
+    return;
+  }
+  if (!isAudit && !correction && !category) {
     if (remainingInventoryMessage) {
       remainingInventoryMessage.textContent = "재고 구분을 선택해주세요.";
     }
@@ -6285,6 +6148,7 @@ async function saveRemainingInventory() {
     return;
   }
 
+  if (correction && !window.confirm(`${source.dataset.productName} · ${selectedBoxes.map(n => n+"번").join(", ")}\n${remainingInventoryBoxSummary.textContent}\n${remainingInventoryTitle.textContent}을 진행할까요?`)) return;
   state.isSavingRemainingInventory = true;
   if (saveRemainingInventoryButton) {
     saveRemainingInventoryButton.disabled = true;
@@ -6303,8 +6167,10 @@ async function saveRemainingInventory() {
     const clientName = isAudit ? source.clientName || "" : source.children[2]?.textContent.trim() || "";
     const batch = isAudit ? source.batch || "" : source.children[4]?.textContent.trim() || "";
     const finalProcess = isAudit ? source.finalProcess || "" : source.children[5]?.textContent.trim() || "";
-    const isInventoryAdjustment = isAudit || isAdjustment;
-    const result = await requestApi(isInventoryAdjustment ? "adjustRemainingInventory" : "classifyRemainingInventory", {
+    const targets = isAudit ? [] : getShippingCorrectionTargets(source, mode).filter(b => selectedBoxes.includes(b.number));
+    const result = await requestApi(correction ? "updateShippingStatus" : isAudit ? "adjustRemainingInventory" : "classifyRemainingInventory", {
+      ...(isAudit ? {} : {expectedBoxes:shippingSnapshot(targets)}),
+      ...(correction ? {status:correction, correctionIndexes:Object.fromEntries(targets.map(b => [b.number,b.stockCorrections.length]))} : {}),
       managementId,
       productId,
       productName,
@@ -6312,20 +6178,21 @@ async function saveRemainingInventory() {
       batch,
       finalProcess,
       inventoryCategory: category,
-      adjustmentDate: isInventoryAdjustment ? getLocalDateInputValue() : "",
-      boxQuantities: isInventoryAdjustment ? selectedBoxQuantities : {},
+      adjustmentDate: isAudit ? getLocalDateInputValue() : "",
+      boxQuantities: isAudit || isAdjustment ? selectedBoxQuantities : {},
       expectedBoxQuantities: isAudit
         ? Object.fromEntries(selectedInputs.map((input) => [input.value, parseShippingSettlementNumber(input.dataset.quantity || "")]))
         : undefined,
-      note: isAudit ? "재고 정리" : isAdjustment ? remainingInventoryNote?.value.trim() || "" : "",
+      note: isAudit ? "재고 정리" : correction ? remainingInventoryNote?.value.trim() || "" : "",
       selectedBoxes,
       selectedBoxIds: selectedInputs.map((input) => input.dataset.boxId || "").filter(Boolean),
       protectClassifiedInventory: isAudit,
       userName: signedInAdminName
     });
 
-    const refreshed = await refreshInventoryDashboardAfterMutation();
+    const refreshed = await refreshInventoryDashboardAfterMutation().catch(() => false);
     state.returnToInventoryDetailAfterAudit = false;
+    state.isSavingRemainingInventory = false;
     closeRemainingInventoryModal();
     if (isAudit) {
       closeInboundDetailModal();
@@ -6334,8 +6201,8 @@ async function saveRemainingInventory() {
       ? "선택한 박스는 이미 같은 수량으로 재고조정이 완료되어 있습니다."
       : isAudit
       ? `${formatNumber(result?.updatedBoxRows || selectedBoxes.length)}개 박스를 재고 정리했습니다.`
-      : isAdjustment
-        ? `재고 조정으로 ${formatNumber(result?.updatedBoxRows || selectedInputs.length)}개 박스를 출고 완료 처리했습니다.`
+      : correction
+        ? `${selectedBoxes.length}박스 · ${remainingInventoryTitle.textContent} 완료`
       : `${category}로 ${formatNumber(result?.updatedRows || selectedInputs.length)}개 박스를 등록했습니다.`;
     showToast(refreshed === false
       ? `${completionMessage} 목록 갱신에 실패했습니다. 새로고침으로 최신 재고를 확인해주세요.`
@@ -6344,9 +6211,7 @@ async function saveRemainingInventory() {
     state.isSavingRemainingInventory = false;
     if (saveRemainingInventoryButton) {
       saveRemainingInventoryButton.disabled = false;
-      saveRemainingInventoryButton.textContent = isAudit
-        ? "선택 박스 재고 정리"
-        : isAdjustment ? "재고 조정 처리" : "재고 구분 저장";
+      saveRemainingInventoryButton.textContent = saveRemainingInventoryButton.dataset.label;
     }
     if (remainingInventoryMessage) {
       remainingInventoryMessage.textContent = error.message
@@ -6382,16 +6247,21 @@ async function cancelShippingWaiting(row) {
 }
 
 function getCancelableCompletedShippingBoxes(row) {
-  return getShippingRowBoxes(row, "shippedShippingBoxes")
-    .filter((box) => normalizeInventoryStockStatus(box.status) === "출고완료"
-      && !isTransferredShippingBox(box)
-      && !isTakenOutShippingBox(box))
-    .map((box) => ({
-      number: Number(box.number),
-      boxId: String(box.boxId || "").trim(),
-      quantity: parseShippingSettlementNumber(box.quantity || "")
-    }))
-    .filter((box) => Number.isFinite(box.number) && box.number > 0);
+  const originals = getShippingRowBoxes(row, "allShippingBoxes");
+  return getShippingRowBoxes(row, "shippedShippingBoxes").filter(isNormalShippingBox).map(box => {
+    const source = originals.find(b => b.boxId === box.sourceBoxId);
+    let blocked = "";
+    if (box.sourceBoxId) {
+      if (!source) blocked = "원래 박스 확인 필요";
+      else if (isClassifiedRemainingInventoryBox(source)) blocked = "보관 구분 해제 후 취소";
+      else if (normalizeInventoryStockStatus(source.status) === "출고완료") blocked =
+        isShippingSettlementInventoryAdjustment(source) ? "재고 조정 내역 확인 필요" : "같은 박스의 최종 출고부터 취소";
+      else if (normalizeInventoryStockStatus(source.status) === "폐기") blocked = "폐기 취소 후 진행";
+      else if (normalizeInventoryStockStatus(source.status) === "보류") blocked = "보류 해제 후 진행";
+      else if (box.ordinaryQuantityShipment && normalizeInventoryStockStatus(source.status) !== "보관") blocked = "출고대기 해제 후 진행";
+    }
+    return {...box, blocked};
+  }).sort((a,b) => (b.shippingDate+b.shippingTime).localeCompare(a.shippingDate+a.shippingTime));
 }
 
 function cancelCompletedShipping(row, button) {
@@ -6427,7 +6297,7 @@ function openShippingCancelModal(row) {
     shippingCancelProduct.textContent = row.children[3]?.textContent.trim() || "-";
   }
   if (shippingCancelAvailableBoxes) {
-    shippingCancelAvailableBoxes.textContent = `${formatNumber(shippedBoxes.length)}개 박스`;
+    shippingCancelAvailableBoxes.textContent = `${formatNumber(shippedBoxes.filter(b => !b.blocked).length)}건`;
   }
   if (shippingCancelSelectAll) {
     shippingCancelSelectAll.checked = false;
@@ -6445,14 +6315,15 @@ function openShippingCancelModal(row) {
         <label class="shipping-box-check-card shipping-cancel-box-card">
           <input
             type="checkbox"
-            name="shippingCancelBox"
+            name="shippingCancelBox" ${box.blocked ? "disabled" : ""}
             value="${box.number}"
             data-box-id="${escapeAttribute(box.boxId)}"
             data-quantity="${box.quantity}"
           />
           <span>
-            <strong>${formatNumber(box.number)}번 박스</strong>
-            <small>${formatNumber(box.quantity)} ea</small>
+            <strong>${formatNumber(box.sourceBoxNumber || box.number)}번 박스 · ${formatNumber(box.quantity)}개</strong>
+            <small>${escapeHtml(box.shippingDate)} ${escapeHtml(box.shippingTime)} · ${escapeHtml(box.shipper || "-")}</small>
+            ${box.blocked ? `<small class="ship-blocked">${escapeHtml(box.blocked)}</small>` : ""}
           </span>
         </label>
       `).join("");
@@ -6465,6 +6336,7 @@ function openShippingCancelModal(row) {
 }
 
 function closeShippingCancelModal() {
+  if (state.isSavingShippingCancel) return;
   if (!shippingCancelModal) {
     return;
   }
@@ -6489,17 +6361,18 @@ function getSelectedShippingCancelBoxes() {
 }
 
 function syncShippingCancelBoxState() {
-  const all = Array.from(shippingCancelBoxList?.querySelectorAll('input[name="shippingCancelBox"]') || []);
+  const all = Array.from(shippingCancelBoxList?.querySelectorAll('input[name="shippingCancelBox"]:not(:disabled)') || []);
   const selected = getSelectedShippingCancelBoxes();
   const quantity = selected.reduce((sum, box) => sum + box.quantity, 0);
 
   if (shippingCancelSelectAll) {
+    shippingCancelSelectAll.disabled = !all.length;
     shippingCancelSelectAll.checked = all.length > 0 && selected.length === all.length;
     shippingCancelSelectAll.indeterminate = selected.length > 0 && selected.length < all.length;
   }
   if (shippingCancelBoxSummary) {
     shippingCancelBoxSummary.textContent = selected.length
-      ? `선택한 ${formatNumber(selected.length)}개 박스 · ${formatNumber(quantity)} ea만 출고 취소됩니다.`
+      ? `${selected.length}건 취소 · 보관 재고에 ${formatNumber(quantity)}개 복원`
       : "출고 취소할 박스를 선택해주세요.";
   }
   if (saveShippingCancelButton && !state.isSavingShippingCancel) {
@@ -6521,6 +6394,7 @@ async function saveSelectedShippingCancellation() {
     return;
   }
 
+  if (!window.confirm(`${row.dataset.productName} 출고 ${selectedBoxes.length}건을 취소하고 ${formatNumber(selectedBoxes.reduce((sum,b) => sum + b.quantity, 0))}개를 복원할까요?`)) return;
   state.isSavingShippingCancel = true;
   if (saveShippingCancelButton) {
     saveShippingCancelButton.disabled = true;
@@ -6534,11 +6408,19 @@ async function saveSelectedShippingCancellation() {
     const selectedBoxIds = selectedBoxes.every((box) => box.boxId)
       ? selectedBoxes.map((box) => box.boxId)
       : [];
+    const shipments = getShippingRowBoxes(row, "shippedShippingBoxes")
+      .filter(box => selectedBoxes.some(target => target.number === box.number));
+    const sourceIds = new Set(shipments.map(box => box.sourceBoxId).filter(Boolean));
+    const sources = getShippingRowBoxes(row, "allShippingBoxes").filter(box => sourceIds.has(box.boxId));
     await updateShippingStatus(row, "보관", {
       selectedBoxes: selectedBoxes.map((box) => box.number),
       selectedBoxIds,
-      allowCancelCompleted: true
+      expectedBoxes: shippingSnapshot(shipments),
+      ...(sourceIds.size ? {expectedSourceBoxes:shippingSnapshot(sources)} : {}),
+      allowCancelCompleted: true,
+      userName: signedInAdminName
     });
+    state.isSavingShippingCancel = false;
     closeShippingCancelModal();
     showToast(`선택한 ${formatNumber(selectedBoxes.length)}개 박스의 출고를 취소하고 보관 상태로 변경했습니다.`);
   } catch (error) {
@@ -6607,7 +6489,7 @@ function openShippingCompletionModal(row) {
   const targetQuantity = targetBoxes.reduce((sum, box) => sum + parseShippingSettlementNumber(box.quantity || ""), 0);
 
   if (!targetBoxes.length) {
-    showToast("출고건 등록된 박스가 없습니다.");
+    showToast("출고대기 중인 박스가 없습니다.");
     return;
   }
 
@@ -6657,9 +6539,15 @@ function openShippingCompletionModal(row) {
   resetShippingCompletionPhotoPreview();
 
   renderShippingCompletionBoxList(row);
+  if (row.dataset.orderId && row.dataset.common !== "true") {
+    void loadPurchaseOrders().then(() => {
+      if (state.activeShippingCompletionRow !== row) return;
+      setupShippingQuantity(row, targetBoxes);
+      syncShippingCompletionBoxState();
+    });
+  }
 
   if (saveShippingCompletionButton) {
-    saveShippingCompletionButton.disabled = false;
     saveShippingCompletionButton.textContent = "출고 완료";
   }
 
@@ -6670,6 +6558,7 @@ function openShippingCompletionModal(row) {
 }
 
 function closeShippingCompletionModal() {
+  if (state.isSavingShippingCompletion) return;
   if (!shippingCompletionModal) {
     return;
   }
@@ -6763,14 +6652,14 @@ function openTransferReturnModal(row, returnMode = "transfer") {
     transferReturnCompany.textContent = companies.join(", ") || "-";
   }
   if (transferReturnStorage) {
-    const currentStorage = row.children[6]?.textContent.trim() || "";
+    const currentStorage = "";
     transferReturnStorage.value = Array.from(transferReturnStorage.options).some((option) => option.value === currentStorage)
       ? currentStorage
       : "";
   }
   transferReturnForm?.querySelector('input[name="transferReturnStatus"][value="보관"]')?.click();
   if (transferReturnSelectAll) {
-    transferReturnSelectAll.checked = true;
+    transferReturnSelectAll.checked = false;
   }
   if (transferReturnMessage) {
     transferReturnMessage.textContent = "";
@@ -6782,10 +6671,10 @@ function openTransferReturnModal(row, returnMode = "transfer") {
   if (transferReturnBoxList) {
     transferReturnBoxList.innerHTML = transferBoxes.map((box) => `
       <label class="shipping-box-check-card">
-        <input type="checkbox" name="transferReturnBox" value="${box.number}" data-quantity="${box.quantity}" checked />
+        <input type="checkbox" name="transferReturnBox" value="${box.number}" data-quantity="${box.quantity}" />
         <span>
           <strong>${box.number}번 박스</strong>
-          <small>${formatNumber(box.quantity)} ea${box.transferCompany ? ` · ${escapeHtml(box.transferCompany)}` : ""}</small>
+          <small>${escapeHtml(box.shippingDate)} · ${formatNumber(box.quantity)}개${box.transferCompany ? ` · ${escapeHtml(box.transferCompany)}` : ""}</small>
         </span>
       </label>
     `).join("");
@@ -6798,6 +6687,7 @@ function openTransferReturnModal(row, returnMode = "transfer") {
 }
 
 function closeTransferReturnModal() {
+  if (state.isSavingTransferReturn) return;
   if (!transferReturnModal) {
     return;
   }
@@ -6830,10 +6720,13 @@ function syncTransferReturnBoxState() {
     transferReturnSelectAll.checked = all.length > 0 && selected.length === all.length;
     transferReturnSelectAll.indeterminate = selected.length > 0 && selected.length < all.length;
   }
+  const storage = transferReturnStorage.value;
+  const target = transferReturnForm.querySelector('input[name="transferReturnStatus"]:checked')?.value || "보관";
+  saveTransferReturnButton.disabled = state.isSavingTransferReturn || !selected.length || !storage;
   if (transferReturnBoxSummary) {
     const isTakeoutReturn = state.activeTransferReturnMode === "takeout";
     transferReturnBoxSummary.textContent = selected.length
-      ? `${isTakeoutReturn ? "재입고" : "복귀"} 대상 ${formatNumber(selected.length)}개 박스 · ${formatNumber(quantity)} ea`
+      ? `${isTakeoutReturn ? "재입고" : "복귀"} ${selected.length}박스 · ${formatNumber(quantity)}개 → ${storage || "위치 선택 필요"} · ${target}`
       : `${isTakeoutReturn ? "재입고할" : "복귀할"} 박스를 선택해주세요.`;
   }
 }
@@ -6874,12 +6767,16 @@ async function saveTransferReturn() {
       batch: row.children[4]?.textContent.trim() || "",
       finalProcess: row.children[5]?.textContent.trim() || "",
       selectedBoxes: selectedBoxes.map((box) => box.number),
+      expectedBoxes: shippingSnapshot(getShippingRowBoxes(row, "shippedShippingBoxes")
+        .filter(box => selectedBoxes.some(target => target.number === box.number))),
       storage,
       targetStatus,
       returner: session?.name || "Admin"
     });
+    state.isSavingTransferReturn = false;
     closeTransferReturnModal();
-    await refreshInventoryDashboardAfterMutation();
+    const refreshed = await refreshInventoryDashboardAfterMutation().catch(() => false);
+    if (refreshed === false) return showToast("복귀를 저장했습니다. 목록 갱신에 실패했으니 새로고침하세요.");
     showToast(targetStatus === "출고대기"
       ? isTakeoutReturn
         ? "반출 박스를 재입고하고 바로 출고대기로 등록했습니다."
@@ -6929,7 +6826,9 @@ async function saveShippingCompletion() {
   const shippingType = shippingCompletionType?.value || "";
   const transferCompany = shippingType === "이관" ? shippingTransferCompany?.value.trim() || "" : "";
   const shippingTypeLabel = shippingType === "이관" && transferCompany ? `이관(${transferCompany})` : shippingType;
-  const selectedBoxes = getSelectedShippingCompletionBoxes();
+  const plan = shippingQuantityPlan(row, getShippingCompletionTargetBoxes(row));
+  if (plan.error) return syncShippingCompletionBoxState();
+  const selectedBoxes = plan.selected;
 
   if (!shippingType) {
     if (shippingCompletionMessage) {
@@ -6983,7 +6882,13 @@ async function saveShippingCompletion() {
           defectFiles
         })
       : null;
-    const result = await updateShippingStatus(row, "출고완료", {
+    const result = await updateShippingStatus(row, plan.split ? "수량출고" : "출고완료", {
+      ...(plan.split ? {
+        commonContainerShipmentId: crypto.randomUUID(),
+        boxQuantities: Object.fromEntries(selectedBoxes.map(box => [box.number, box.take]))
+      } : {}),
+      expectedBoxes: shippingSnapshot(selectedBoxes),
+      shippingOrderId: plan.order?.purchaseOrderId,
       shippingType: shippingTypeLabel,
       "출고유형": shippingTypeLabel,
       "출고 유형": shippingTypeLabel,
@@ -6995,6 +6900,7 @@ async function saveShippingCompletion() {
       defectPhotoCount: uploadResult?.uploadedCount || 0
     });
     clearShippingBoxDraft(getShippingDraftKeyFromRow(row));
+    state.isSavingShippingCompletion = false;
     closeShippingCompletionModal();
     showToast(result?.isPartialShipping ? "출고 대상 박스를 출고 완료 처리했습니다. 남은 박스는 추가 출고할 수 있습니다." : "출고 완료 처리했습니다.");
   } catch (error) {
@@ -7030,11 +6936,233 @@ async function updateShippingStatus(row, status, extraPayload = {}) {
     ...extraPayload
   });
 
-  if (status === "출고완료") {
+  if (status === "출고완료" || status === "수량출고") {
+    if (extraPayload.shippingOrderId) void loadPurchaseOrders();
     clearShippingBoxDraft(getShippingDraftKeyFromRow(row));
   }
-  void refreshInventoryDashboardAfterMutation();
+  if (extraPayload.allowCancelCompleted) void loadPurchaseOrders();
+  refreshShippingAfterSave();
   return result;
+}
+
+function refreshShippingAfterSave() {
+  refreshInventoryDashboardAfterMutation().catch(() => false).then(refreshed => {
+    if (refreshed === false) showToast("저장은 완료됐습니다. 목록 갱신에 실패해 새로고침이 필요합니다.", {type:"error"});
+  });
+}
+
+function shippingTodayKst(now = Date.now()) {
+  return new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+}
+
+function shippingBalanceAge(item, today = shippingTodayKst()) {
+  // An adjustment, transfer or repacking operation does not restart the customer shipment clock.
+  let last = "";
+  for (const box of item.shippedShippingBoxes || []) {
+    const type = String(box.shippingType || "").replace(/\s/g, "");
+    if (!["", "-", "정상출고"].includes(type) || isShippingSettlementInventoryAdjustment(box)) continue;
+    const date = toDateInputValue(box.shippingDate || "");
+    if (date && date > last && Number.isFinite(Date.parse(date))
+        && new Date(date).toISOString().slice(0, 10) === date) last = date;
+  }
+  const days = last ? Math.floor((Date.parse(today) - Date.parse(last)) / 86400000) : null;
+  const needsReview = days >= 7 && getShippingWorkflowActiveBoxes(item).some(b => parseShippingSettlementNumber(b.quantity) > 0);
+  return {last, days, needsReview};
+}
+
+function applyShippingSection(rows, sourceRows) {
+  const section = state.shippingSection;
+  const today = shippingTodayKst();
+  const ages = new Map(sourceRows.map(item => [item, shippingBalanceAge(item, today)]));
+  const count = [...ages.values()].filter(a => a.needsReview).length;
+  document.querySelector("#shippingReviewCount").textContent = count;
+  const ledger = section === "settlement";
+  document.querySelector("#shippingView .shipping-sort-controls").hidden = section === "review" || ledger;
+  document.querySelector("#shippingView").classList.toggle("is-settlement", ledger);
+  document.querySelector("#shipLedger").hidden = !ledger;
+  document.querySelector("#shipLedgerChoices").hidden = !ledger;
+  document.querySelector("#shipListTitle").textContent = ledger ? "박스별 내역" : section === "history" ? "출고·정리 내역" : "출고 목록";
+  document.querySelector("#shippingReviewNotice").hidden = section !== "review";
+  document.querySelector(".shipping-settlement-panel").hidden = section !== "settlement";
+  document.querySelectorAll("[data-ship-section]").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.shipSection === section)));
+  if (section === "review") return rows.filter(item => ages.get(item)?.needsReview)
+    .sort((a,b) => ages.get(b).days - ages.get(a).days);
+  if (section === "history") return rows.filter(item => item.shippedShippingBoxes?.length ||
+    item.activeShippingBoxes?.some(isClassifiedRemainingInventoryBox) ||
+    item.allShippingBoxes?.some(hasShippingChanges));
+  if (section === "work") return rows.filter(item => getShippingWorkflowActiveBoxes(item).length);
+  return rows;
+}
+
+function shippingSnapshot(boxes) {
+  return boxes.map(box => ({
+    boxId: box.boxId, number: box.number, quantity: box.quantity, status: box.rawStatus || box.status,
+    shippingUpdatedAt: box.shippingUpdatedAt, inventoryCategory: box.inventoryCategory,
+    shippingType: box.shippingType || "", shippingDate: box.shippingDate || "", correctionCount: box.stockCorrections?.length || 0
+  }));
+}
+
+function getShippingOrder(row) {
+  const id = row.dataset.orderId;
+  if (!id || row.dataset.common === "true") return null;
+  return state.purchaseOrders.find(order => order.purchaseOrderId === id && order.productId === row.dataset.productId
+    && Number.isSafeInteger(order.remainingShippingQuantity)) || null;
+}
+
+function setupShippingQuantity(row, boxes) {
+  const order = getShippingOrder(row);
+  const common = row.dataset.common === "true";
+  const limit = order?.remainingShippingQuantity;
+  const total = boxes.reduce((sum, box) => sum + box.quantity, 0);
+  const orderLine = document.querySelector("#shippingOrderSummary");
+  orderLine.textContent = common ? "공용용기 · 다음 창에서 제품별 수량 지정"
+    : order ? `발주 ${formatNumber(parseShippingSettlementNumber(order.totalOrderQuantity))}개 · 미출고 ${formatNumber(limit)}개`
+    : row.dataset.orderId ? "발주 잔량 확인 필요" : "연결된 발주 없음";
+  const apply = document.querySelector("#shippingApplyOrder");
+  apply.hidden = !order || !limit || limit >= total;
+  const inputs = [...shippingCompletionBoxList.querySelectorAll("[data-ship-qty]")];
+  apply.onclick = () => {
+    let left = limit;
+    for (const input of inputs) {
+      const take = Math.min(left, Number(input.max));
+      input.value = take;
+      left -= take;
+    }
+    syncShippingCompletionBoxState();
+  };
+  document.querySelector("#shippingCompletionIdentity").textContent =
+    [row.children[4].textContent, row.children[6].textContent].join(" · ");
+  shippingCompletionBoxList.oninput = syncShippingCompletionBoxState;
+  document.querySelector("#shippingEditBoxes").onclick = () => {
+    closeShippingCompletionModal();
+    openShippingInspectionModal(row);
+  };
+}
+
+function shippingQuantityPlan(row, boxes) {
+  const normal = shippingCompletionType.value === "정상출고";
+  const editable = normal && row.dataset.common !== "true";
+  const order = editable && getShippingOrder(row);
+  const inputs = [...shippingCompletionBoxList.querySelectorAll("[data-ship-qty]")];
+  let error = "";
+  const selected = [];
+  let total = 0;
+  let emptied = 0;
+  let split = false;
+  boxes.forEach((box, i) => {
+    const input = inputs[i];
+    if (input) {
+      input.disabled = !editable;
+      if (!editable) input.value = box.quantity;
+    }
+    const quantity = editable ? input?.valueAsNumber : box.quantity;
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > box.quantity) {
+      error = `${box.number}번은 0~${formatNumber(box.quantity)}개 사이의 정수로 입력해주세요.`;
+      return;
+    }
+    if (!quantity) return;
+    selected.push({...box, take:quantity});
+    total += quantity;
+    if (quantity < box.quantity) split = true;
+    else emptied++;
+  });
+  if (!error && !total) error = "출고할 수량을 입력해주세요.";
+  if (order && (!order.remainingShippingQuantity || ["임의 완료","취소","발주완료"].includes(order.status))) {
+    error = "출고 가능한 발주 잔량이 없습니다. 박스 변경에서 대기를 해제하고 보관 재고로 등록할 수 있습니다.";
+  } else if (!error && order && total > order.remainingShippingQuantity) {
+    error = "발주 잔량보다 많습니다. 출고 수량을 줄이거나 발주 잔량 맞추기를 누르세요.";
+  }
+  if (editable && row.dataset.orderId && !order) error = "연결된 발주를 불러온 후 다시 확인해주세요.";
+  const remaining = getShippingRowBoxes(row, "activeShippingBoxes");
+  const balance = remaining.reduce((sum,box) => sum + box.quantity, 0) - total;
+  return {selected, split, total, error, balance, boxCount:remaining.length - emptied, order};
+}
+
+function hasShippingChanges(box) {
+  return Boolean(box.stockCorrections?.length || box.repackHistory?.length);
+}
+
+function shippingChangeEntries(boxes) {
+  // Both QR records contain the same move. Show just the sender's copy.
+  const numbers = new Map(boxes.map(box => [box.boxId, box.number]));
+  const entries = [];
+  for (const box of boxes) {
+    for (const entry of box.stockCorrections || []) {
+      const label = {재고차감:"부족 수량 차감",재고차감취소:"차감 취소",보관구분해제:"보관 구분 해제"}[entry.action] || entry.action;
+      entries.push({...entry, title:`${box.number}번 · ${label}`,
+        detail:`${formatNumber(entry.before)}개 → ${formatNumber(entry.after)}개 · ${entry.reason}`});
+    }
+    for (const entry of box.repackHistory || []) {
+      if (entry.from !== box.boxId) continue;
+      entries.push({...entry, title:`${box.number}번 → ${numbers.get(entry.to) || "?"}번 · 옮겨 담기`,
+        detail:`${formatNumber(entry.quantity)}개 이동 · 보낸 박스 잔량 ${formatNumber(entry.after)}개`});
+    }
+  }
+  return entries.reverse().sort((a,b) => String(b.at).localeCompare(String(a.at)));
+}
+
+function openShippingChanges(row) {
+  const dialog = document.querySelector("#shippingChanges");
+  const entries = shippingChangeEntries(JSON.parse(row.dataset.allShippingBoxes || "[]"));
+  dialog.querySelector("p").textContent = [row.dataset.managementId, row.dataset.productName, row.children[4].textContent].join(" · ");
+  dialog.querySelector("ol").innerHTML = entries.map(entry => `<li>
+    <strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml(entry.at)} · ${escapeHtml(entry.actor)}</small>
+    <span>${escapeHtml(entry.detail)}</span></li>`).join("");
+  dialog.showModal();
+}
+
+function openShippingRepack(row) {
+  const boxes = getRemainingInventoryTargetBoxes(row);
+  if (boxes.length < 2) return showToast("옮겨 담을 보관 박스가 두 개 이상 필요합니다.");
+  const dialog = document.querySelector("#shippingRepack");
+  const form = dialog.querySelector("form");
+  const {fromBox, toBox, amount} = form.elements;
+  const output = form.querySelector("output");
+  const submit = form.querySelector('[type="submit"]');
+  dialog.querySelector("p").textContent = [row.children[2].textContent, row.dataset.productName,
+    row.children[4].textContent, row.dataset.managementId].join(" · ");
+  for (const field of [fromBox, toBox]) {
+    field.replaceChildren(...boxes.map(b => new Option(`${b.number}번 · ${formatNumber(b.quantity)}개 · ${b.storage || row.children[6].textContent}`, b.boxId)));
+  }
+  toBox.selectedIndex = 1;
+  amount.value = "";
+  function preview() {
+    const from = boxes[fromBox.selectedIndex], to = boxes[toBox.selectedIndex];
+    const qty = amount.valueAsNumber;
+    amount.max = from.quantity;
+    submit.disabled = from === to || !Number.isSafeInteger(qty) || qty < 1 || qty > from.quantity;
+    output.textContent = from === to ? "서로 다른 박스를 선택하세요." : submit.disabled ?
+      `최대 ${formatNumber(from.quantity)}개까지 이동할 수 있습니다.` :
+      `이동 후  ${from.number}번 ${formatNumber(from.quantity-qty)}개 · ${to.number}번 ${formatNumber(to.quantity+qty)}개  /  총 재고 변동 없음`;
+    return {from, to, qty};
+  }
+  form.oninput = preview;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (dialog.dataset.saving) return;
+    const {from, to, qty} = preview();
+    if (submit.disabled) return;
+    dialog.dataset.saving = "true";
+    for (const field of form.querySelectorAll("button, select, input")) field.disabled = true;
+    try {
+      await updateShippingStatus(row, "잔량이동", {
+        selectedBoxIds:[from.boxId,to.boxId], fromBoxId:from.boxId, toBoxId:to.boxId,
+        moveQuantity:qty, userName:signedInAdminName, expectedBoxes:shippingSnapshot([from,to])
+      });
+      dialog.close();
+      showToast(`${from.number}번에서 ${to.number}번으로 ${formatNumber(qty)}개를 옮겼습니다.`);
+    } catch (error) {
+      output.textContent = error.message || "이동하지 못했습니다. 다시 확인해주세요.";
+    } finally {
+      delete dialog.dataset.saving;
+      for (const field of form.querySelectorAll("button, select, input")) field.disabled = false;
+    }
+  };
+  dialog.oncancel = event => { if (dialog.dataset.saving) event.preventDefault(); };
+  dialog.querySelector('[type="button"]').onclick = () => dialog.close();
+  preview();
+  dialog.showModal();
 }
 
 function renderShippingLoading() {
@@ -7073,9 +7201,14 @@ function renderShippingTable(message = "") {
 
   const sourceRows = getShippingSourceRows();
   renderShippingFilterOptions(sourceRows);
-  const rows = getShippingRows(sourceRows);
+  const filtered = getShippingRows(sourceRows);
+  const rows = state.shippingSection ? applyShippingSection(filtered, sourceRows) : filtered;
   // Reuse the filtered rows and per-box settlement across the list and both summaries.
   const settlementBoxItems = getShippingSettlementBoxItems(rows);
+  if (state.shippingSection === "settlement") {
+    renderShippingLedger(rows, settlementBoxItems, message);
+    return;
+  }
   updateShippingSummaryCards(settlementBoxItems);
   updateShippingSettlementSummary(rows, settlementBoxItems);
 
@@ -7103,6 +7236,7 @@ function renderShippingTable(message = "") {
   shippingTableBody.innerHTML = pageRows.map((item, index) => {
     const activeShippingBoxes = getShippingWorkflowActiveBoxes(item);
     const boxes = activeShippingBoxes.length;
+    const age = state.shippingSection ? shippingBalanceAge(item) : null;
     const quantity = activeShippingBoxes.reduce(
       (sum, box) => sum + parseShippingSettlementNumber(box.quantity),
       0
@@ -7110,8 +7244,8 @@ function renderShippingTable(message = "") {
     const inspectionQuantity = parseShippingSettlementNumber(item.shippingInspectionQuantity);
     const defectQuantity = parseShippingSettlementNumber(item.shippingDefectQuantity);
     const defectRate = parseShippingSettlementNumber(item.shippingDefectRate);
-    const shippedBoxes = getShippedShippingBoxes(item);
-    const shippedBoxCount = shippedBoxes.length;
+    const shippedBoxes = state.shippingSection ? getShippedShippingBoxes(item).filter(isNormalShippingBox) : getShippedShippingBoxes(item);
+    const shippedBoxCount = new Set(shippedBoxes.map(box => box.sourceBoxNumber || box.number)).size;
     const shippedQuantity = shippedBoxes.reduce(
       (sum, box) => sum + parseShippingSettlementNumber(box.quantity),
       0
@@ -7121,6 +7255,9 @@ function renderShippingTable(message = "") {
       <tr
         data-management-id="${escapeAttribute(item.managementId)}"
         data-product-id="${escapeAttribute(item.productId)}"
+        data-order-id="${escapeAttribute(item.purchaseOrderId === "-" ? "" : item.purchaseOrderId || "")}"
+        data-common="${Boolean(item.isCommonContainer)}"
+        data-product-name="${escapeAttribute(item.productName || "")}"
         data-box-count="${boxes}"
         data-quantity="${quantity}"
         data-inspection-quantity="${inspectionQuantity}"
@@ -7139,17 +7276,17 @@ function renderShippingTable(message = "") {
         <td>${start + index + 1}</td>
         <td><strong>${escapeHtml(item.managementId)}</strong></td>
         <td>${escapeHtml(item.clientName || "-")}</td>
-        <td>${escapeHtml(item.productName || "-")}${item.shippedShippingBoxes?.some(box => box.shippingAllocations?.length) ? `<small class="common-shipping-result">${escapeHtml(window.SeungjinCommonShipping.summary(item.shippedShippingBoxes))}</small>` : ""}</td>
+        <td data-inbound="${item.inboundTotalQuantity ? `최초 입고 ${formatNumber(parseShippingSettlementNumber(item.inboundTotalQuantity))}개` : ""}">${escapeHtml(item.productName || "-")}${item.shippedShippingBoxes?.some(box => box.shippingAllocations?.length) ? `<small class="common-shipping-result">${escapeHtml(window.SeungjinCommonShipping.summary(item.shippedShippingBoxes))}</small>` : ""}</td>
         <td>${escapeHtml(item.batch || "-")}</td>
         <td>${escapeHtml(item.finalProcess || "-")}</td>
         <td>${escapeHtml(item.storage || "-")}</td>
-        <td>${formatNumber(boxes)} box</td>
+        <td>${formatNumber(boxes)}박스<small>${formatNumber(quantity)}개</small></td>
         <td>${formatNumber(quantity)} ea</td>
-        <td class="shipping-shipped-value">${formatNumber(shippedBoxCount)} box</td>
+        <td class="shipping-shipped-value">${formatNumber(shippedBoxCount)}박스<small>${formatNumber(shippedQuantity)}개</small></td>
         <td class="shipping-shipped-value">${formatNumber(shippedQuantity)} ea</td>
         <td>${renderShippingInspectionBadge(item)}</td>
         <td>${renderShippingAnomalyText(item)}</td>
-        <td>${renderInventoryDueBadge(item)}</td>
+        <td>${age?.last ? `${escapeHtml(age.last)}<small class="${age.needsReview ? "balance-overdue" : ""}">${age.days >= 0 ? age.days + "일 경과" : "예정"}</small>` : renderInventoryDueBadge(item)}</td>
         <td>${renderShippingStatusBadge(item)}</td>
         <td>${renderShippingRowAction(item)}</td>
       </tr>
@@ -7198,7 +7335,7 @@ function getShippingSourceRows() {
       0
     );
     return !["폐기"].includes(status)
-      && (quantity > 0 || ["출고대기", "보류", "일부 출고", "출고완료"].includes(status));
+      && (quantity > 0 || item.activeShippingBoxes?.some(isClassifiedRemainingInventoryBox) || ["출고대기", "보류", "일부 출고", "출고완료"].includes(status));
   });
 }
 
@@ -7227,7 +7364,11 @@ function getShippingRows(sourceRows = getShippingSourceRows()) {
     if (filters.status) {
       const matchesStatus = filters.status === SHIPPING_READY_STATUS_LABEL
         ? hasPendingShippingBoxes(item)
-        : getShippingStatusFilterValue(item) === filters.status;
+        : filters.status === "출고 보류"
+          ? getShippingWorkflowActiveBoxes(item).some(b => normalizeInventoryStockStatus(b.status) === "보류")
+          : filters.status === "출고 완료" && item.shippedShippingBoxes?.length
+            ? !getShippingWorkflowActiveBoxes(item).length && item.shippedShippingBoxes.some(isNormalShippingBox)
+            : getShippingSpecialStatuses(item).includes(filters.status) || getShippingStatusFilterValue(item) === filters.status;
       if (!matchesStatus) {
         return false;
       }
@@ -7387,6 +7528,7 @@ function resetShippingFilters() {
     key: "inboundDate",
     direction: "desc"
   };
+  state.shippingLedgerType = "전체";
   state.shippingListPeriodOnly = false;
   if (shippingPeriodListOnly) {
     shippingPeriodListOnly.checked = false;
@@ -7397,7 +7539,7 @@ function resetShippingFilters() {
 }
 
 function refreshShippingListForSettlementPeriod() {
-  if (state.shippingListPeriodOnly) {
+  if (state.shippingSection === "settlement" || state.shippingListPeriodOnly) {
     state.shippingPage = 1;
     renderShippingTable();
     return;
@@ -7476,7 +7618,8 @@ function getEffectiveShippingStatus(item) {
   const status = normalizeInventoryStockStatus(item?.stockStatus);
   const activeBoxes = getShippingWorkflowActiveBoxes(item);
   const activeCount = activeBoxes.length;
-  const shippedCount = Array.isArray(item?.shippedShippingBoxes) ? item.shippedShippingBoxes.length : 0;
+  const completed = item?.shippedShippingBoxes || [];
+  const shippedCount = completed.filter(isNormalShippingBox).length;
   const counts = {};
 
   activeBoxes.forEach((box) => {
@@ -7484,11 +7627,11 @@ function getEffectiveShippingStatus(item) {
     counts[boxStatus] = (counts[boxStatus] || 0) + 1;
   });
 
-  if (activeCount === 0 && shippedCount > 0) {
+  if (activeCount === 0 && completed.length > 0) {
     return "출고완료";
   }
 
-  if (status === "일부 출고" || (activeCount > 0 && shippedCount > 0)) {
+  if ((!completed.length && status === "일부 출고") || (activeCount > 0 && shippedCount > 0)) {
     return "일부 출고";
   }
 
@@ -7502,7 +7645,7 @@ function getEffectiveShippingStatus(item) {
     if (counts["검수완료"]) {
       return "출고대기";
     }
-    if (["출고대기", "검수완료", "보류", "출고완료"].includes(status)) {
+    if (["출고대기", "검수완료", "보류", "출고완료", "일부 출고"].includes(status)) {
       return "보관";
     }
   }
@@ -7601,7 +7744,35 @@ function renderShippingAnomalyText(item) {
   return status === "보류" ? "이상" : "정상";
 }
 
+function getShippingSpecialStatuses(item) {
+  const boxes = item.shippedShippingBoxes || [];
+  const statuses = [];
+  if (boxes.some(isTransferredShippingBox)) statuses.push("이관");
+  if (boxes.some(isTakenOutShippingBox)) statuses.push("반출");
+  if (boxes.some(isShippingSettlementInventoryAdjustment) ||
+      item.activeShippingBoxes?.some(box => box.stockCorrections?.some(entry => entry.action === "재고차감"))) {
+    statuses.push("재고조정");
+  }
+  if (item.activeShippingBoxes?.some(isClassifiedRemainingInventoryBox)) statuses.push("보관 재고");
+  return statuses;
+}
+
 function renderShippingStatusBadge(item) {
+  const statuses = getShippingSpecialStatuses(item);
+  if (!statuses.length) return renderShippingProgressBadge(item);
+  const normal = item.shippedShippingBoxes?.some(isNormalShippingBox);
+  const active = getShippingWorkflowActiveBoxes(item).length > 0;
+  const main = active ? renderShippingProgressBadge(item) : normal ? '<span class="shipping-badge complete">출고 완료</span>' : "";
+  const labels = statuses.map(label => {
+    if (label !== "보관 재고") return label;
+    const quantity = item.activeShippingBoxes.filter(isClassifiedRemainingInventoryBox)
+      .reduce((sum,box) => sum + parseShippingSettlementNumber(box.quantity),0);
+    return `보관 재고 ${formatNumber(quantity)}개`;
+  });
+  return `<span class="shipping-status-badges">${main}<span class="shipping-badge muted">${labels.join(" · ")}</span></span>`;
+}
+
+function renderShippingProgressBadge(item) {
   const status = getEffectiveShippingStatus(item);
   const completedShippingType = getCompletedShippingTypeLabel(item);
   const counts = getShippingBoxStatusCounts(item);
@@ -7615,16 +7786,18 @@ function renderShippingStatusBadge(item) {
       <span class="shipping-status-badges">
         <span class="shipping-badge partial">부분출고</span>
         ${waitingBadge}
+        ${counts["보류"] ? `<span class="shipping-badge hold">보류 ${counts["보류"]}박스</span>` : ""}
       </span>
     `;
   }
 
   if (counts["출고대기"]) {
-    return `<span class="shipping-badge wait">출고 대기 ${counts["출고대기"]}box</span>`;
+    return `<span class="shipping-status-badges"><span class="shipping-badge wait">출고대기 ${counts["출고대기"]}박스</span>
+      ${counts["보류"] ? `<span class="shipping-badge hold">보류 ${counts["보류"]}박스</span>` : ""}</span>`;
   }
 
   if (counts["보류"]) {
-    return `<span class="shipping-badge hold">출고 보류 ${counts["보류"]}box</span>`;
+    return `<span class="shipping-badge hold">출고 보류 ${counts["보류"]}박스</span>`;
   }
 
   if (counts["검수완료"]) {
@@ -7643,7 +7816,7 @@ function renderShippingStatusBadge(item) {
     return '<span class="shipping-badge hold">출고 보류</span>';
   }
 
-  if (isShippingInspected(item)) {
+  if (!counts["보관"] && isShippingInspected(item)) {
     return '<span class="shipping-badge wait">출고 대기</span>';
   }
 
@@ -7651,100 +7824,42 @@ function renderShippingStatusBadge(item) {
 }
 
 function renderShippingRowAction(item) {
-  const status = getEffectiveShippingStatus(item);
   const counts = getShippingBoxStatusCounts(item);
-  const activeBoxes = getShippingWorkflowActiveBoxes(item);
-  const shippedBoxes = Array.isArray(item.shippedShippingBoxes) ? item.shippedShippingBoxes : [];
-  const transferredBoxes = shippedBoxes.filter(isTransferredShippingBox);
-  const takenOutBoxes = shippedBoxes.filter(isTakenOutShippingBox);
-  const normallyShippedBoxes = shippedBoxes.filter((box) => !isTransferredShippingBox(box) && !isTakenOutShippingBox(box));
-  const hasRemainingBoxes = activeBoxes.some((box) => normalizeInventoryStockStatus(box.status) === "보관");
-  const isPartialShipping = status === "일부 출고" || (activeBoxes.length > 0 && shippedBoxes.length > 0);
-  const registerActionLabel = isPartialShipping && hasRemainingBoxes ? "추가 출고" : "출고 건 수정";
-  const transferReturnAction = transferredBoxes.length
-    ? [{ action: "returnTransfer", label: "이관 복귀", icon: "ti-arrow-back-up" }]
-    : [];
-  const takeoutReturnAction = takenOutBoxes.length
-    ? [{ action: "returnTakeout", label: "재입고", icon: "ti-package-import" }]
-    : [];
-  const cancelShippingAction = normallyShippedBoxes.length
-    ? [{ action: "cancelShip", label: "출고 취소", icon: "ti-arrow-back-up" }]
-    : [];
-
-  if (counts["출고대기"]) {
-    return renderShippingActionSet(
-      { action: "ship", label: "출고", variant: "primary" },
-      [
-        { action: "inspect", label: "출고 건 수정", icon: "ti-edit" },
-        { action: "detail", label: "상세보기", icon: "ti-eye" },
-        ...transferReturnAction,
-        ...takeoutReturnAction,
-        ...cancelShippingAction
-      ]
-    );
+  const shipped = item.shippedShippingBoxes || [];
+  const actions = [];
+  function add(action, label, icon, variant) {
+    actions.push({action, label, icon, variant});
   }
-
-  if (isPartialShipping && hasRemainingBoxes) {
-    return renderShippingActionSet(
-      { action: "inspect", label: "추가 출고" },
-      [
-        { action: "detail", label: "상세보기", icon: "ti-eye" },
-        { action: "classifyRemaining", label: "보관 재고 등록", icon: "ti-box" },
-        { action: "adjustInventory", label: "재고 조정", icon: "ti-adjustments-horizontal" },
-        ...transferReturnAction,
-        ...takeoutReturnAction,
-        ...cancelShippingAction
-      ]
-    );
+  if (counts["출고대기"]) add("ship","출고 처리","ti-truck","primary");
+  if (counts["출고대기"] || counts["보관"]) {
+    add("inspect", counts["출고대기"] ? "대기 박스 변경" : shipped.some(isNormalShippingBox) ? "추가 출고" : "출고대기 등록","ti-edit");
   }
+  if (counts["보류"]) add("holdGuide","보류 상세","ti-alert-circle");
+  if (shipped.some(isTransferredShippingBox)) add("returnTransfer","이관 복귀","ti-arrow-back-up");
+  if (shipped.some(isTakenOutShippingBox)) add("returnTakeout","반출 재입고","ti-package-import");
+  add("detail","상세보기","ti-eye");
+  if (counts["보관"] >= 2) add("repack","잔량 옮겨 담기","ti-box");
+  if (counts["보관"]) add("classifyRemaining","보관 재고 등록","ti-box");
+  if (item.activeShippingBoxes?.some(isClassifiedRemainingInventoryBox)) add("unclassify","보관 구분 해제","ti-box");
+  if (counts["보관"]) add("adjustInventory","재고 조정","ti-adjustments-horizontal");
+  if (item.allShippingBoxes?.some(hasShippingChanges)) add("changes","조정·이동 기록","ti-history");
+  if (item.allShippingBoxes?.some(canUndoStockCorrection)) add("restore","재고 조정 취소","ti-arrow-back-up");
+  if (shipped.some(isNormalShippingBox)) add("cancelShip","출고 취소","ti-arrow-back-up");
+  return renderShippingActionSet(actions[0], actions.slice(1));
+}
 
-  if (status === "출고완료") {
-    if (transferredBoxes.length) {
-      return renderShippingActionSet(
-        { action: "returnTransfer", label: "이관 복귀" },
-        [
-          { action: "detail", label: "상세보기", icon: "ti-eye" },
-          ...takeoutReturnAction,
-          ...cancelShippingAction
-        ]
-      );
-    }
-    if (takenOutBoxes.length) {
-      return renderShippingActionSet(
-        { action: "returnTakeout", label: "재입고" },
-        [
-          { action: "detail", label: "상세보기", icon: "ti-eye" },
-          ...cancelShippingAction
-        ]
-      );
-    }
-    return renderShippingActionSet(
-      { action: "detail", label: "상세" },
-      cancelShippingAction
-    );
-  }
+function isNormalShippingBox(box) {
+  return normalizeInventoryStockStatus(box.status) === "출고완료" && !isShippingSettlementInventoryAdjustment(box)
+    && ["", "-", "정상출고"].includes(String(box.shippingType || "").replace(/\s/g, ""));
+}
 
-  if (counts["보류"]) {
-    return renderShippingHoldActions(item.defectPhotoFolderUrl || "", Number(item.defectPhotoCount) || 0);
-  }
-
-  if (counts["검수완료"] || isShippingInspected(item)) {
-    return renderShippingActionSet(
-      { action: "queue", label: "출고", variant: "primary" },
-      [
-        { action: "inspect", label: registerActionLabel, icon: "ti-edit" },
-        { action: "detail", label: "상세보기", icon: "ti-eye" },
-        ...transferReturnAction,
-        ...takeoutReturnAction,
-        ...cancelShippingAction
-      ]
-    );
-  }
-
-  return renderShippingActionSet(
-    { action: "inspect", label: "출고대기 등록" },
-    [{ action: "classifyRemaining", label: "보관 재고 등록", icon: "ti-box" }]
-  );
+function canUndoStockCorrection(box) {
+  const latest = box.stockCorrections?.at(-1);
+  return latest?.action === "재고차감" && latest.at === box.shippingUpdatedAt && !box.sourceBoxId
+    && !isClassifiedRemainingInventoryBox(box)
+    && (normalizeInventoryStockStatus(box.status) === "보관" && latest.after === parseShippingSettlementNumber(box.quantity)
+      || normalizeInventoryStockStatus(box.status) === "출고완료" && box.shippingType === "재고조정"
+        && latest.after === 0 && latest.before === parseShippingSettlementNumber(box.quantity));
 }
 
 function openShippingInventoryDetail(row) {
@@ -7838,7 +7953,7 @@ function updateShippingSummaryCards(boxItems) {
 }
 
 function setCurrentShippingSettlementDate() {
-  const today = getLocalDateInputValue();
+  const today = shippingTodayKst();
   if (shippingSettlementStartDate && !shippingSettlementStartDate.value) {
     shippingSettlementStartDate.value = today;
   }
@@ -7961,13 +8076,13 @@ function getShippingSettlementFallbackDate(item) {
 }
 
 function getShippingSettlementBoxDate(box, item = null) {
-  const boxDate = toDateInputValue(box?.shippingDate) || toDateInputValue(box?.inspectionDate);
+  const status = normalizeInventoryStockStatus(box?.status);
+  const boxDate = status === "출고완료" ? toDateInputValue(box?.shippingDate) : toDateInputValue(box?.inspectionDate);
 
   if (boxDate) {
     return boxDate;
   }
 
-  const status = normalizeInventoryStockStatus(box?.status);
   if (["출고대기", "보류", "출고완료"].includes(status)) {
     return toDateInputValue(box?.shippingUpdatedAt)
       || (item ? getShippingSettlementFallbackDate(item) : "");
@@ -8002,6 +8117,7 @@ function getShippingSettlementBoxItems(sourceRows = getShippingSettlementSourceR
 
       const quantity = getShippingSettlementQuantity(item);
       return [{
+        row: item, type: item.completedShippingType || "",
         managementId: item.managementId,
         status,
         date,
@@ -8024,6 +8140,7 @@ function getShippingSettlementBoxItems(sourceRows = getShippingSettlementSourceR
       const boxInspectionQuantity = parseShippingSettlementNumber(box.inspectionQuantity || "");
 
       return {
+        row: item, box, type: box.shippingType || "",
         managementId: item.managementId,
         status,
         date,
@@ -8040,9 +8157,52 @@ function getShippingSettlementBoxItems(sourceRows = getShippingSettlementSourceR
   });
 }
 
+function shippingLedgerItems(boxItems) {
+  return boxItems.filter(entry => ["출고완료","출고대기","보류"].includes(entry.status)).map(entry => {
+    const type = String(entry.type || "").replace(/\s/g, "");
+    const kind = entry.status !== "출고완료" ? entry.status
+      : type.startsWith("이관") ? "이관" : type.startsWith("반출") ? "반출"
+      : ["", "-", "정상출고"].includes(type) ? "정상출고" : "기타";
+    return {...entry, kind};
+  }).sort((a,b) => b.date.localeCompare(a.date) || String(a.managementId).localeCompare(String(b.managementId)));
+}
+
+function renderShippingLedger(rows, boxItems, message) {
+  const entries = message ? [] : shippingLedgerItems(boxItems);
+  const normal = entries.filter(entry => entry.kind === "정상출고" || entry.status !== "출고완료");
+  updateShippingSummaryCards(normal);
+  updateShippingSettlementSummary(rows, normal);
+  const sum = (kinds, field) => entries.reduce((total,entry) => total + (kinds.includes(entry.kind) ? entry[field] : 0),0);
+  document.querySelector("#shipHoldTotal").textContent = formatNumber(sum(["보류"],"boxes"));
+  document.querySelector("#shipReturnTotal").textContent = formatNumber(sum(["반출","이관"],"quantity"));
+  const type = state.shippingLedgerType || "전체";
+  document.querySelectorAll("#shipLedgerChoices button").forEach(button =>
+    button.setAttribute("aria-pressed",String(button.textContent === type)));
+  const filtered = entries.filter(entry => type === "전체" || entry.kind === type);
+  const size = Number(shippingPageSizeSelect?.value) || state.shippingPageSize || 10;
+  const pages = Math.max(1,Math.ceil(filtered.length / size));
+  state.shippingPage = Math.max(1,Math.min(state.shippingPage,pages));
+  const start = (state.shippingPage-1)*size;
+  document.querySelector("#shipLedger tbody").innerHTML = filtered.slice(start,start+size).map(entry => {
+    const {row, box, date, kind, quantity} = entry;
+    const operator = entry.status === "출고완료" ? box?.shipper : box?.inspector;
+    const number = box?.sourceBoxNumber || box?.number;
+    const badge = {정상출고:"complete",보류:"hold",출고대기:"wait"}[kind] || "muted";
+    return `<tr>
+      <td>${escapeHtml(date)}</td><td><span class="shipping-badge ${badge}">${kind}</span></td>
+      <td>${escapeHtml(row.managementId)}</td><td>${escapeHtml(row.clientName || "-")}</td>
+      <td>${escapeHtml(row.productName || "-")}${box?.transferCompany ? `<small>이관처 · ${escapeHtml(box.transferCompany)}</small>` : ""}</td>
+      <td>${escapeHtml(row.batch || "-")}</td><td>${number ? escapeHtml(String(number))+"번" : `${entry.boxes}박스 합계`}</td>
+      <td><strong>${formatNumber(quantity)}개</strong></td><td>${escapeHtml(operator || "-")}</td>
+    </tr>`;
+  }).join("") || `<tr><td class="empty-cell" colspan="9">${escapeHtml(message || "선택한 기간과 조건에 해당하는 내역이 없습니다.")}</td></tr>`;
+  shippingCountLabel.textContent = `${type} ${formatNumber(filtered.length)}건 · ${formatNumber(filtered.reduce((sum,b) => sum+b.quantity,0))}개`;
+  renderShippingPagination(pages);
+}
+
 function getShippingSettlementInspectionKey(item, box, status, date) {
   return [
-    item?.managementId || "",
+    item?.managementId || "", item?.productId || "",
     toDateInputValue(box?.inspectionDate) || date || "",
     box?.inspectionTime || "",
     toDateInputValue(box?.shippingDate) || "",
@@ -8105,7 +8265,8 @@ function updateShippingSettlementSummary(sourceRows = null, settlementBoxItems =
   const filteredRows = sourceRows ?? getShippingSettlementSourceRows();
   const rows = filteredRows.filter(isShippingSettlementDateMatch);
   const boxItems = settlementBoxItems ?? getShippingSettlementBoxItems(filteredRows);
-  const completedBoxItems = boxItems.filter((item) => item.status === "출고완료");
+  const completedBoxItems = boxItems.filter(item => item.status === "출고완료"
+    && ["", "-", "정상출고"].includes(String(item.type || "").replace(/\s/g, "")));
   const pendingBoxes = boxItems.reduce((total, item) => (
     normalizeInventoryStockStatus(item.status) === "출고대기"
       ? total + Math.max(0, parseShippingSettlementNumber(item.boxes))
@@ -8116,11 +8277,8 @@ function updateShippingSettlementSummary(sourceRows = null, settlementBoxItems =
   let remainder = 0;
   let inspectedQuantity = 0;
   let defectQuantity = 0;
-  let defectRateTotal = 0;
-  let defectRateCount = 0;
   const countedInspectionKeys = new Set();
   const countedDefectKeys = new Set();
-  const countedDefectRateKeys = new Set();
 
   rows.forEach((item) => {
     remainder += parseShippingSettlementNumber(item.remainQuantity);
@@ -8146,22 +8304,9 @@ function updateShippingSettlementSummary(sourceRows = null, settlementBoxItems =
       }
     }
 
-    const itemDefectRate = parseShippingSettlementNumber(item.defectRate);
-    if (itemDefectRate > 0) {
-      const defectRateKey = item.inspectionKey || `${item.managementId || ""}|${item.date || ""}|${item.status || ""}`;
-      if (!countedDefectRateKeys.has(defectRateKey)) {
-        countedDefectRateKeys.add(defectRateKey);
-        defectRateTotal += itemDefectRate;
-        defectRateCount += 1;
-      }
-    }
   });
 
-  const defectRate = defectRateCount
-    ? defectRateTotal / defectRateCount
-    : inspectedQuantity
-      ? (defectQuantity / inspectedQuantity) * 100
-      : 0;
+  const defectRate = inspectedQuantity ? (defectQuantity / inspectedQuantity) * 100 : 0;
   const inspectionShare = totalQuantity ? (inspectedQuantity / totalQuantity) * 100 : 0;
 
   setShippingSettlementText("totalQuantity", formatShippingSettlementNumber(totalQuantity));
@@ -10953,6 +11098,7 @@ function clearShippingBoxDraft(draftKey) {
 }
 
 function mergeShippingBoxDraft(item) {
+  if (Array.isArray(item?.activeShippingBoxes)) return item;
   const draftKey = getShippingDraftKeyFromItem(item);
   const draft = draftKey ? readShippingBoxDrafts()[draftKey] : null;
 
