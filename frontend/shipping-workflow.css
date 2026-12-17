@@ -20,19 +20,37 @@
 #shippingView .shipping-table th {height:36px}
 #shippingView .shipping-table tr > :is(:nth-child(1),:nth-child(6),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(13)):not([colspan]) {display:none}
 #shippingView .shipping-table tr > :nth-child(2):not([colspan]) {width:120px}
+#shippingView .shipping-table tr > :nth-child(3):not([colspan]) {text-align:center}
 #shippingView .shipping-table tr > :nth-child(4):not([colspan]) {width:20%; text-align:left}
 #shippingView .shipping-table tr > :nth-child(5):not([colspan]) {width:6%}
 #shippingView .shipping-table tr > :nth-child(14):not([colspan]) {width:106px}
 #shippingView .shipping-table tr > :nth-child(15):not([colspan]) {width:112px}
 #shippingView .shipping-table tr > :nth-child(16):not([colspan]) {width:148px}
-#shippingView td[data-inbound]:not([data-inbound=""])::after, #shippingView td small {
+#shippingView .shipping-product {display:grid; grid-template-columns:34px minmax(0,1fr); gap:8px; align-items:center}
+#shippingView .shipping-product-thumb {
+  display:grid; place-items:center; width:34px; height:34px; border:1px solid #dce5f0; border-radius:6px;
+  color:#8b9cb3; background:#f6f8fb; overflow:hidden;
+}
+#shippingView .shipping-product-thumb > * {grid-area:1 / 1}
+#shippingView .shipping-product-thumb button {
+  position:relative; width:100%; height:100%; border:0; padding:0; background:white; cursor:zoom-in;
+}
+#shippingView .shipping-product-thumb:has(button:is(:hover,:focus-visible)) {border-color:#2463eb}
+#shippingView .shipping-product-thumb img {display:block; width:32px; height:32px; object-fit:contain}
+#shippingView .shipping-product [data-inbound]:not([data-inbound=""])::after, #shippingView td small {
   display:block; color:#526883; font-size:12px; font-weight:500; margin-top:2px;
 }
-#shippingView td[data-inbound]::after {content:attr(data-inbound)}
+#shippingView .shipping-product [data-inbound]::after {content:attr(data-inbound)}
 #shippingView td small.balance-overdue, #shippingCompletionBoxSummary.balance-overdue {color:#ad490b; font-weight:700}
 #shippingView .shipping-status-badges {display:flex; align-items:center; flex-direction:column; gap:2px}
 #shippingView .shipping-badge {font-size:12px; min-height:18px; padding:2px 6px}
-#shippingView .shipping-table :is(.shipping-row-button,.shipping-action-overflow) {height:30px; min-height:30px; font-size:13px}
+#shippingView .shipping-action-group {
+  display:grid; grid-template-columns:96px 30px; gap:6px; justify-content:center;
+}
+#shippingView .shipping-action-group > button {
+  box-sizing:border-box; width:100%; min-width:0; height:30px; min-height:30px; padding:0;
+  border-radius:6px; font-size:13px; white-space:nowrap;
+}
 :is(#shippingCompletionModal,#shippingInspectionModal) .product-modal {width:min(820px,95vw)}
 :is(#shippingCompletionModal,#shippingInspectionModal) .product-form {gap:12px; padding:16px 20px}
 :is(#shippingCompletionModal,#shippingInspectionModal) .form-section {padding:12px 14px; gap:10px}
