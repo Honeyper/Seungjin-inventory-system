@@ -4,6 +4,17 @@ import {applyMutation, buildInventoryDashboard} from "../supabase/functions/seun
 import {adminSource, loadFunctions} from "./helpers/frontend-runtime.mjs";
 
 const now = new Date("2026-12-17T04:00Z");
+test("검수 상태에 따라 대기 등록·해제, 재검수, 보류, 폐기 동작을 구분한다", () => {
+  const {shippingInspectionAction: action} = loadFunctions(adminSource, ["shippingInspectionAction"]);
+  assert.equal(action("waiting", false, 0, false).label, "출고대기 등록");
+  assert.equal(action("waiting", false, 1, true).label, "출고대기 등록");
+  assert.equal(action("waiting", false, 0, true).clearWaiting, true);
+  assert.equal(action("waiting", true, 1, false).label, "출고대기 전환");
+  assert.equal(action("hold", true, 1, false).label, "보류 유지");
+  assert.equal(action("hold", false, 0, true).label, "출고 보류");
+  assert.equal(action("discard", false, 0, true).label, "박스 폐기");
+});
+
 const key = {managementId:"IN", productId:"P"};
 const ui = loadFunctions(adminSource, [
   "shippingSnapshot", "getShippingRowBoxes", "getShippingCorrectionTargets", "getRemainingInventoryTargetBoxes",

@@ -104,6 +104,7 @@ const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
   { date:"2026-12-17", title:"PC 출고관리와 잔량 확인", items:[
+    "검수 창에서 출고대기, 출고 보류, 박스 폐기 중 하나를 선택하면 저장할 작업이 버튼에 표시됩니다.",
     "출고 검수와 출고 처리의 불량 사진 등록 영역을 가운데에 맞추고 선택한 사진 수와 파일명을 표시합니다.",
     "출고 목록에서 제품 사진을 눌러 확대할 수 있습니다. 거래처명을 가운데에 맞추고 관리 버튼 크기와 위치를 통일했습니다.",
     "출고 작업에서 박스와 출고 수량을 선택할 수 있습니다. 부분출고 후 남은 수량은 원래 QR에 유지됩니다.",
@@ -2368,17 +2369,8 @@ shippingInspectionForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   saveShippingInspection();
 });
-shippingInspectionHoldStatus?.addEventListener("change", () => {
-  if (shippingInspectionHoldStatus.checked && shippingInspectionDiscardStatus) {
-    shippingInspectionDiscardStatus.checked = false;
-  }
-  shippingDiscardReasonControl.setEnabled(Boolean(shippingInspectionDiscardStatus?.checked));
-});
-shippingInspectionDiscardStatus?.addEventListener("change", () => {
-  if (shippingInspectionDiscardStatus.checked && shippingInspectionHoldStatus) {
-    shippingInspectionHoldStatus.checked = false;
-  }
-  shippingDiscardReasonControl.setEnabled(shippingInspectionDiscardStatus.checked);
+shippingInspectionForm?.querySelector(".shipping-status-picker")?.addEventListener("change", () => {
+  syncShippingInspectionStatus();
 });
 shippingCompletionForm?.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -5659,7 +5651,7 @@ async function openShippingInspectionModal(row, reinspectHeld = false) {
   const title = document.querySelector("#shippingInspectionTitle");
   title.textContent = reinspectHeld ? "보류 박스 재검수" : "출고대기 등록";
   title.nextElementSibling.textContent = reinspectHeld
-    ? "재검수할 박스만 선택하세요. 보류를 해제하고 저장하면 출고대기로 전환됩니다."
+    ? "재검수할 박스를 선택하세요. 출고대기를 선택해 등록하면 보류가 해제됩니다."
     : "박스를 선택하고 검수 결과를 기록하세요. 수량은 출고 처리 시 지정합니다.";
   document.querySelector("#shippingInspectionBoxTitle").textContent = reinspectHeld ? "재검수 대상" : "이번 출고 박스";
   document.querySelector("#shippingInspectionBoxTitle + p").textContent = reinspectHeld
@@ -5677,11 +5669,8 @@ async function openShippingInspectionModal(row, reinspectHeld = false) {
   resetShippingInspectionPhotoPreview();
   renderShippingInspectionSavedPhotoPreview(row);
   setShippingInspectionDefectReasons(previous?.defectReason || "양호");
-  shippingInspectionHoldStatus.checked = reinspectHeld;
+  if (reinspectHeld) shippingInspectionHoldStatus.checked = true;
   shippingInspectionNote.value = previous?.note === "-" ? "" : previous?.note || "";
-  if (shippingInspectionDiscardStatus) {
-    shippingInspectionDiscardStatus.checked = false;
-  }
   shippingDiscardReasonControl.reset();
 
   if (shippingInspectorName) {
@@ -5830,12 +5819,42 @@ function setShippingInspectionBoxSelection(checked) {
   syncShippingInspectionBoxState();
 }
 
+function shippingInspectionAction(status, reinspectHeld, selectedCount, hasWaiting) {
+  if (status === "discard") return {
+    label: "박스 폐기", hint: "선택한 박스의 재고를 차감하고 출고 대상에서 제외합니다."
+  };
+  if (status === "hold") return reinspectHeld
+    ? { label: "보류 유지", hint: "검수 결과를 저장하고 선택한 박스의 보류 상태를 유지합니다." }
+    : { label: "출고 보류", hint: "선택한 박스만 보류합니다. 재검수 후 출고할 수 있습니다." };
+  if (reinspectHeld) return {
+    label: "출고대기 전환", hint: "선택한 박스만 보류를 해제하고 출고대기로 전환합니다."
+  };
+  if (!selectedCount && hasWaiting) return {
+    label: "출고대기 해제", hint: "선택한 박스가 없어 기존 대기 박스를 모두 보관 상태로 되돌립니다.", clearWaiting: true
+  };
+  return { label: "출고대기 등록", hint: "선택한 박스를 대기 목록에 등록합니다. 실제 출고는 출고 처리에서 진행합니다." };
+}
+
+function syncShippingInspectionStatus() {
+  const status = shippingInspectionForm.elements.shippingInspectionStatus.value;
+  const action = shippingInspectionAction(status, state.reinspectHeld,
+    shippingInspectionBoxList.querySelectorAll("input:checked").length,
+    Boolean(shippingInspectionBoxList.querySelector("input:default")));
+  shippingDiscardReasonControl.setEnabled(status === "discard");
+  document.querySelector("#shippingInspectionWaitingLabel").textContent = action.clearWaiting ? "대기 해제" : "출고대기";
+  document.querySelector("#shippingInspectionStatusHint").textContent = action.hint;
+  if (!state.isSavingShippingInspection) {
+    shippingInspectionForm.querySelector('button[type="submit"]').textContent = action.label;
+  }
+}
+
 function syncShippingInspectionBoxState() {
   const inputs = Array.from(shippingInspectionBoxList?.querySelectorAll('input[name="shippingInspectionBox"]') || []);
   const enabledInputs = inputs.filter((input) => !input.disabled);
   const checkedInputs = enabledInputs.filter((input) => input.checked);
 
   updateShippingInspectionBoxSummary(enabledInputs, checkedInputs);
+  syncShippingInspectionStatus();
 
   if (shippingInspectionSelectAllBoxes) {
     shippingInspectionSelectAllBoxes.checked = enabledInputs.length > 0 && checkedInputs.length === enabledInputs.length;
@@ -6279,7 +6298,7 @@ async function saveShippingInspection() {
 
   if (!selectedBoxes.length && !clearShippingWaiting) {
     if (shippingInspectionMessage) {
-      shippingInspectionMessage.textContent = "이번에 출고할 박스를 하나 이상 선택해주세요.";
+      shippingInspectionMessage.textContent = "처리할 박스를 하나 이상 선택해주세요.";
     }
     return;
   }
@@ -6307,8 +6326,6 @@ async function saveShippingInspection() {
 
   state.isSavingShippingInspection = true;
   const submitButton = shippingInspectionForm?.querySelector('button[type="submit"]');
-  const previousSubmitText = submitButton?.textContent || "저장";
-
   if (submitButton) {
     submitButton.disabled = true;
     submitButton.textContent = "저장 중";
@@ -6402,7 +6419,7 @@ async function saveShippingInspection() {
 
     if (submitButton) {
       submitButton.disabled = false;
-      submitButton.textContent = previousSubmitText;
+      syncShippingInspectionStatus();
     }
   }
 }

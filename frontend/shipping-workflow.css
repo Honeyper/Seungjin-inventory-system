@@ -112,7 +112,33 @@
 #shippingInspectionModal .shipping-inspection-summary > div > * {padding:7px 10px; font-size:14px}
 #shippingInspectionModal .shipping-inspection-detail-grid {gap:8px 12px}
 #shippingInspectionModal .form-field > span {font-size:14px}
-#shippingInspectionModal .shipping-hold-option {padding:8px 12px}
+#shippingInspectionModal .shipping-status-picker {margin:4px 0 0; padding:0; min-width:0; border:0}
+.shipping-status-picker legend {padding:0; margin-bottom:6px; color:var(--navy-dark); font-size:14px; font-weight:600}
+.shipping-status-options {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+.shipping-status-options label {
+  --status-ink:#174fc3; --status-line:#82aaff; --status-bg:#eff5ff;
+  display:flex; align-items:center; justify-content:center; gap:7px; min-height:36px;
+  border:1px solid #dce5f0; border-radius:7px; background:#fff; color:#465774;
+  font-size:14px; font-weight:500; cursor:pointer;
+}
+.shipping-status-options label:has([value="hold"]) {
+  --status-ink:#925300; --status-line:#e4b051; --status-bg:#fff8e9;
+}
+.shipping-status-options label:has([value="discard"]) {
+  --status-ink:#b42318; --status-line:#f39b96; --status-bg:#fff3f2;
+}
+.shipping-status-options input {
+  appearance:auto; margin:0; width:15px; height:15px; accent-color:var(--status-ink); cursor:pointer;
+}
+.shipping-status-options label:hover {border-color:var(--status-line); color:var(--status-ink)}
+.shipping-status-options label:has(:checked) {
+  color:var(--status-ink); background:var(--status-bg); border-color:var(--status-line); font-weight:650;
+}
+.shipping-status-options label:has(:focus-visible) {outline:2px solid var(--status-ink); outline-offset:2px}
+#shippingInspectionStatusHint {margin:5px 0 0; color:#526883; font-size:12px; line-height:1.5; word-break:keep-all}
+#shippingDiscardReasonFields b, .shipping-status-picker:has([value="discard"]:checked) #shippingInspectionStatusHint {color:#b42318}
+#shippingInspectionForm .modal-actions button[type="submit"] {width:128px; padding:0 12px; white-space:nowrap}
+#shippingInspectionForm:has(#shippingInspectionDiscardStatus:checked) button[type="submit"] {background:#b42318}
 #shippingCompletionModal .shipping-completion-summary {gap:6px}
 #shippingCompletionModal .shipping-completion-summary > div {padding:8px 10px; min-width:0; overflow-wrap:anywhere}
 @media (min-width:800px) {
