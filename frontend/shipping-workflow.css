@@ -84,8 +84,31 @@
 :is(#shippingInspectionModal,#shippingCompletionModal) .modal-actions button {height:36px; min-height:36px; min-width:88px}
 :is(#shippingInspectionModal,#shippingCompletionModal) .form-field :is(input:not([type=checkbox],[type=radio]),select) {height:35px; min-height:35px; font-size:14px}
 :is(#shippingInspectionModal,#shippingCompletionModal) .shipping-box-section-header p {margin-top:4px}
-:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-panel {padding:10px; gap:6px}
-:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-button {padding:6px; min-height:46px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-panel {
+  display:flex; flex-direction:column; min-width:0; padding:10px; gap:8px;
+}
+.shipping-photo-panel .shipping-photo-heading {
+  flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:4px 12px; border:0; padding:0;
+}
+/* Both upload states occupy the full button, including while the filename changes. */
+:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-button {
+  grid-template: auto / minmax(0,1fr); place-content:center; place-items:center;
+  gap:3px; min-width:0; min-height:92px; padding:10px; text-align:center;
+}
+.shipping-photo-panel .shipping-photo-button :is(.shipping-photo-icon,.u432-ar) {
+  grid-row:auto; width:30px; height:30px; margin-bottom:4px; border-radius:9px;
+}
+.shipping-photo-button.u432-dz .u432-ar svg {width:18px; height:18px}
+.shipping-photo-button .u432-idle small {margin-top:2px; color:#64748b}
+.shipping-photo-button .u432-up {flex-direction:row; gap:10px; min-width:0; max-width:100%}
+.shipping-photo-button.u432 .u432-st {flex:none; width:60px; height:60px}
+.shipping-photo-button.u432.u432-dz.is-compact .u432-doc {width:26px; height:32px}
+.shipping-photo-button .u432-ok {right:2px; bottom:2px; width:20px; height:20px}
+.shipping-photo-button .u432-nm {margin:0; min-width:0}
+.shipping-photo-panel .shipping-photo-preview:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px}
+.shipping-photo-preview > span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.shipping-photo-preview > .shipping-photo-saved-card {width:100%; min-width:0}
 #shippingInspectionModal .shipping-inspection-summary > div > * {padding:7px 10px; font-size:14px}
 #shippingInspectionModal .shipping-inspection-detail-grid {gap:8px 12px}
 #shippingInspectionModal .form-field > span {font-size:14px}

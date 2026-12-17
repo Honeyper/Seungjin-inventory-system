@@ -13,6 +13,28 @@ const ui = loadFunctions(adminSource, [
   "getCancelableCompletedShippingBoxes", "hasShippingChanges", "shippingChangeEntries", "renderShippingRowAction", "getEffectiveShippingStatus"
 ], {formatNumber:String, renderShippingActionSet:(first, more) => [first,...more].map(a=>a.action)});
 
+test("검수와 출고 사진 등록은 업로드 영역이 교체된 뒤에도 선택한 장수를 표시하고 초기화한다", () => {
+  for (const stage of ["Inspection", "Completion"]) {
+    let status = {};
+    const preview = {};
+    const app = loadFunctions(adminSource, [
+      "setShippingPhotoStatus", "escapeHtml", `updateShipping${stage}PhotoPreview`, `resetShipping${stage}PhotoPreview`
+    ], {
+      [`shipping${stage}PhotoButton`]: {querySelector: () => status},
+      [`shipping${stage}PhotoPreview`]: preview,
+      [`shipping${stage}DefectFiles`]: {files: Array.from({length:5}, (_,i) => ({name:`사진${i}.jpg`}))}
+    });
+    app[`resetShipping${stage}PhotoPreview`]();
+    status = {};
+    app[`updateShipping${stage}PhotoPreview`]();
+    assert.equal(status.textContent, "사진 5장 선택됨");
+    assert.match(preview.innerHTML, /외 1개/);
+    app[`resetShipping${stage}PhotoPreview`]();
+    assert.match(status.textContent, /최대 10MB/);
+    assert.equal(preview.hidden, true);
+  }
+});
+
 function fixture(statuses = ["보관","보관"]) {
   return {
     products:[{productId:"P", productName:"용기"}], orders:[], inbounds:[],
