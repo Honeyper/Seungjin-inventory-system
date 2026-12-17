@@ -104,6 +104,7 @@ const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
   { date:"2026-12-17", title:"PC 출고관리와 잔량 확인", items:[
+    "출고 검수와 출고 처리의 불량 사진 등록 영역을 가운데에 맞추고 선택한 사진 수와 파일명을 표시합니다.",
     "출고 목록에서 제품 사진을 눌러 확대할 수 있습니다. 거래처명을 가운데에 맞추고 관리 버튼 크기와 위치를 통일했습니다.",
     "출고 작업에서 박스와 출고 수량을 선택할 수 있습니다. 부분출고 후 남은 수량은 원래 QR에 유지됩니다.",
     "마지막 정상 출고일부터 7일 이상 지난 잔량은 잔량 확인에서 볼 수 있습니다. 보관 재고로 분류한 박스는 제외됩니다.",
@@ -1356,7 +1357,6 @@ const shippingInspectionBoxSummary = document.querySelector("#shippingInspection
 const shippingInspectionSelectAllBoxes = document.querySelector("#shippingInspectionSelectAllBoxes");
 const shippingInspectionDefectFiles = document.querySelector("#shippingInspectionDefectFiles");
 const shippingInspectionPhotoButton = document.querySelector("#shippingInspectionPhotoButton");
-const shippingInspectionPhotoName = document.querySelector("#shippingInspectionPhotoName");
 const shippingInspectionPhotoPreview = document.querySelector("#shippingInspectionPhotoPreview");
 const shippingInspectionHoldStatus = document.querySelector("#shippingInspectionHoldStatus");
 const shippingInspectionDiscardStatus = document.querySelector("#shippingInspectionDiscardStatus");
@@ -1382,7 +1382,6 @@ const shippingCompletionDefectPhotos = document.querySelector("#shippingCompleti
 const shippingCompletionShippedBoxes = document.querySelector("#shippingCompletionShippedBoxes");
 const shippingCompletionDefectFiles = document.querySelector("#shippingCompletionDefectFiles");
 const shippingCompletionPhotoButton = document.querySelector("#shippingCompletionPhotoButton");
-const shippingCompletionPhotoName = document.querySelector("#shippingCompletionPhotoName");
 const shippingCompletionPhotoPreview = document.querySelector("#shippingCompletionPhotoPreview");
 const shippingCancelModal = document.querySelector("#shippingCancelModal");
 const shippingCancelForm = document.querySelector("#shippingCancelForm");
@@ -6103,14 +6102,18 @@ function closeShippingInspectionModal() {
   document.body.classList.remove("modal-open");
 }
 
+function setShippingPhotoStatus(button, message = "여러 장 가능 · 장당 최대 10MB") {
+  // The upload widget replaces the button contents on DOMContentLoaded.
+  const status = button?.querySelector("[id$='PhotoName']");
+  if (status) status.textContent = message;
+}
+
 function resetShippingInspectionPhotoPreview() {
   if (shippingInspectionDefectFiles) {
     shippingInspectionDefectFiles.value = "";
   }
 
-  if (shippingInspectionPhotoName) {
-    shippingInspectionPhotoName.textContent = "이미지를 선택해주세요.";
-  }
+  setShippingPhotoStatus(shippingInspectionPhotoButton);
 
   if (shippingInspectionPhotoPreview) {
     shippingInspectionPhotoPreview.hidden = true;
@@ -6125,11 +6128,7 @@ function renderShippingInspectionSavedPhotoPreview(row = state.activeShippingIns
     { defectPhotoFolderUrl: row?.dataset?.defectPhotoFolderUrl || "" }
   ]);
 
-  if (shippingInspectionPhotoName) {
-    shippingInspectionPhotoName.textContent = urls.length
-      ? `등록된 불량사진 ${urls.length}건`
-      : "이미지를 선택해주세요.";
-  }
+  setShippingPhotoStatus(shippingInspectionPhotoButton, urls.length ? `등록된 불량사진 ${urls.length}건` : undefined);
 
   if (!shippingInspectionPhotoPreview) {
     return;
@@ -6169,11 +6168,7 @@ function renderShippingInspectionSavedPhotoPreview(row = state.activeShippingIns
 function updateShippingInspectionPhotoPreview() {
   const files = Array.from(shippingInspectionDefectFiles?.files || []);
 
-  if (shippingInspectionPhotoName) {
-    shippingInspectionPhotoName.textContent = files.length
-      ? `${files.length}개 이미지 선택됨`
-      : "이미지를 선택해주세요.";
-  }
+  setShippingPhotoStatus(shippingInspectionPhotoButton, files.length ? `사진 ${files.length}장 선택됨` : undefined);
 
   if (!shippingInspectionPhotoPreview) {
     return;
@@ -6198,9 +6193,7 @@ function resetShippingCompletionPhotoPreview() {
     shippingCompletionDefectFiles.value = "";
   }
 
-  if (shippingCompletionPhotoName) {
-    shippingCompletionPhotoName.textContent = "이미지를 선택해주세요.";
-  }
+  setShippingPhotoStatus(shippingCompletionPhotoButton);
 
   if (shippingCompletionPhotoPreview) {
     shippingCompletionPhotoPreview.hidden = true;
@@ -6211,11 +6204,7 @@ function resetShippingCompletionPhotoPreview() {
 function updateShippingCompletionPhotoPreview() {
   const files = Array.from(shippingCompletionDefectFiles?.files || []);
 
-  if (shippingCompletionPhotoName) {
-    shippingCompletionPhotoName.textContent = files.length
-      ? `${files.length}개 이미지 선택됨`
-      : "이미지를 선택해주세요.";
-  }
+  setShippingPhotoStatus(shippingCompletionPhotoButton, files.length ? `사진 ${files.length}장 선택됨` : undefined);
 
   if (!shippingCompletionPhotoPreview) {
     return;

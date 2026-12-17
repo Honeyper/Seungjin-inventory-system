@@ -299,8 +299,9 @@
       enhanceZone({
         zone: inspBtn,
         input: inspInput,
-        title: "출고 불량 사진 등록",
-        subtitle: "이미지를 선택해주세요.",
+        title: "사진 선택 또는 끌어놓기",
+        subtitle: "여러 장 가능 · 장당 최대 10MB",
+        showBrowseHint: false,
         statusId: "shippingInspectionPhotoName",
         compact: true,
         preserveChildren: false,
@@ -315,8 +316,9 @@
       enhanceZone({
         zone: compBtn,
         input: compInput,
-        title: "출고 불량 사진 등록",
-        subtitle: "이미지를 선택해주세요.",
+        title: "사진 선택 또는 끌어놓기",
+        subtitle: "여러 장 가능 · 장당 최대 10MB",
+        showBrowseHint: false,
         statusId: "shippingCompletionPhotoName",
         compact: true,
         preserveChildren: false,
