@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="./action-buttons-ux.css?v=20261215-ux-btn-r2-global" />
     <link rel="stylesheet" href="./icons.css?v=20261016-thin-r116" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
+    <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-2" />
   </head>
   <body class="admin-body">
     <div class="admin-shell">
@@ -1460,16 +1461,22 @@
         <div class="page-view shipping-view" id="shippingView" data-view="shipping" hidden>
           <section class="page-heading shipping-heading management-page-heading">
             <div class="management-heading-trail">
-              <p class="eyebrow">출고관리</p>
-              <h1>출고 현황</h1>
+              <h1>출고관리</h1>
+              <nav class="ship-tabs" aria-label="출고 목록 구분">
+                <button type="button" data-ship-section="work" aria-pressed="true">출고 작업</button>
+                <button type="button" data-ship-section="review">잔량 확인 <b id="shippingReviewCount">0</b></button>
+                <button type="button" data-ship-section="history">출고 내역</button>
+                <button type="button" data-ship-section="settlement">결산</button>
+              </nav>
             </div>
           </section>
 
-          <section class="shipping-settlement-panel" aria-label="출고 결산">
+          <p id="shippingReviewNotice" hidden>최종 정상 출고 후 7일 이상 지난 잔여 재고입니다. 보관 재고로 분류한 박스는 제외합니다. 오래된 순으로 표시합니다.</p>
+          <section class="shipping-settlement-panel" aria-label="출고 결산" hidden>
             <div class="shipping-list-header shipping-settlement-header">
               <div class="shipping-settlement-heading">
                 <h2>출고 결산</h2>
-                <p>선택한 기간과 목록 필터 기준으로 출고 현황을 집계합니다. (재고조정 제외)</p>
+                <p>정상 출고는 출고일, 대기·보류는 검수일 기준입니다. 재고 조정은 제외합니다.</p>
               </div>
               <div class="shipping-settlement-date-tools">
                 <span class="shipping-settlement-date-title">조회 기간</span>
@@ -1483,31 +1490,37 @@
                   <input id="shippingSettlementEndDate" type="date" />
                 </label>
                 <button id="shippingSettlementTodayButton" type="button">오늘</button>
-                <label class="shipping-settlement-list-scope">
-                  <input id="shippingPeriodListOnly" type="checkbox" />
-                  <span>해당 조회기간만 조회</span>
-                </label>
+                <button type="button" data-ship-range="week">최근 7일</button>
+                <button type="button" data-ship-range="month">이번 달</button>
               </div>
             </div>
             <div class="shipping-settlement-grid">
               <article class="shipping-settlement-card">
-                <span>총 출고량</span>
+                <span>정상 출고</span>
                 <strong><b id="shippingSettlementTotalQuantity">0</b><em>ea</em></strong>
               </article>
               <article class="shipping-settlement-card">
-                <span>총 출고 박스 수량</span>
+                <span>출고 박스</span>
                 <strong><b id="shippingSettlementTotalBoxes">0</b><em>box</em></strong>
               </article>
               <article class="shipping-settlement-card">
-                <span>출고대기 박스 수량</span>
+                <span>출고대기</span>
                 <strong><b id="shippingSettlementPendingBoxes">0</b><em>box</em></strong>
               </article>
+              <article class="shipping-settlement-card">
+                <span>보류</span>
+                <strong><b id="shipHoldTotal">0</b><em>box</em></strong>
+              </article>
+              <article class="shipping-settlement-card">
+                <span>이관 · 반출</span>
+                <strong><b id="shipReturnTotal">0</b><em>ea</em></strong>
+              </article>
               <article class="shipping-settlement-card danger">
-                <span>총 불량 수량</span>
+                <span>출고분 불량</span>
                 <strong><b id="shippingSettlementDefectQuantity">0</b><em>ea</em></strong>
               </article>
               <article class="shipping-settlement-card rate">
-                <span>불량률 평균</span>
+                <span>출고분 불량률</span>
                 <strong><b id="shippingSettlementDefectRate">0</b><em>%</em></strong>
               </article>
             </div>
@@ -1515,14 +1528,22 @@
 
           <section class="table-panel shipping-list-panel" aria-label="출고 목록">
             <div class="shipping-list-header">
-              <h2>출고 목록</h2>
+              <h2 id="shipListTitle">출고 목록</h2>
+              <div id="shipLedgerChoices" hidden role="group" aria-label="결산 상세 구분">
+                <button type="button" aria-pressed="true">전체</button>
+                <button type="button">정상출고</button>
+                <button type="button">출고대기</button>
+                <button type="button">보류</button>
+                <button type="button">이관</button>
+                <button type="button">반출</button>
+              </div>
             </div>
             <div class="shipping-filter-panel shipping-list-filter" aria-label="출고 검색 필터">
               <div class="shipping-filter-grid">
                 <label class="shipping-filter-field shipping-search-field">
-                  <span>제품명</span>
+                  <span>통합 검색</span>
                   <div class="shipping-search-input">
-                    <input type="search" placeholder="제품명을 검색하세요." />
+                    <input type="search" placeholder="제품명, 거래처, 관리 ID 검색" />
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <circle cx="11" cy="11" r="7" />
                       <path d="m16 16 4 4" />
@@ -1560,6 +1581,7 @@
                     <option>반출</option>
                     <option>이관</option>
                     <option>재고조정</option>
+                    <option>보관 재고</option>
                   </select>
                 </label>
               </div>
@@ -1607,6 +1629,12 @@
                 </label>
               </div>
             </div>
+            <div class="table-scroll" id="shipLedger" hidden>
+              <table aria-label="결산 박스 내역">
+                <thead><tr><th>기준일</th><th>구분</th><th>관리 ID</th><th>거래처</th><th>제품명</th><th>차수</th><th>박스 번호</th><th>수량</th><th>담당자</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
             <div class="table-scroll">
               <table class="product-table shipping-table">
                 <thead>
@@ -1618,14 +1646,14 @@
                     <th>차수</th>
                     <th>최종공정</th>
                     <th>보관 위치</th>
-                    <th>출고 가능 박스</th>
+                    <th>잔여 재고</th>
                     <th>출고 가능 수량 (EA)</th>
-                    <th>출고한 박스</th>
+                    <th>출고 완료</th>
                     <th>출고한 수량 (EA)</th>
                     <th>출고 검수 여부</th>
                     <th>이상 여부</th>
-                    <th>납기일</th>
-                    <th>출고 상태</th>
+                    <th>최종 출고 / 납기</th>
+                    <th>상태</th>
                     <th>관리</th>
                   </tr>
                 </thead>
@@ -1817,12 +1845,31 @@
 
     <div class="row-action-menu shipping-row-action-menu" id="shippingRowActionMenu" role="menu" aria-label="출고 관리 메뉴" hidden></div>
 
+    <dialog id="shippingChanges" aria-labelledby="shippingChangesTitle">
+      <form method="dialog">
+        <h2 id="shippingChangesTitle">재고 조정·이동 기록</h2>
+        <button type="submit">닫기</button>
+      </form>
+      <p></p>
+      <ol></ol>
+    </dialog>
+    <dialog id="shippingRepack" aria-labelledby="repackTitle">
+      <form>
+        <h2 id="repackTitle">잔량 옮겨 담기</h2>
+        <p></p>
+        <label>보낼 박스<select name="fromBox" required></select></label>
+        <label>받을 박스<select name="toBox" required></select></label>
+        <label>옮길 수량 (개)<input required name="amount" type="number" min="1" step="1"></label>
+        <output aria-live="polite"></output>
+        <div><button type="button">취소</button><button type="submit">이동 확정</button></div>
+      </form>
+    </dialog>
     <div class="modal-backdrop" id="shippingInspectionModal" hidden>
       <section class="product-modal shipping-inspection-modal" role="dialog" aria-modal="true" aria-labelledby="shippingInspectionTitle">
         <header class="modal-header">
           <div>
-            <h2 id="shippingInspectionTitle">출고 건 등록</h2>
-            <p>이번에 출고할 박스를 고르고 검수 결과를 기록합니다.</p>
+            <h2 id="shippingInspectionTitle">출고대기 등록</h2>
+            <p>박스를 선택하고 검수 결과를 기록하세요. 수량은 출고 처리 시 지정합니다.</p>
           </div>
           <button class="modal-close" type="button" id="closeShippingInspectionModal" aria-label="닫기">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1861,7 +1908,7 @@
                 <p>이번에 실제로 출고할 박스를 선택해주세요.</p>
               </div>
               <label class="shipping-box-select-all">
-                <input id="shippingInspectionSelectAllBoxes" type="checkbox" checked />
+                <input id="shippingInspectionSelectAllBoxes" type="checkbox" />
                 <span>전체 선택</span>
               </label>
             </div>
@@ -2052,7 +2099,7 @@
             </div>
             <div class="remaining-inventory-category-grid">
               <label class="remaining-inventory-category-card">
-                <input type="radio" name="remainingInventoryCategory" value="자사재고" checked />
+                <input type="radio" name="remainingInventoryCategory" value="자사재고" />
                 <span class="remaining-inventory-category-icon" aria-hidden="true">
                   <i class="ti ti-building-warehouse"></i>
                 </span>
@@ -2081,18 +2128,18 @@
                 <p id="remainingInventoryBoxHelp">같은 제품 안에서도 박스별로 다른 재고 구분을 저장할 수 있습니다.</p>
               </div>
               <label class="shipping-box-select-all">
-                <input id="remainingInventorySelectAll" type="checkbox" checked />
+                <input id="remainingInventorySelectAll" type="checkbox" />
                 <span>전체 선택</span>
               </label>
             </div>
             <div class="remaining-inventory-box-list" id="remainingInventoryBoxList"></div>
-            <p class="shipping-box-summary" id="remainingInventoryBoxSummary">등록할 남은 박스를 선택해주세요.</p>
+            <p class="shipping-box-summary" aria-live="polite" id="remainingInventoryBoxSummary">등록할 남은 박스를 선택해주세요.</p>
             <p class="form-message" id="remainingInventoryMessage"></p>
           </section>
 
           <label class="form-field remaining-inventory-note-field" id="remainingInventoryNoteField" hidden>
-            <span>비고</span>
-            <textarea id="remainingInventoryNote" rows="3" placeholder="재고 조정 사유나 확인 내용을 입력해주세요."></textarea>
+            <span>처리 사유 (필수)</span>
+            <textarea id="remainingInventoryNote" maxlength="300" rows="2" placeholder="재고 조정 사유나 확인 내용을 입력해주세요."></textarea>
           </label>
 
           <div class="modal-actions">
@@ -2108,7 +2155,7 @@
         <header class="modal-header">
           <div>
             <h2 id="shippingCompletionTitle">출고 처리</h2>
-            <p>실제 출고일과 출고 시간을 확인한 뒤 완료 처리합니다.</p>
+            <p><span id="shippingCompletionIdentity"></span></p>
           </div>
           <button class="modal-close" type="button" id="closeShippingCompletionModal" aria-label="닫기">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2141,8 +2188,13 @@
             <div class="shipping-box-section-header">
               <div>
                 <h3 id="shippingCompletionBoxTitle">출고 대상 박스</h3>
-                <p>출고건 등록에서 확정된 박스입니다. 이 화면에서는 출고 정보만 입력합니다.</p>
+                <p>정상출고 시 보낼 수량만 입력하세요. 0개는 대기 상태를 유지합니다.</p>
               </div>
+            </div>
+            <div class="ship-tools">
+              <span id="shippingOrderSummary"></span>
+              <button type="button" id="shippingApplyOrder" hidden>발주 잔량 맞추기</button>
+              <button type="button" id="shippingEditBoxes">박스 변경</button>
             </div>
             <div class="shipping-box-check-list shipping-completion-box-list" id="shippingCompletionBoxList"></div>
             <p class="shipping-box-summary" id="shippingCompletionBoxSummary">출고 대상 박스를 확인해주세요.</p>
@@ -2230,7 +2282,7 @@
           <div>
             <span class="modal-kicker">출고 완료 박스</span>
             <h2 id="shippingCancelTitle">선택 박스 출고 취소</h2>
-            <p>출고를 취소할 박스만 선택하세요. 선택하지 않은 박스는 출고 완료 상태로 유지됩니다.</p>
+            <p>실제 반품이 아닌 출고 기록을 잘못 등록한 경우에만 취소하세요.</p>
           </div>
           <button class="modal-close" type="button" id="closeShippingCancelModal" aria-label="닫기">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2263,7 +2315,7 @@
             <div class="shipping-box-section-header">
               <div>
                 <h3>출고 취소할 박스</h3>
-                <p>체크한 박스만 보관 상태로 되돌아갑니다.</p>
+                <p>부분출고는 원래 QR에 수량을 돌려놓습니다.</p>
               </div>
               <label class="shipping-box-select-all">
                 <input id="shippingCancelSelectAll" type="checkbox" />
@@ -2271,7 +2323,7 @@
               </label>
             </div>
             <div class="shipping-box-check-list" id="shippingCancelBoxList"></div>
-            <p class="shipping-box-summary" id="shippingCancelBoxSummary">출고 취소할 박스를 선택해주세요.</p>
+            <p class="shipping-box-summary" aria-live="polite" id="shippingCancelBoxSummary">출고 취소할 박스를 선택해주세요.</p>
             <p class="form-message" id="shippingCancelMessage"></p>
           </section>
 
@@ -2340,7 +2392,7 @@
                 <p id="transferReturnBoxHelp">실제로 돌아온 박스만 선택해주세요. 기존 이관 내역은 비고에 보존됩니다.</p>
               </div>
               <label class="shipping-box-select-all">
-                <input id="transferReturnSelectAll" type="checkbox" checked />
+                <input id="transferReturnSelectAll" type="checkbox" />
                 <span>전체 선택</span>
               </label>
             </div>
@@ -2456,7 +2508,7 @@
           <div>
             <span class="shipping-hold-guide-kicker">출고 보류</span>
             <h2 id="shippingHoldGuideTitle">보류 상세</h2>
-            <p>검수 팝업에서 출고 보류한 대상의 상태와 다음 조치를 확인합니다.</p>
+            <p>보류된 박스만 재검수합니다. 다른 박스의 출고대기는 유지됩니다.</p>
           </div>
           <button class="modal-close" type="button" id="closeShippingHoldGuideModal" aria-label="닫기">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2480,28 +2532,12 @@
               <strong id="shippingHoldGuideClient">-</strong>
             </div>
             <div>
-              <span>이상 여부</span>
+              <span>보류 수량</span>
               <strong id="shippingHoldGuideAnomaly">-</strong>
             </div>
           </section>
 
-          <section class="shipping-hold-guide-status" aria-label="보류 상태 안내">
-            <div class="shipping-hold-guide-badge">
-              <span>현재 상태</span>
-              <strong>출고 보류</strong>
-            </div>
-            <p>출고 처리는 불가합니다. 사진과 메모를 확인한 뒤 필요 시 재검수를 진행해주세요.</p>
-          </section>
-
-          <section class="shipping-hold-guide-steps" aria-label="다음 조치">
-            <h3>다음 조치</h3>
-            <ol>
-              <li>등록된 불량 사진과 검수 메모를 확인합니다.</li>
-              <li>제품 상태를 다시 확인한 뒤 필요 시 재검수를 진행합니다.</li>
-              <li>재검수에서 보류 체크를 해제하고 저장하면 출고대기 등록을 진행할 수 있습니다.</li>
-            </ol>
-          </section>
-
+          <section id="shipHeldBoxes" aria-label="보류 사유와 검수 메모"></section>
           <div class="shipping-hold-guide-meta">
             <span id="shippingHoldGuidePhotoCount">등록된 불량 사진 0개</span>
             <button class="secondary-modal-action" type="button" id="openShippingHoldGuidePhotoButton" hidden>사진 보기</button>
@@ -2510,7 +2546,7 @@
 
         <div class="modal-actions detail-actions">
           <button class="secondary-modal-action" type="button" id="cancelShippingHoldGuideModal">닫기</button>
-          <button class="primary-modal-action" type="button" id="reinspectFromHoldGuideButton">재검수</button>
+          <button class="primary-modal-action" type="button" id="reinspectFromHoldGuideButton">보류 박스 재검수</button>
         </div>
       </section>
     </div>
@@ -3658,6 +3694,6 @@
     <script src="./sort-u317.js?v=20261214-u317-r1"></script>
     <script src="./floor-plan-3d.js?v=20261216-auto4-flame-hazard-outline"></script>
     <script src="./floor-plan.js?v=20261216-fp-r28-catalog-hazard-outline"></script>
-    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1"></script>
+    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-balance-2"></script>
   </body>
 </html>

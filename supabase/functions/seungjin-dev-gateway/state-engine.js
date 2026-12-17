@@ -485,22 +485,159 @@ function upsertBoxes(boxes, changes) {
   }));
 }
 
-function applyCommonContainerQuantityShipping(state, boxes, payload, changes, parts, plans, completesWithInspection) {
+// Numbers are display labels. A stale edit must never select a replacement box with the same number.
+function checkShippingSnapshot(boxes, snapshot) {
+  if (!Array.isArray(snapshot) || !snapshot.length || snapshot.length !== boxes.length) {
+    throw new ShippingStateConflict("대상 박스가 변경되었습니다. 목록을 다시 확인해주세요.");
+  }
+  const expected = new Map(snapshot.map(item => [item.boxId, item]));
+  for (const box of boxes) {
+    const item = expected.get(box.boxId);
+    if (!box.boxId || !item || item.quantity !== number(box.quantity) || item.number !== integer(box.number)
+        || normalizeStatus(item.status) !== normalizeStatus(box.rawStatus || box.status)
+        || text(item.shippingUpdatedAt) !== text(box.shippingUpdatedAt)
+        || (item.shippingType !== undefined && text(item.shippingType) !== text(box.shippingType))
+        || (item.shippingDate !== undefined && text(item.shippingDate) !== text(box.shippingDate))
+        || (item.correctionCount !== undefined && item.correctionCount !== (box.stockCorrections?.length || 0))
+        || text(item.inventoryCategory) !== text(box.inventoryCategory)) {
+      throw new ShippingStateConflict(`${box.number}번 박스의 수량 또는 상태가 변경되었습니다. 다시 확인해주세요.`);
+    }
+  }
+}
+
+function moveBoxBalance(state, boxes, payload, changes, parts) {
+  checkShippingSnapshot(boxes, payload.expectedBoxes);
+  const source = boxes.find(b => b.boxId === payload.fromBoxId);
+  const target = boxes.find(b => b.boxId === payload.toBoxId);
+  const amount = payload.moveQuantity;
+  if (!payload.productId || !payload.managementId || boxes.length !== 2 || !source || !target || source === target
+      || boxes.some(b => b.productId !== payload.productId || b.managementId !== payload.managementId
+        || b.sourceBoxId || number(b.quantity) <= 0 || normalizeStatus(b.rawStatus || b.status) !== "보관"
+        || /자사재고|사출보관재고/.test(text(b.inventoryCategory).replace(/\s/g, "")))
+      || !Number.isSafeInteger(amount) || amount <= 0 || amount > number(source.quantity)
+      || !Number.isSafeInteger(number(target.quantity) + amount)) {
+    throw new ValidationError("같은 입고 건의 서로 다른 보관 박스와 이동 수량을 확인해주세요.");
+  }
+  for (const box of boxes) {
+    const before = number(box.quantity);
+    box.quantity = before + (box === source ? -amount : amount);
+    box.currentQuantity = formatEa(box.quantity);
+    box.shippingUpdatedAt = parts.timestamp;
+    box.repackHistory = [...(box.repackHistory || []), {
+      from:source.boxId, to:target.boxId, quantity:amount, before, after:box.quantity,
+      at:parts.timestamp, actor:text(payload.userName || "Admin")
+    }];
+  }
+  upsertBoxes(boxes, changes);
+  touchInventoryRecords(state, [source.managementId], changes, {preserveStorage:true});
+  const related = state.boxes.filter(b => b.managementId === source.managementId && b.productId === source.productId);
+  return {managementId:source.managementId, status:resolveAggregateStockStatus(related), updatedBoxRows:2,
+    commonContainerBoxChanges:{upserts:boxes.map(clone), deletes:[]}};
+}
+
+// Corrections are per physical box. Only a completely missing box leaves active stock.
+function correctShippingStock(state, boxes, payload, changes, parts) {
+  checkShippingSnapshot(boxes, payload.expectedBoxes);
+  const action = payload.status;
+  const reason = text(payload.note);
+  if (!reason || !payload.productId || !payload.managementId) throw new ValidationError("대상 제품과 처리 사유를 확인해주세요.");
+  const actor = text(payload.userName || "Admin");
+  for (const box of boxes) {
+    const status = normalizeStatus(box.rawStatus || box.status);
+    const stored = status === "보관" && number(box.quantity) > 0;
+    const classified = /^(자사재고|사출보관재고)$/.test(text(box.inventoryCategory).replace(/\s/g, ""));
+    const history = box.stockCorrections || [];
+    if (box.sourceBoxId || box.productId !== payload.productId || box.managementId !== payload.managementId) {
+      throw new ValidationError("원래 재고 박스만 선택해주세요.");
+    }
+    const entry = {action, reason, actor, at:parts.timestamp, before:number(box.quantity), category:text(box.inventoryCategory)};
+    if (action === "보관구분해제") {
+      if (!stored || !classified) throw new ShippingStateConflict("보관 재고 구분을 다시 확인해주세요.");
+      Object.assign(box, {inventoryCategory:"", inventoryClassifiedAt:"", inventoryClassifier:""});
+    } else if (action === "재고차감") {
+      const missing = payload.boxQuantities?.[box.number];
+      if (!stored || classified || !Number.isSafeInteger(missing) || missing < 1 || missing > entry.before) {
+        throw new ValidationError(`${box.number}번의 보관 상태와 부족 수량을 확인해주세요.`);
+      }
+      entry.missing = missing;
+      if (missing === entry.before) {
+        Object.assign(box, {status:"출고완료", rawStatus:"출고완료(재고조정)", shippingType:"재고조정",
+          shippingDate:`(조정일)${parts.date}`, shippingTime:parts.time, shipper:actor});
+      } else {
+        box.quantity = entry.before - missing;
+      }
+    } else {
+      const previous = history.at(-1);
+      const fullyRemoved = status === "출고완료" && box.shippingType === "재고조정";
+      if (classified || (!stored && !fullyRemoved) || previous?.action !== "재고차감"
+          || (fullyRemoved && previous.before !== number(box.quantity))
+          || previous.at !== box.shippingUpdatedAt || previous.after !== (fullyRemoved ? 0 : number(box.quantity))
+          || payload.correctionIndexes?.[box.number] !== history.length) {
+        throw new ShippingStateConflict("조정 뒤 변경된 박스입니다. 최근 처리 내역을 다시 확인해주세요.");
+      }
+      entry.before = previous.after;
+      box.quantity = previous.before;
+      if (fullyRemoved) Object.assign(box, {status:"보관",rawStatus:"보관",shippingType:"",shippingDate:"",shippingTime:"",shipper:""});
+    }
+    entry.after = box.shippingType === "재고조정" ? 0 : number(box.quantity);
+    box.currentQuantity = formatEa(box.quantity);
+    box.shippingUpdatedAt = parts.timestamp;
+    box.stockCorrections = [...history, entry];
+    box.note = [text(box.note), `[${action} ${parts.timestamp}] ${entry.before} → ${entry.after}개 · ${actor} · ${reason}`].filter(Boolean).join("\n");
+  }
+  upsertBoxes(boxes, changes);
+  touchInventoryRecords(state, [payload.managementId], changes, {preserveStorage:true});
+  const related = state.boxes.filter(b => b.managementId === payload.managementId && b.productId === payload.productId);
+  return {managementId:payload.managementId, status:resolveAggregateStockStatus(related), updatedBoxRows:boxes.length,
+    commonContainerBoxChanges:{upserts:boxes.map(clone), deletes:[]}};
+}
+
+
+function validateShippingOrder(state, payload, quantity) {
+  if (!payload.shippingOrderId) return;
+  const record = state.records.find(r => r.managementId === payload.managementId && r.productId === payload.productId);
+  const order = state.shippingOrder;
+  if (!order || order.purchaseOrderId !== payload.shippingOrderId || order.productId !== payload.productId
+      || record?.purchaseOrderId !== payload.shippingOrderId || ["발주완료","임의 완료","취소"].includes(order.status)
+      || !Number.isSafeInteger(order.remainingShippingQuantity) || quantity > order.remainingShippingQuantity) {
+    throw new ShippingStateConflict("발주 연결 또는 미출고 수량이 변경되었습니다. 발주와 출고 수량을 다시 확인해주세요.");
+  }
+}
+
+function applyQuantityShipping(state, boxes, payload, changes, parts, plans, completesWithInspection, ordinary = false) {
   const cancelling = payload.status === "보관";
   const touched = new Map();
   const shippedBoxes = [];
   const remainingBoxes = [];
+  if (cancelling && payload.expectedSourceBoxes) {
+    const sourceIds = new Set(boxes.map(box => box.sourceBoxId).filter(Boolean));
+    const originals = state.boxes.filter(box => sourceIds.has(box.boxId) &&
+      box.managementId === payload.managementId && box.productId === payload.productId);
+    if (originals.length !== sourceIds.size) throw new ShippingStateConflict("원래 박스가 변경되었습니다. 최신 목록을 확인해주세요.");
+    checkShippingSnapshot(originals, payload.expectedSourceBoxes);
+  }
   if (!cancelling && !/^[A-Za-z0-9-]{8,100}$/.test(text(payload.commonContainerShipmentId))) {
     throw new ValidationError("출고 요청을 다시 확인해주세요.");
   }
   for (const box of boxes) {
     if (cancelling) {
+      if (payload.allowCancelCompleted === true && !box.sourceBoxId && isNormalCompletedShipment(box)) {
+        recordCommonContainerShipping(box, null, "보관", parts, payload);
+        Object.assign(box, {status:"보관", rawStatus:"보관", shippingDate:"", shippingTime:"", shippingType:"", shipper:"", shippingUpdatedAt:parts.timestamp});
+        clearShippingInspection(box);
+        touched.set(box.boxId, box);
+        continue;
+      }
       if (!payload.allowCancelCompleted || !box.sourceBoxId || normalizeStatus(box.rawStatus || box.status) !== "출고완료") {
         throw new ValidationError("수량 출고 내역을 선택해 출고 취소해주세요.");
       }
       const source = state.boxes.find(item => item.boxId === box.sourceBoxId && item.managementId === box.managementId && item.productId === box.productId);
       if (!source || /출고완료|폐기|보류/.test(normalizeStatus(source.rawStatus || source.status))) {
         throw new ValidationError("원래 박스 상태를 확인한 후 출고를 취소해주세요.");
+      }
+      if ((box.ordinaryQuantityShipment && normalizeStatus(source.rawStatus || source.status) !== "보관")
+          || /자사재고|사출보관재고/.test(text(source.inventoryCategory).replace(/\s/g, ""))) {
+        throw new ValidationError("원래 박스의 대기 또는 보관 구분을 확인한 후 취소해주세요.");
       }
       source.quantity = number(source.quantity) + number(box.quantity);
       source.currentQuantity = formatEa(source.quantity);
@@ -523,8 +660,8 @@ function applyCommonContainerQuantityShipping(state, boxes, payload, changes, pa
       throw new ShippingStateConflict("이미 처리된 출고 요청입니다. 최신 잔량을 확인해주세요.");
     }
     const allocations = plans.get(box.boxId);
-    if (!allocations) throw new ValidationError("공용용기 출고 제품을 다시 지정해주세요.");
-    const quantity = allocations.reduce((sum, item) => sum + item.quantity, 0);
+    if (!ordinary && !allocations) throw new ValidationError("공용용기 출고 제품을 다시 지정해주세요.");
+    const quantity = ordinary ? payload.boxQuantities[box.number] : allocations.reduce((sum, item) => sum + item.quantity, 0);
     const shipment = { ...clone(box),
       boxId: `${box.boxId}-S-${payload.commonContainerShipmentId}`,
       number: Math.max(0, ...state.boxes.filter(item => item.managementId === box.managementId && item.productId === box.productId).map(item => integer(item.number))) + 1,
@@ -535,6 +672,13 @@ function applyCommonContainerQuantityShipping(state, boxes, payload, changes, pa
       shippingType: "정상출고", shipper: text(payload.shipper || payload.userName || "Admin"),
       qrData: "", qrGeneratedAt: "", shippingAllocations: clone(allocations), commonContainerShippingHistory: []
     };
+    if (ordinary) {
+      shipment.ordinaryQuantityShipment = true;
+      shipment.defectPhotoFolderUrl = mergeAttachmentUrls(box.defectPhotoFolderUrl, payload.defectPhotoFolderUrl);
+      shipment.defectPhotoCount = number(box.defectPhotoCount) + number(payload.defectPhotoCount);
+      delete shipment.repackHistory;
+    }
+    delete shipment.stockCorrections;
     delete shipment.commonContainerSource;
     delete shipment.originalCommonContainerQuantity;
     if (state.boxes.some(item => item.boxId === shipment.boxId)) throw new ShippingStateConflict("이미 처리된 출고 요청입니다.");
@@ -550,12 +694,12 @@ function applyCommonContainerQuantityShipping(state, boxes, payload, changes, pa
     box.currentQuantity = formatEa(box.quantity);
     box.shippingUpdatedAt = parts.timestamp;
     box.shippingAllocations = [];
-    if (box.quantity === 0) { box.status = "보관"; box.rawStatus = "보관"; clearShippingInspection(box); }
+    if (ordinary || box.quantity === 0) { box.status = "보관"; box.rawStatus = "보관"; clearShippingInspection(box); }
     // Even an exhausted source retains its identity. Only shipment rows count as shipped stock.
     box.commonContainerShippingHistory = [...(box.commonContainerShippingHistory || []), {
       action: "출고완료", at: parts.timestamp, actor: shipment.shipper,
       shipmentId: payload.commonContainerShipmentId, shipmentBoxId: shipment.boxId,
-      products: clone(allocations), remainingQuantity: box.quantity
+      products: clone(allocations), shippedQuantity: quantity, remainingQuantity: box.quantity
     }];
     touched.set(box.boxId, box);
     touched.set(shipment.boxId, shipment);
@@ -942,7 +1086,7 @@ function createOrUpdateInbound(action, payload, state, changes, now) {
     && text(currentRecord.storage) !== text(inbound.storage);
   const hasProductionHistory=previousBoxes.some(box=>box.isAdditionalProduction || box.productionUses?.length);
   const hasInboundCancellation = previousBoxes.some(isInboundCancelledBox);
-  const hasCommonContainerBoxes = previousBoxes.some(box => box.sourceBoxId || box.commonContainerSource || box.commonContainerShippingHistory?.length);
+  const hasCommonContainerBoxes = previousBoxes.some(box => box.sourceBoxId || box.commonContainerSource || box.stockCorrections?.length || box.repackHistory?.length || box.commonContainerShippingHistory?.length);
   const preservesSplitBoxes = Boolean(currentInbound?.inboundSplitSourceId || currentRecord?.inboundSplitSourceId);
   const isCommonContainerProduct = Boolean(product && commonContainerInfo(product).isCommonContainer);
   const summarizeShippedBoxes = (boxes) => {
@@ -1392,7 +1536,7 @@ export function getInboundOrderSplitPreview(state, payload) {
   if (!inbound || records.length !== 1) throw new ValidationError("발주를 나눌 입고와 재고 장부를 확인할 수 없습니다.");
   const sorted = state.boxes.filter(box => belongsToInbound(box) && !isInboundCancelledBox(box))
     .sort((a, b) => integer(a.number) - integer(b.number));
-  if (sorted.some(box => box.isAdditionalProduction || box.sourceBoxId || box.productionUses?.length || box.commonContainerShippingHistory?.length)) {
+  if (sorted.some(box => box.isAdditionalProduction || box.sourceBoxId || box.stockCorrections?.length || box.repackHistory?.length || box.productionUses?.length || box.commonContainerShippingHistory?.length)) {
     throw new ValidationError("박스 분할이나 추가 생산 이력이 있어 이 입고는 발주를 나눌 수 없습니다.");
   }
   const fullCount = integer(inbound.inboundBoxCount);
@@ -1551,7 +1695,7 @@ function cancelInboundBox(payload, state, changes, now) {
   const boxes = state.boxes.filter(belongsToInbound);
   const quantity = number(box.quantity);
   if (normalizeStatus(box.rawStatus || box.status) !== "보관" || quantity <= 0 ||
-      box.isAdditionalProduction || box.sourceBoxId || box.productionUses?.length ||
+      box.isAdditionalProduction || box.sourceBoxId || box.stockCorrections?.length || box.repackHistory?.length || box.productionUses?.length ||
       box.inspectionDate || number(box.inspectionQuantity) > 0 || box.shippingDate ||
       box.shippingReopenHistory?.length || box.commonContainerShippingHistory?.length ||
       number(box.beforeDiscardQuantity) > 0 || boxes.some((row) => text(row.sourceBoxId) === boxId)) {
@@ -1614,7 +1758,7 @@ function mutateInventory(action, payload, state, changes, now) {
     requireSelection: action !== "getInboundBoxQrs" && !clearShippingWaiting
   });
   if (action === "getInboundBoxQrs") {
-    boxes = boxes.filter((box) => !isInboundCancelledBox(box));
+    boxes = boxes.filter((box) => !box.sourceBoxId && !isInboundCancelledBox(box));
     const qrBoxes = boxes.map((box) => ({
       ...box,
       qrData: text(box.qrData) || JSON.stringify({
@@ -1649,6 +1793,7 @@ function mutateInventory(action, payload, state, changes, now) {
   if (boxes.some(isInboundCancelledBox)) throw new ValidationError("입고 취소된 박스입니다.");
 
   if (action === "classifyRemainingInventory") {
+    if (payload.expectedBoxes) checkShippingSnapshot(boxes, payload.expectedBoxes);
     const category = text(payload.inventoryCategory);
     if (!["자사재고", "사출 보관재고"].includes(category)) throw new ValidationError("재고 구분을 선택해주세요.");
     boxes.forEach((box) => {
@@ -1758,6 +1903,33 @@ function mutateInventory(action, payload, state, changes, now) {
     const reasons = Array.isArray(payload.defectReasons) ? payload.defectReasons.map(text).filter(Boolean) : text(payload.defectReasons).split(",").map(text).filter(Boolean);
     if (!reasons.length) throw new ValidationError("불량내역을 하나 이상 선택해주세요.");
     const clear = clearShippingWaiting;
+    const released = [];
+    if (payload.inspectionSnapshot) {
+      const active = state.boxes.filter(box => box.managementId === payload.managementId && box.productId === payload.productId
+        && number(box.quantity) > 0 && !/출고완료|폐기/.test(normalizeStatus(box.rawStatus || box.status))
+        && !(normalizeStatus(box.rawStatus || box.status) === "보관" && /자사재고|사출보관재고/.test(text(box.inventoryCategory).replace(/\s/g, ""))));
+      checkShippingSnapshot(active, payload.inspectionSnapshot);
+      if (!clear && boxes.some(box => !active.includes(box))) throw new ShippingStateConflict("검수 대상이 변경되었습니다.");
+      if (payload.reinspectHeld && (clear || boxes.some(box => normalizeStatus(box.rawStatus || box.status) !== "보류"))) {
+        throw new ShippingStateConflict("보류 상태가 변경되었습니다. 다시 확인해주세요.");
+      }
+      if (!clear && !payload.discardRequested) {
+        const defects = payload.defectQuantity;
+        if (!Number.isSafeInteger(defects) || defects < 0 || !Number.isSafeInteger(payload.inspectionQuantity)
+            || defects > payload.inspectionQuantity || (defects > 0 && reasons.includes("양호"))
+            || (reasons.includes("양호") && reasons.length > 1)) throw new ValidationError("검수 수량과 불량 수량, 사유를 확인해주세요.");
+        if (boxes.some(box => normalizeStatus(box.rawStatus || box.status) === "보류")
+            && !payload.holdRequested && !payload.releaseHold) throw new ValidationError("보류 해제를 확인해주세요.");
+        for (const box of active) {
+          if (!payload.reinspectHeld && !payload.holdRequested && !boxes.includes(box) && normalizeStatus(box.rawStatus || box.status) === "출고대기") {
+            clearShippingInspection(box);
+            Object.assign(box, {status:"보관",rawStatus:"보관",shippingUpdatedAt:parts.timestamp});
+            released.push(box);
+          }
+        }
+      }
+      if (clear) boxes = active.filter(box => normalizeStatus(box.rawStatus || box.status) === "출고대기");
+    }
     const discard = payload.discardRequested === true;
     const hold = payload.holdRequested === true;
     if (hold && discard) throw new ValidationError("출고 보류와 박스 폐기는 동시에 선택할 수 없습니다.");
@@ -1765,9 +1937,13 @@ function mutateInventory(action, payload, state, changes, now) {
       boxes = boxes.filter((box) => ["출고대기", "보류"].includes(normalizeStatus(box.rawStatus || box.status)));
       if (!boxes.length) throw new ValidationError("해제할 출고대기 박스를 찾을 수 없습니다.");
     }
-    const quantityMap = getBoxQuantityMap(payload);
+    const quantityMap = payload.inspectionSnapshot ? new Map() : getBoxQuantityMap(payload);
     boxes.sort((left, right) => integer(left.number) - integer(right.number)).forEach((box, index) => {
       const currentStatus = normalizeStatus(box.rawStatus || box.status);
+      if ((box.stockCorrections?.length || box.repackHistory?.length || box.commonContainerSource) && (number(box.quantity) <= 0 ||
+          (quantityMap.has(integer(box.number)) && quantityMap.get(integer(box.number)) !== number(box.quantity)))) {
+        throw new ShippingStateConflict("옮겨 담기 또는 부분출고 후 남은 수량을 다시 확인해주세요.");
+      }
       if (!clear && /출고완료|폐기/.test(currentStatus)) throw new ValidationError(`${box.number}번 박스는 출고 검수 대상이 아닙니다.`);
       const changedQuantity = quantityMap.get(integer(box.number));
       if (!discard && changedQuantity !== undefined) box.quantity = changedQuantity;
@@ -1802,13 +1978,36 @@ function mutateInventory(action, payload, state, changes, now) {
       }
       box.shippingUpdatedAt = parts.timestamp;
     });
-    upsertBoxes(boxes, changes);
+    upsertBoxes([...boxes, ...released], changes);
     touchInventoryRecords(state, boxes.map((box) => box.managementId), changes);
     return { managementId: text(payload.managementId), inspectionStatus: "검수 완료", anomalyStatus: reasons.includes("양호") ? "정상" : "이상", updatedBoxRows: boxes.length, defectPhotoFolderUrl: text(payload.defectPhotoFolderUrl), defectPhotoCount: number(payload.defectPhotoCount), defectQuantity: number(payload.defectQuantity), defectRate: number(payload.inspectionQuantity) > 0 ? number(payload.defectQuantity) / number(payload.inspectionQuantity) * 100 : 0, defectReason: reasons.join(", "), inspectionQuantity: number(payload.inspectionQuantity), inspectionDate: text(payload.inspectionDate || parts.date), inspectionTime: text(payload.inspectionTime || parts.time) };
   }
 
   if (action === "updateShippingStatus") {
     const status = normalizeStatus(payload.status);
+    if (["재고차감", "재고차감취소", "보관구분해제"].includes(status)) return correctShippingStock(state, boxes, payload, changes, parts);
+    if (status === "잔량이동") return moveBoxBalance(state, boxes, payload, changes, parts);
+    if (payload.expectedBoxes || status === "수량출고") checkShippingSnapshot(boxes, payload.expectedBoxes);
+    if (status === "보관" && payload.allowCancelCompleted && boxes.some(box =>
+        /재고조정/.test(text(box.shippingType || box.rawStatus).replace(/\s/g, "")) || /^\(조정일\)/.test(text(box.shippingDate)))) {
+      throw new ValidationError("재고 조정 이력은 일반 출고 취소로 변경할 수 없습니다.");
+    }
+    if (status === "보관" && payload.allowCancelCompleted && payload.expectedBoxes &&
+        boxes.some(box => normalizeStatus(box.rawStatus || box.status) !== "출고완료" || /^(이관|반출)/.test(text(box.shippingType)))) {
+      throw new ValidationError("정상 출고만 취소할 수 있습니다. 이관·반출은 복귀로 처리해주세요.");
+    }
+    if (status === "수량출고") {
+      const product = (state.shippingProductReferences || state.products).find(p => (p.productId || p.productCode) === payload.productId);
+      if (!product || commonContainerInfo(product).isCommonContainer || payload.shippingType !== "정상출고"
+          || payload.shippingAllocations || payload.autoShippingInspection || boxes.some(box => {
+            const qty = payload.boxQuantities?.[box.number];
+            return !Number.isSafeInteger(qty) || qty <= 0 || qty > number(box.quantity);
+          })) throw new ValidationError("일반 제품의 정상 출고 수량을 확인해주세요.");
+      validateShippingOrder(state, payload, boxes.reduce((sum,b) => sum + payload.boxQuantities[b.number], 0));
+      const plans = new Map(boxes.map(box => [box.boxId, []]));
+      return applyQuantityShipping(state, boxes, payload, changes, parts, plans, false, true);
+    }
+    if (status === "출고완료") validateShippingOrder(state, payload, boxes.reduce((sum,b) => sum + number(b.quantity), 0));
     const rawStatus = text(payload.status) || status;
     const allowed = ["보관", "보류", "출고대기", "출고완료"];
     if (!allowed.includes(status)) throw new ValidationError("지원하지 않는 출고 상태입니다.");
@@ -1826,7 +2025,7 @@ function mutateInventory(action, payload, state, changes, now) {
       state.commonContainerOpenOrders || []
     );
     if (payload.commonContainerPartialShipment === true || (status === "보관" && boxes.some(box => box.sourceBoxId))) {
-      return applyCommonContainerQuantityShipping(state, boxes, payload, changes, parts, allocationPlans, completesWithInspection);
+      return applyQuantityShipping(state, boxes, payload, changes, parts, allocationPlans, completesWithInspection);
     }
     if (boxes.some(box => box.sourceBoxId)) throw new ValidationError("수량 출고 기록은 출고 취소로만 변경할 수 있습니다.");
     const reopensCompleted = payload.allowReopenCompleted === true;
@@ -1874,6 +2073,10 @@ function mutateInventory(action, payload, state, changes, now) {
         throw new ValidationError(`${box.number}번 박스는 보관 상태로 변경할 수 없습니다.`);
       }
       const changedQuantity = quantityMap.get(integer(box.number));
+      if (["출고대기", "출고완료"].includes(status) && (box.stockCorrections?.length || box.repackHistory?.length || box.commonContainerSource)
+          && (number(box.quantity) <= 0 || (changedQuantity !== undefined && changedQuantity !== number(box.quantity)))) {
+        throw new ShippingStateConflict("옮겨 담기 또는 부분출고 후 남은 수량을 다시 확인해주세요.");
+      }
       if (["출고대기", "출고완료"].includes(status) && changedQuantity !== undefined) box.quantity = changedQuantity;
       recordCommonContainerShipping(box, allocationPlans.get(box.boxId), status, parts, payload);
       box.status = status;
@@ -2011,6 +2214,7 @@ function adjustMissingInventory(payload, state, changes, now) {
 function returnInventory(action, payload, state, changes, now) {
   const parts = dateParts(now);
   const boxes = selectBoxes(state, payload, { requireSelection: true });
+  if (payload.expectedBoxes) checkShippingSnapshot(boxes, payload.expectedBoxes);
   const mode = action === "returnTakenOutInventory" ? "takeout" : "transfer";
   const requiredPrefix = mode === "takeout" ? "반출" : "이관";
   const targetStatus = normalizeStatus(payload.targetStatus || payload.status);

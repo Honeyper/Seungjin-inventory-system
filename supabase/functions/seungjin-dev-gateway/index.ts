@@ -552,7 +552,7 @@ async function loadShippingMutationState(payload: JsonRecord) {
   const version = await loadStateVersion();
 
   const encodedScopeValue = encodeURIComponent(scopeValue);
-  const needsProductDefinition = needsProductScope || ["출고대기", "출고완료"].includes(status);
+  const needsProductDefinition = needsProductScope || ["출고대기", "출고완료", "수량출고"].includes(status);
   const productRowsPromise = needsProductDefinition && productId
     ? databaseRows(`dev_products?product_id=eq.${encodeURIComponent(productId)}&select=product_id,data`)
     : Promise.resolve([] as JsonRecord[]);
@@ -562,6 +562,11 @@ async function loadShippingMutationState(payload: JsonRecord) {
     databaseRows(`dev_inventory_boxes?${scopeColumn}=eq.${encodedScopeValue}&select=box_id,management_id,product_id,storage,box_number,data`)
   ]);
 
+  // Check the order at the same optimistic state version as the boxes, including on retries.
+  const shippingOrder = payload.shippingOrderId && ["수량출고", "출고완료"].includes(status)
+    ? (await (USE_PRODUCTION_TOTALS ? readProductionPurchaseOrders() : readPurchaseOrdersWithShipping(databaseRows)))
+        .purchaseOrders.find((order: JsonRecord) => order.purchaseOrderId === payload.shippingOrderId)
+    : undefined;
   const isNormalCompletion = status === "출고완료" && (!shippingType || shippingType === "정상출고");
   const isCommonContainer = Boolean(productRows[0]?.data && commonContainerInfo(productRows[0].data).isCommonContainer);
   const commonContainerOpenOrders = isNormalCompletion && isCommonContainer && productId
@@ -574,6 +579,7 @@ async function loadShippingMutationState(payload: JsonRecord) {
     products: needsProductScope ? productRows.map((row) => row.data) : [],
     shippingProductReferences: productRows.map((row) => row.data),
     commonContainerOpenOrders,
+    shippingOrder,
     orders: [],
     inbounds: [],
     records: mapInventoryRecordRows(recordRows),

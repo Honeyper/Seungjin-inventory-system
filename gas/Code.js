@@ -5056,6 +5056,8 @@ function saveShippingInspection(payload) {
     defectPhotoFolderUrl,
     defectPhotoCount: toNumber_(payload.defectPhotoCount),
     status: stockStatus,
+    preserveHolds: Array.isArray(payload.inspectionSnapshot),
+    reinspectHeld: payload.reinspectHeld === true,
     clearShippingWaiting,
     selectedBoxes: Array.isArray(payload.selectedBoxes) ? payload.selectedBoxes : [],
     boxQuantities: payload.boxQuantities || payload.selectedBoxQuantities || {},
@@ -5260,7 +5262,7 @@ function updateShippingInspectionBoxRows_(sheet, managementId, data) {
     const sequence = sequenceIndex >= 0 ? displayQuantityToNumber_(row[sequenceIndex]) : matchedBoxNumber;
     const currentStatus = statusIndex >= 0 ? normalizeStockStatusText_(row[statusIndex]) : '보관';
     if (clearShippingWaiting || (selectedBoxNumbers.size && !selectedBoxNumbers.has(sequence))) {
-      if (['출고대기', '보류'].includes(currentStatus)) {
+      if (!data.reinspectHeld && ['출고대기', '보류'].includes(currentStatus) && !(data.preserveHolds && (currentStatus === '보류' || data.status === '폐기' || data.status === '보류'))) {
         setRowValue_(row, indexes, ['출고 검수일', '검수일'], '-');
         setRowValue_(row, indexes, ['출고 검수시간', '검수시간'], '-');
         setRowValue_(row, indexes, ['출고 검수자', '검수자'], '-');
@@ -5743,8 +5745,14 @@ function replayCommonContainerBoxChanges_(payload, canonical) {
     set(['불량 수량', '불량수량'], box.defectQuantity || '');
     set(['불량 사유', '불량사유', '불량내역'], box.defectReason);
     set(['불량률'], box.defectRate || '');
-    set(['공용용기 출고 정보'], JSON.stringify({ sourceBoxId: box.sourceBoxId || '', sourceBoxNumber: box.sourceBoxNumber,
-      commonContainerSource: box.commonContainerSource, originalCommonContainerQuantity: box.originalCommonContainerQuantity,
+    if (box.stockCorrections?.length) {
+      set(['비고', '메모', '참고'], box.note);
+      set(['재고 구분', '재고구분'], box.inventoryCategory);
+      set(['재고 구분일시', '재고구분일시'], box.inventoryClassifiedAt);
+      set(['재고 구분자', '재고구분자'], box.inventoryClassifier);
+    }
+    set(['공용용기 출고 정보'], JSON.stringify({ stockCorrections: box.stockCorrections, sourceBoxId: box.sourceBoxId || '', sourceBoxNumber: box.sourceBoxNumber,
+      repackHistory: box.repackHistory, ordinaryQuantityShipment: box.ordinaryQuantityShipment, commonContainerSource: box.commonContainerSource, originalCommonContainerQuantity: box.originalCommonContainerQuantity,
       commonContainerShipmentId: box.commonContainerShipmentId, shippingAllocations: box.shippingAllocations || [],
       commonContainerShippingHistory: box.commonContainerShippingHistory || [] }));
     if (box.sourceBoxId) {

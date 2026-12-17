@@ -1,0 +1,204 @@
+#shippingView [hidden], .ship-tools [hidden] {display:none !important}
+#shippingView .management-heading-trail, .ship-tabs, .ship-tools {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px;
+}
+#shippingView .ship-tabs {margin-left:14px}
+.ship-tabs button, .ship-tools button, #shippingRepack button {
+  border:1px solid #d8e1ee; border-radius:7px; background:#fff; color:#405371;
+  padding:6px 11px; font-size:13px; font-weight:600; line-height:18px; font-family:inherit; cursor:pointer;
+}
+.ship-tabs button:hover, .ship-tools button:hover {background:#f1f6ff}
+.ship-tabs [aria-pressed=true], #shippingRepack [type=submit] {background:#102f60; color:white; border-color:#102f60}
+#shippingReviewCount {margin-left:4px; background:#fff0d6; color:#994900; border-radius:9px; padding:1px 6px; font-size:12px}
+#shippingReviewNotice {margin:0 0 12px; padding:9px 12px; color:#7f4612; background:#fff6e8; border-radius:6px; font-size:13px}
+#shippingView .shipping-list-filter {padding:12px 14px; gap:10px}
+#shippingView .shipping-list-filter :is(input,select,button) {min-height:32px; height:32px}
+#shippingView .shipping-table {width:100%; min-width:1080px; table-layout:fixed}
+#shippingView .shipping-table :is(td,th):not([colspan]) {
+  width:auto; min-width:0; padding:6px 5px; height:46px; line-height:1.35; font-size:13px; white-space:normal; overflow-wrap:anywhere;
+}
+#shippingView .shipping-table th {height:36px}
+#shippingView .shipping-table tr > :is(:nth-child(1),:nth-child(6),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(13)):not([colspan]) {display:none}
+#shippingView .shipping-table tr > :nth-child(2):not([colspan]) {width:120px}
+#shippingView .shipping-table tr > :nth-child(4):not([colspan]) {width:20%; text-align:left}
+#shippingView .shipping-table tr > :nth-child(5):not([colspan]) {width:6%}
+#shippingView .shipping-table tr > :nth-child(14):not([colspan]) {width:106px}
+#shippingView .shipping-table tr > :nth-child(15):not([colspan]) {width:112px}
+#shippingView .shipping-table tr > :nth-child(16):not([colspan]) {width:148px}
+#shippingView td[data-inbound]:not([data-inbound=""])::after, #shippingView td small {
+  display:block; color:#526883; font-size:12px; font-weight:500; margin-top:2px;
+}
+#shippingView td[data-inbound]::after {content:attr(data-inbound)}
+#shippingView td small.balance-overdue, #shippingCompletionBoxSummary.balance-overdue {color:#ad490b; font-weight:700}
+#shippingView .shipping-status-badges {display:flex; align-items:center; flex-direction:column; gap:2px}
+#shippingView .shipping-badge {font-size:12px; min-height:18px; padding:2px 6px}
+#shippingView .shipping-table :is(.shipping-row-button,.shipping-action-overflow) {height:30px; min-height:30px; font-size:13px}
+:is(#shippingCompletionModal,#shippingInspectionModal) .product-modal {width:min(820px,95vw)}
+:is(#shippingCompletionModal,#shippingInspectionModal) .product-form {gap:12px; padding:16px 20px}
+:is(#shippingCompletionModal,#shippingInspectionModal) .form-section {padding:12px 14px; gap:10px}
+:is(#shippingCompletionModal,#shippingInspectionModal) .shipping-box-check-list {
+  grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:6px; max-height:180px; overflow:auto;
+}
+:is(#shippingCompletionModal,#shippingInspectionModal) .shipping-box-check-card {
+  display:flex; align-items:center; padding:7px 10px; min-height:48px; gap:7px;
+}
+#shippingCompletionBoxList [data-ship-qty] {width:78px; height:32px; margin-left:auto; padding:4px; text-align:right}
+.ship-tools {font-size:13px; color:#3d516f; margin:6px 0}
+.ship-tools span {margin-right:auto}
+#shippingRepack {margin:auto; border:1px solid #d6deeb; border-radius:14px; width:min(420px,95vw); padding:22px; color:#132f53}
+#shippingRepack::backdrop {background:#0a21445e}
+#shippingRepack form {display:grid; gap:12px; font-size:14px}
+#shippingRepack h2, #shippingRepack p {margin:0}
+#shippingRepack h2 {font-size:18px}
+#shippingRepack label {display:grid; align-items:center; grid-template-columns:106px 1fr}
+#shippingRepack :is(select,input) {min-width:0; padding:8px; font:inherit; border:1px solid #cdd7e4; border-radius:6px}
+#shippingRepack output {background:#f1f6ff; padding:10px; border-radius:6px; font-size:13px}
+#shippingRepack form div {text-align:right}
+#shippingRepack button:disabled, .ship-tools button:disabled {opacity:.5; cursor:default}
+#shippingCompletionBoxList [data-ship-qty] {border:1px solid #c3d1e4; border-radius:6px; font-size:14px; color:#142e54}
+#shippingCompletionBoxList [data-ship-qty]:focus {outline:2px solid #326bde}
+:is(#shippingInspectionModal,#shippingCompletionModal) .modal-header {padding:14px 20px; min-height:0}
+:is(#shippingInspectionModal,#shippingCompletionModal) .modal-header h2 {font-size:19px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .modal-header p {margin-top:3px; font-size:13px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .modal-actions {
+  position:sticky; bottom:0; z-index:2; background:white; padding:10px 0; border-top:1px solid #dfe6ef;
+}
+:is(#shippingInspectionModal,#shippingCompletionModal) .modal-actions button {height:36px; min-height:36px; min-width:88px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .form-field :is(input:not([type=checkbox],[type=radio]),select) {height:35px; min-height:35px; font-size:14px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-box-section-header p {margin-top:4px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-panel {padding:10px; gap:6px}
+:is(#shippingInspectionModal,#shippingCompletionModal) .shipping-photo-button {padding:6px; min-height:46px}
+#shippingInspectionModal .shipping-inspection-summary > div > * {padding:7px 10px; font-size:14px}
+#shippingInspectionModal .shipping-inspection-detail-grid {gap:8px 12px}
+#shippingInspectionModal .form-field > span {font-size:14px}
+#shippingInspectionModal .shipping-hold-option {padding:8px 12px}
+#shippingCompletionModal .shipping-completion-summary {gap:6px}
+#shippingCompletionModal .shipping-completion-summary > div {padding:8px 10px; min-width:0; overflow-wrap:anywhere}
+@media (min-width:800px) {
+  #shippingCompletionModal .shipping-completion-summary {grid-template-columns:1fr 1.7fr 1fr .8fr}
+}
+
+/* 기간 합계와 박스별 내역 */
+#shippingView.is-settlement #shipLedger + .table-scroll,
+#shippingView.is-settlement .shipping-filter-field:nth-child(n+4) {display:none}
+#shippingView.is-settlement .shipping-filter-grid {grid-template-columns:2fr 1fr 1fr}
+#shippingView .shipping-list-header {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px 16px}
+#shippingView .shipping-list-header h2 {font-size:16px}
+#shippingView .shipping-settlement-heading p {font-size:12px; margin-top:4px}
+#shippingView .shipping-settlement-date-tools, #shipLedgerChoices {display:flex; align-items:center; gap:5px; flex-wrap:wrap}
+#shippingView .shipping-settlement-date-tools :is(label,button,input), #shipLedgerChoices button {
+  min-width:0; height:32px; min-height:0; width:auto; font-weight:600; font-size:13px; border-radius:6px;
+}
+#shippingView .shipping-settlement-date-tools label {padding:0 9px}
+#shippingView .shipping-settlement-date-tools label span {font-size:12px}
+#shippingView .shipping-settlement-date-tools button, #shipLedgerChoices button {
+  padding:0 10px; font-family:inherit; cursor:pointer; border:1px solid #d8e1ee; background:#fff; color:#405371;
+}
+#shipLedgerChoices button[aria-pressed=true], #shippingView .shipping-settlement-date-tools button:hover {
+  border-color:#adc8fa; background:#eef5ff; color:#1554be;
+}
+#shippingView .shipping-settlement-grid {grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; padding:12px 16px}
+#shippingView .shipping-settlement-card {display:grid; padding:8px 12px; gap:4px; min-height:0; border-radius:8px}
+#shippingView .shipping-settlement-card span, #shippingView .shipping-settlement-card em {font-size:12px}
+#shippingView .shipping-settlement-card strong {margin:0; font-size:18px}
+#shippingView .shipping-settlement-card b {font-size:18px; overflow-wrap:anywhere}
+#shipLedger table {min-width:940px; width:100%}
+#shipLedger :is(td,th) {padding:8px; height:38px; font-size:13px; line-height:1.4}
+#shipLedger :is(td,th):nth-child(5) {text-align:left; max-width:320px; white-space:normal; overflow-wrap:anywhere}
+#shipLedger :is(td,th):nth-child(8) {text-align:right}
+#shipLedger small {display:block; color:#64758b}
+#shipLedger .complete {color:#086b51; background:#e4f6ef}
+#shipLedger .hold {color:#a33c1a; background:#fff1e6}
+#shipLedger .wait {color:#215bac; background:#ebf3ff}
+#shipLedger .muted {color:#475871; background:#edf1f7}
+@media (max-width:1260px) {
+  #shippingView .shipping-settlement-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* 출고 예외 처리 팝업 */
+#remainingInventoryModal [hidden], #shippingHoldGuideModal [hidden] {display:none!important}
+:is(#shippingCancelModal,#shippingHoldGuideModal,#remainingInventoryModal:not(.is-audit),#transferReturnModal) {
+  & .product-modal {width:min(710px,95vw); max-height:91vh; overflow:auto; border-radius:14px}
+  & .modal-header {padding:14px 20px; min-height:0}
+  & .modal-header h2 {font-size:18px}
+  & .modal-header p {margin:4px 0 0; font-size:13px}
+  & :is(.modal-kicker,.shipping-hold-guide-kicker) {display:none}
+  & :is(.product-form,.shipping-hold-guide-body) {padding:16px 20px 0; gap:12px}
+  & :is(.shipping-completion-summary,.shipping-hold-guide-summary) {display:grid; grid-template-columns:1.2fr 1.8fr 1fr 1fr; gap:6px}
+  & .remaining-inventory-summary {grid-template-columns:1.3fr 1.8fr 1fr .8fr .8fr}
+  & :is(.shipping-completion-summary,.shipping-hold-guide-summary) > div {
+    display:grid; align-content:start; gap:4px; min-width:0; padding:9px; border-radius:7px; overflow-wrap:anywhere;
+  }
+  & :is(.shipping-completion-summary,.shipping-hold-guide-summary) :is(span,strong) {font-size:13px; line-height:1.4; margin:0}
+  & .form-section {gap:10px; padding:12px; border-radius:9px}
+  & h3 {font-size:15px}
+  & .form-section p {font-size:13px; margin:3px 0 0}
+  & .form-message:empty {display:none}
+  & :is(.shipping-box-check-list,.remaining-inventory-box-list) {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:7px;
+    max-height:min(28vh,230px); overflow:auto;
+  }
+  & :is(.shipping-box-check-card,.remaining-inventory-box-card) {
+    display:grid; grid-template-columns:auto 1fr; padding:9px; min-height:0; align-items:center;
+    border:1px solid #d8e1ee; gap:9px; border-radius:7px; cursor:pointer;
+  }
+  & .remaining-inventory-box-card {grid-template-columns:auto 1fr auto}
+  & :is(.shipping-box-check-card,.remaining-inventory-box-card):has(input:checked) {border-color:#87b0f7; background:#f0f6ff}
+  & .shipping-box-check-card:has(input:disabled) {background:#f6f7fa; cursor:default}
+  & :is(.shipping-box-check-card,.remaining-inventory-box-card) :is(strong,b,small) {
+    display:block; font-size:13px; white-space:normal; overflow-wrap:anywhere;
+  }
+  & :is(.shipping-box-check-card,.remaining-inventory-box-card) small {font-size:12px; color:#596a80}
+  & .shipping-box-check-card .ship-blocked {color:#ae4218}
+  & .remaining-inventory-quantity-field {width:100px; min-width:0; padding:0 6px}
+  & .remaining-inventory-quantity-input {width:76px; height:32px; font-size:14px}
+  & .shipping-box-summary {background:#f1f6ff; border-radius:6px; padding:9px 12px; color:#173e7c}
+  & .form-field :is(input:not([type=checkbox],[type=radio]),select) {height:34px; min-height:0; font-size:14px}
+  & textarea {min-height:60px; font-size:14px}
+  & .modal-actions {position:sticky; bottom:0; background:#fff; z-index:2; border-top:1px solid #dfe6ef; padding:12px 0}
+  & .modal-actions button {height:36px; min-height:36px; font-size:14px; min-width:88px}
+  & .modal-actions button:disabled {opacity:.5; cursor:default}
+}
+#shippingHoldGuideModal .modal-actions {padding:12px 20px}
+#shippingHoldGuideModal .shipping-hold-guide-meta {display:flex; align-items:center; justify-content:space-between; font-size:13px; padding:0 0 12px}
+#shipHeldBoxes {max-height:34vh; overflow:auto; font-size:14px}
+#shipHeldBoxes article {display:grid; grid-template-columns:38% 1fr; gap:12px; padding:11px 6px; border-bottom:1px solid #e0e6ef}
+#shipHeldBoxes b {color:#9b4416}
+#shipHeldBoxes p,#shipHeldBoxes small {display:block; margin:4px 0 0; color:#556780; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere}
+
+
+#remainingInventoryModal:not(.is-audit) {
+  & .remaining-inventory-modal {height:auto}
+  & .remaining-inventory-form {scrollbar-gutter:auto}
+  & .remaining-inventory-form > * {margin:0; flex:none}
+  & .remaining-inventory-summary {grid-template-columns:1.3fr 1.8fr 1fr 1fr 1fr}
+  & .remaining-inventory-summary div {grid-column:auto; min-height:0}
+  & .remaining-inventory-box-card .remaining-inventory-quantity-field {
+    display:flex; gap:2px; align-items:center; justify-content:space-between;
+  }
+  & .remaining-inventory-quantity-field input {flex:1; min-width:0}
+}
+:is(#shippingCancelModal,#transferReturnModal) .product-form > .shipping-completion-summary {margin:0}
+#shippingView .shipping-status-badges .muted {white-space:normal}
+#shipLedger :is(th,td):not(:nth-child(5),:nth-child(8)) {text-align:center}
+#shipLedger tbody tr {border-bottom:1px solid #e8eef5}
+#shipLedger tbody tr:hover {background:#f8faff}
+
+
+#shippingInspectionModal input[name="shippingDefectReason"] {width:16px; height:16px; min-height:0}
+#shippingHoldGuideModal .shipping-hold-guide-meta {flex-wrap:wrap; gap:8px}
+
+#shippingChanges {margin:auto; width:min(510px,95vw); padding:18px 20px; border:1px solid #d8e1ee; border-radius:14px; color:#152e52}
+#shippingChanges::backdrop {background:#0a21445e; backdrop-filter:blur(2px)}
+#shippingChanges form {display:flex; align-items:center; justify-content:space-between}
+#shippingChanges h2 {margin:0; font-size:18px}
+#shippingChanges button {background:white; border:1px solid #d8e1ee; padding:6px 12px; border-radius:6px; font:inherit; font-size:13px; cursor:pointer}
+#shippingChanges p {margin:8px 0 14px; color:#556780; font-size:13px}
+#shippingChanges ol {max-height:58vh; overflow:auto; margin:0; padding:0; list-style:none}
+#shippingChanges li {display:grid; grid-template-columns:1fr auto; gap:6px; padding:12px 0; border-top:1px solid #dfe6ef; font-size:14px}
+#shippingChanges small {color:#556780; font-size:12px}
+#shippingChanges li span {grid-column:1/-1; overflow-wrap:anywhere; font-size:13px}
+
+
+#shippingRowActionMenu {width:188px; max-height:calc(100vh - 24px); overflow-y:auto; overscroll-behavior:contain}
+#shippingRowActionMenu .row-menu-item {font-size:13px; min-height:32px; padding:6px 9px}
