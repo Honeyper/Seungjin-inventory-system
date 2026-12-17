@@ -101,6 +101,7 @@ const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
   { date:"2026-12-17", title:"PC 출고관리와 잔량 확인", items:[
+    "출고 목록에서 제품 사진을 눌러 확대할 수 있습니다. 거래처명을 가운데에 맞추고 관리 버튼 크기와 위치를 통일했습니다.",
     "출고 작업에서 박스와 출고 수량을 선택할 수 있습니다. 부분출고 후 남은 수량은 원래 QR에 유지됩니다.",
     "마지막 정상 출고일부터 7일 이상 지난 잔량은 잔량 확인에서 볼 수 있습니다. 보관 재고로 분류한 박스는 제외됩니다.",
     "박스별 보류·재검수, 출고 취소, 이관 복귀와 반출 재입고를 구분했습니다. 옮겨 담기와 재고 조정 기록도 확인할 수 있습니다.",
@@ -2239,7 +2240,24 @@ shippingInspectionBoxList?.addEventListener("change", () => {
 shippingCompletionBoxList?.addEventListener("change", () => {
   syncShippingCompletionBoxState();
 });
+shippingTable?.addEventListener("error", (event) => {
+  const button = event.target.closest(".shipping-product-thumb button");
+  if (!button) return;
+  const remaining = JSON.parse(button.dataset.shippingImages).slice(1);
+  if (!remaining.length) {
+    button.remove();
+    return;
+  }
+  button.dataset.shippingImages = JSON.stringify(remaining);
+  event.target.src = shippingThumbnailUrl(remaining[0]);
+}, true);
+
 shippingTable?.addEventListener("click", (event) => {
+  const photo = event.target.closest("[data-shipping-images]");
+  if (photo) {
+    openProductImageGallery(JSON.parse(photo.dataset.shippingImages), photo.closest("tr").dataset.productName);
+    return;
+  }
   const menuButton = event.target.closest("[data-shipping-menu-actions]");
   if (menuButton) {
     event.stopPropagation();
@@ -7192,6 +7210,31 @@ function scheduleShippingSearchRender() {
   }, 120);
 }
 
+function shippingThumbnailUrl(url) {
+  return /^https?:\/\/drive\.google\.com\/thumbnail\?/i.test(url)
+    ? url.replace(/([?&]sz=)w\d+/i, "$1w120")
+    : url;
+}
+
+function renderShippingProductThumb(item) {
+  const urls = [];
+  for (const url of getProductImageUrls(item)) {
+    try {
+      urls.push(normalizeInboundSummaryProductImageUrl(url));
+    } catch (error) {
+      // Skip a malformed Drive ID without losing the rest of the shipping list.
+      if (!(error instanceof URIError)) throw error;
+    }
+  }
+  return `<span class="shipping-product-thumb">
+    <i class="ti ti-package" aria-hidden="true"></i>
+    ${urls.length ? `<button type="button" data-shipping-images="${escapeAttribute(JSON.stringify(urls))}"
+      aria-label="${escapeAttribute(item.productName || "제품")} 사진 크게 보기">
+      <img src="${escapeAttribute(shippingThumbnailUrl(urls[0]))}" alt="" loading="lazy" decoding="async" />
+    </button>` : ""}
+  </span>`;
+}
+
 function renderShippingTable(message = "") {
   window.clearTimeout(shippingSearchRenderTimer);
   shippingSearchRenderTimer = null;
@@ -7276,7 +7319,10 @@ function renderShippingTable(message = "") {
         <td>${start + index + 1}</td>
         <td><strong>${escapeHtml(item.managementId)}</strong></td>
         <td>${escapeHtml(item.clientName || "-")}</td>
-        <td data-inbound="${item.inboundTotalQuantity ? `최초 입고 ${formatNumber(parseShippingSettlementNumber(item.inboundTotalQuantity))}개` : ""}">${escapeHtml(item.productName || "-")}${item.shippedShippingBoxes?.some(box => box.shippingAllocations?.length) ? `<small class="common-shipping-result">${escapeHtml(window.SeungjinCommonShipping.summary(item.shippedShippingBoxes))}</small>` : ""}</td>
+        <td><div class="shipping-product">
+          ${renderShippingProductThumb(item)}
+          <span data-inbound="${item.inboundTotalQuantity ? `최초 입고 ${formatNumber(parseShippingSettlementNumber(item.inboundTotalQuantity))}개` : ""}">${escapeHtml(item.productName || "-")}${item.shippedShippingBoxes?.some(box => box.shippingAllocations?.length) ? `<small class="common-shipping-result">${escapeHtml(window.SeungjinCommonShipping.summary(item.shippedShippingBoxes))}</small>` : ""}</span>
+        </div></td>
         <td>${escapeHtml(item.batch || "-")}</td>
         <td>${escapeHtml(item.finalProcess || "-")}</td>
         <td>${escapeHtml(item.storage || "-")}</td>
