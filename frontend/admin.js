@@ -103,6 +103,10 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-18", title:"모바일 출고 시 빈 박스 재등록 방지", items:[
+    "다른 박스로 전량 옮겨 담은 원래 박스는 QR을 다시 스캔해도 출고 목록에 추가되지 않습니다.",
+    "목록을 새로 불러올 때도 빈 박스는 출고대기 목록에서 제외됩니다. 일부만 옮긴 박스는 남은 수량으로 출고할 수 있습니다."
+  ] },
   { date:"2026-12-18", title:"PC 발주관리 화면 개선", items:[
     "발주 목록에서 상태별로 발주를 찾고 제품 사진과 미출고 수량을 확인할 수 있습니다.",
     "발주 등록과 상세 창의 크기와 버튼 위치를 맞췄습니다. 작은 화면에서는 창 안의 내용만 스크롤됩니다.",

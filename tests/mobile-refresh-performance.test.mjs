@@ -29,7 +29,7 @@ test('16,000-box transport is smaller without removing completed stock or QR dat
 });
 test('mobile sync creates view models only for pending and saved scans',()=>{
  const rows=inventoryFixture(1000,16);let builds=0;
- const app=loadFunctions(mobileSource,['syncPendingShippingRowsFromDashboard','getKnownBoxes','getBoxPickerBoxKey','getShippingCompositeBoxKey','getScannedBox'],{
+ const app=loadFunctions(mobileSource,['syncPendingShippingRowsFromDashboard','isDepletedShippingSource','parseNumber','getKnownBoxes','getBoxPickerBoxKey','getShippingCompositeBoxKey','getScannedBox'],{
  state:{dashboard:rows,scannedShippingRows:[{managementId:rows[0].managementId,scannedBox:rows[0].allShippingBoxes[0]}]},
  normalizeScanValue:v=>String(v||''),normalizeText:v=>String(v||''),saveScannedShippingRows(){},
  buildScannedBoxItem:(row,box)=>{builds++;return {...row,scannedBox:box};},getEditableBoxQuantity:()=>0});

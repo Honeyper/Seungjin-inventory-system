@@ -6956,6 +6956,12 @@ async function drainHardwareScannerQueue(session) {
   }
 }
 
+function isDepletedShippingSource(box) {
+  if (!box?.commonContainerSource && !box?.repackHistory?.length && !box?.repacked) return false;
+  const quantity = box.quantity === "" ? box.currentQuantity : box.quantity ?? box.currentQuantity;
+  return parseNumber(quantity) <= 0;
+}
+
 async function handleQrValue(rawValue, options = {}) {
   const inputMode = options.inputMode || state.scannerInputMode;
   const session = options.session ?? state.hardwareScannerSession;
@@ -7037,8 +7043,7 @@ async function handleQrValue(rawValue, options = {}) {
     }
 
     const matchedBox = matched.scannedBox;
-    if (state.activeWorkflow === "shipping" && matchedBox?.commonContainerSource
-      && parseNumber(matchedBox.quantity ?? matchedBox.currentQuantity) <= 0) {
+    if (state.activeWorkflow === "shipping" && isDepletedShippingSource(matchedBox)) {
       showToast("이 박스는 남은 수량이 없습니다. 다른 박스를 스캔해주세요.");
       return;
     }
@@ -7276,7 +7281,7 @@ function syncPendingShippingRowsFromDashboard(rows = state.dashboard) {
   const pendingRows = rows.flatMap((row) => {
     const boxes = Array.isArray(row.activeShippingBoxes) ? row.activeShippingBoxes : [];
     return boxes
-      .filter((box) => normalizeText(box?.rawStatus || box?.status).includes("출고대기"))
+      .filter((box) => normalizeText(box?.rawStatus || box?.status).includes("출고대기") && !isDepletedShippingSource(box))
       .map((box) => ({
         ...buildScannedBoxItem(row, box, {
           boxId: normalizeScanValue(box?.boxId),
@@ -7310,7 +7315,7 @@ function syncPendingShippingRowsFromDashboard(rows = state.dashboard) {
     const currentRow = pendingByKey.get(key) || currentByKey.get(key);
     const currentBox = getScannedBox(currentRow);
     if (normalizeText(currentBox?.rawStatus || currentBox?.status) === "입고취소" ||
-      (currentBox?.commonContainerSource && parseNumber(currentBox.quantity ?? currentBox.currentQuantity) <= 0)) return;
+      isDepletedShippingSource(currentBox)) return;
     // Keep scans missing from this response; a failed/partial read is not a deletion.
     if (currentRow) {
       const editable = !/출고완료|폐기/.test(normalizeText(getScannedBox(currentRow)?.rawStatus || getScannedBox(currentRow)?.status));
@@ -8364,10 +8369,11 @@ function compactScannedBoxRow(row) {
     status: box.status || "",
     rawStatus: box.rawStatus || "",
     commonContainerSource: box.commonContainerSource === true,
+    repacked: Boolean(box.repacked || box.repackHistory?.length),
     sourceBoxId: box.sourceBoxId || "",
     storage: box.storage || row?.moveCurrentStorage || row?.storage || "",
-    currentQuantity: box.currentQuantity || "",
-    quantity: box.quantity || "",
+    currentQuantity: box.currentQuantity ?? "",
+    quantity: box.quantity ?? "",
     originalQuantity: box.originalQuantity || "",
     totalQuantity: box.totalQuantity || "",
     boxQuantity: box.boxQuantity || ""

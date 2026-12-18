@@ -35,7 +35,7 @@ function scannerRuntime(t, workflow = "shipping") {
     "shouldSubmitHardwareScannerValueImmediately", "submitHardwareScannerValue", "queueHardwareScannerValue",
     "isHardwareScannerBusy", "finishHardwareScannerInput",
     "scheduleHardwareScannerView", "flushHardwareScannerView", "waitForScannerProcessingToFinish",
-    "processHardwareScannerQueue", "drainHardwareScannerQueue", "handleQrValue", "closeScanner",
+    "processHardwareScannerQueue", "drainHardwareScannerQueue", "handleQrValue", "isDepletedShippingSource", "parseNumber", "closeScanner",
     "releaseScannerStream", "handleScannerPendingAction", "handleScannerDoneAction", "applyInventoryMoveBulkStorage"
   ], {
     state, elements: { scannerScreen: { hidden: false } },
@@ -295,4 +295,17 @@ test("Korean keyboard recovery still requires a valid checksum for the original 
   assert.equal(restoreHardwareScannerQrValue(label.replace(/^IN/, "ㅑㅜ")), label);
   const corrupt = label.replace(/^IN/, "ㅑㅜ").replace(/.$/, char => char === "0" ? "1" : "0");
   assert.equal(restoreHardwareScannerQrValue(corrupt), corrupt);
+});
+
+test("옮겨 담은 박스는 잔량이 남은 QR만 출고 목록에 추가한다", async (t) => {
+  const { app, state, ids, snapshot, calls } = scannerRuntime(t);
+  const [empty, partial] = state.dashboard[0].allShippingBoxes;
+  Object.assign(empty, { quantity: 0, repackHistory: [{ quantity: 100 }] });
+  Object.assign(partial, { quantity: 50, repackHistory: [{ quantity: 50 }] });
+  await app.handleQrValue(ids[0]);
+  assert.match(calls.messages.at(-1), /남은 수량이 없습니다/);
+  assert.deepEqual(snapshot(), []);
+  assert.equal(await app.handleQrValue(ids[1]), "added");
+  assert.deepEqual(Array.from(snapshot()), [ids[1]]);
+  assert.equal(state.scannedShippingRows[0].scannedBox.quantity, 50);
 });
