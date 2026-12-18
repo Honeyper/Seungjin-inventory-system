@@ -7,10 +7,10 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.admin-main:has(> #purchaseOrderView:not([hidden])) { padding-block: 16px 10px; background: white; }
-#purchaseOrderView:not([hidden]) { display: flex; flex-direction: column; gap: 10px; min-width: 0; height: 100%; }
+.admin-main:has(> #purchaseOrderView:not([hidden])) { padding-bottom: 10px; background: white; }
+#purchaseOrderView:not([hidden]) { display: flex; flex-direction: column; min-width: 0; height: 100%; }
 #purchaseOrderView > :is(.po-bar,.page-heading) { flex: none; }
-#purchaseOrderView .page-heading { margin: 0; min-height: 36px; }
+.po-bar { margin-bottom: 10px; }
 #purchaseOrderView .page-heading #newPurchaseOrderButton { padding: 0 16px; min-height: 34px; height: 34px; font-size: 14px; border-radius: 6px; }
 .po-bar, .po-tools, .po-foot, .po-actions, #poTabs, #poDetailTabs, #poPages {
   display: flex; align-items: center; gap: 8px;

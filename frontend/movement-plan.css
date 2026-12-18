@@ -247,11 +247,6 @@
 }
 
 @media (orientation: landscape) and (max-width: 1360px) {
-  #movementPlanView > .management-page-heading {
-    min-height: 2.6rem;
-    margin-bottom: 0.65rem;
-  }
-
   .movement-plan-view .movement-plan-toolbar {
     flex-direction: row;
     align-items: center;
