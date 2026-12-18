@@ -35,7 +35,7 @@ function scannerRuntime(t, workflow = "shipping") {
     "shouldSubmitHardwareScannerValueImmediately", "submitHardwareScannerValue", "queueHardwareScannerValue",
     "isHardwareScannerBusy", "finishHardwareScannerInput",
     "scheduleHardwareScannerView", "flushHardwareScannerView", "waitForScannerProcessingToFinish",
-    "processHardwareScannerQueue", "drainHardwareScannerQueue", "handleQrValue", "closeScanner",
+    "processHardwareScannerQueue", "drainHardwareScannerQueue", "handleQrValue", "isDepletedShippingSource", "parseNumber", "closeScanner",
     "releaseScannerStream", "handleScannerPendingAction", "handleScannerDoneAction", "applyInventoryMoveBulkStorage"
   ], {
     state, elements: { scannerScreen: { hidden: false } },
@@ -242,4 +242,17 @@ test('소진된 공용용기 QR은 재출고 목록이나 출고 재등록에 �
  app.findShippingByQrValue=value=>{const row=find(value);row.scannedBox.commonContainerSource=true;row.scannedBox.quantity=0;return row;};
  scan(globalThis.SeungjinQrPayload.create(ids[0]));await app.processHardwareScannerQueue();
  assert.equal(state.scannedShippingRows.length,0);assert.equal(app.isHardwareScannerBusy(),false);assert.match(calls.messages.at(-1),/남은 수량이 없습니다/);
+});
+
+test("옮겨 담은 박스는 잔량이 남은 QR만 출고 목록에 추가한다", async (t) => {
+  const { app, state, ids, snapshot, calls } = scannerRuntime(t);
+  const [empty, partial] = state.dashboard[0].allShippingBoxes;
+  Object.assign(empty, { quantity: 0, repackHistory: [{ quantity: 100 }] });
+  Object.assign(partial, { quantity: 50, repackHistory: [{ quantity: 50 }] });
+  await app.handleQrValue(ids[0]);
+  assert.match(calls.messages.at(-1), /남은 수량이 없습니다/);
+  assert.deepEqual(snapshot(), []);
+  assert.equal(await app.handleQrValue(ids[1]), "added");
+  assert.deepEqual(Array.from(snapshot()), [ids[1]]);
+  assert.equal(state.scannedShippingRows[0].scannedBox.quantity, 50);
 });
