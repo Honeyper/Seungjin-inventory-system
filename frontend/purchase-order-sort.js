@@ -42,7 +42,12 @@
         if (active) th.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
       });
     }
-    columns.forEach(([index, field, label]) => {
+    const visibleColumns = [
+      [1, 'orderRound', '발주명'], [2, 'clientName', '거래처'], [3, 'productName', '제품명'],
+      [4, 'totalOrderQuantity', '발주량'], [5, 'accumulatedInboundQuantity', '입고 현황'],
+      [6, 'accumulatedShippingQuantity', '출고 현황'], [7, 'endDate', '납기'], [8, 'status', '상태']
+    ];
+    visibleColumns.forEach(([index, field, label]) => {
       const th = headers[index];
       if (!prepared.has(index)) { th.replaceChildren(); prepared.add(index); }
       else th.append(document.createTextNode(' / '));

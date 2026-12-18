@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="./action-buttons-ux.css?v=20261215-ux-btn-r2-global" />
     <link rel="stylesheet" href="./icons.css?v=20261016-thin-r116" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
+    <link rel="stylesheet" href="./purchase-orders.css?v=20261218-1" />
     <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-5" />
   </head>
   <body class="admin-body">
@@ -1065,73 +1066,36 @@
             </button>
           </section>
 
-          <section class="purchase-order-summary-grid" aria-label="발주 현황 요약">
-            <article><span>전체 발주</span><strong id="purchaseOrderTotal">0 <em>건</em></strong></article>
-            <article><span>입고중 · 작업중</span><strong id="purchaseOrderActive">0 <em>건</em></strong></article>
-            <article><span>입고완료 · 발주완료</span><strong id="purchaseOrderCompleted">0 <em>건</em></strong></article>
-            <article><span>미입고 수량</span><strong id="purchaseOrderRemaining">0 <em>ea</em></strong></article>
-          </section>
-
-          <section class="list-tools purchase-order-tools" aria-label="발주 검색 도구">
-            <label class="search-field">
-              <i class="ti ti-search" aria-hidden="true"></i>
-              <input id="purchaseOrderSearch" type="search" placeholder="제품명, 제품 ID, 거래처명, 발주명 검색" />
-            </label>
-            <label class="client-filter">
-              <span>발주 상태</span>
-              <select id="purchaseOrderStatusFilter">
-                <option value="">전체 상태</option>
-                <option>입고중</option>
-                <option>입고완료</option>
-                <option>작업중</option>
-                <option value="발주완료">발주완료</option>
-                <option>취소</option>
-                <option value="임의 완료">발주완료(수동)</option>
-              </select>
-            </label>
-            <button class="secondary-action" type="button" id="toggleCompletedPurchaseOrdersButton" aria-pressed="false">발주완료 항목 보기</button>
-            <button class="secondary-action" type="button" id="resetPurchaseOrderFiltersButton">검색·정렬 초기화</button>
-            <button class="secondary-action" type="button" id="refreshPurchaseOrdersButton">
-              <i class="ti ti-refresh" aria-hidden="true"></i>
-              새로고침
-            </button>
-          </section>
-
-          <section class="table-panel purchase-order-list-panel" aria-label="발주 목록">
-            <div class="table-status" id="purchaseOrderStatus">발주 정보를 불러오는 중입니다.</div>
-            <div class="table-scroll">
-              <table class="product-table purchase-order-table">
+          <div class="po-bar">
+            <div id="poTabs" role="group" aria-label="발주 목록 범위"></div>
+            <div class="po-tools">
+              <label><i class="ti ti-search" aria-hidden="true"></i><input id="purchaseOrderSearch" type="search" aria-label="발주 검색" placeholder="제품명, 제품 ID, 거래처명, 발주명 검색" /></label>
+              <select id="poClient" aria-label="거래처"><option value="">거래처 전체</option></select>
+              <button type="button" id="refreshPurchaseOrdersButton" aria-label="새로고침" title="새로고침"><i class="ti ti-refresh"></i></button>
+              <button type="button" id="resetPurchaseOrderFiltersButton"><i class="ti ti-arrow-back-up"></i>초기화</button>
+            </div>
+          </div>
+          <section class="po-list" aria-label="발주 목록">
+            <div id="purchaseOrderStatus" role="status">발주 정보를 불러오는 중입니다.</div>
+            <div class="po-scroll">
+              <table class="po-table">
                 <colgroup>
-                  <col style="width:3%" /><col style="width:8%" /><col style="width:7%" />
-                  <col style="width:12%" /><col style="width:10%" />
-                  <col style="width:5.5%" /><col style="width:5.5%" /><col style="width:5.5%" />
-                  <col style="width:9%" /><col style="width:5.5%" /><col style="width:9%" />
-                  <col style="width:6%" /><col style="width:6%" /><col style="width:8%" />
+                  <col style="width:3%" /><col style="width:9%" /><col style="width:9%" />
+                  <col style="width:20%" /><col style="width:8%" /><col style="width:12%" />
+                  <col style="width:12%" /><col style="width:10%" /><col style="width:8%" /><col style="width:9%" />
                 </colgroup>
-                <thead>
-                  <tr>
-                    <th>No.</th>
-                    <th>발주명</th>
-                    <th>거래처명</th>
-                    <th>제품명</th>
-                    <th>발주일 / 납기일</th>
-                    <th>총 발주량</th>
-                    <th>누적 입고량</th>
-                    <th>미입고 수량</th>
-                    <th>입고율</th>
-                    <th>누적 출고량</th>
-                    <th title="총 발주량 대비 정상 출고완료 수량">출고율</th>
-                    <th title="총 발주량에서 정상 출고량을 뺀 수량입니다. 현재 재고와 다릅니다.">출고 잔여량</th>
-                    <th>상태</th>
-                    <th>관리</th>
-                  </tr>
-                </thead>
+                <thead><tr>
+                  <th aria-label="순번"></th><th>발주명</th><th>거래처</th><th>제품명</th><th>발주량</th>
+                  <th>입고 현황</th><th>출고 현황</th><th>납기</th><th>상태</th><th>관리</th>
+                </tr></thead>
                 <tbody id="purchaseOrderTableBody"></tbody>
               </table>
             </div>
-            <div class="table-footer">
-              <span id="purchaseOrderCountLabel">전체 0건</span>
-            </div>
+            <footer class="po-foot">
+              <span id="purchaseOrderCountLabel" aria-live="polite"></span>
+              <nav id="poPages" aria-label="발주 페이지"></nav>
+              <select id="poSize" aria-label="페이지당 발주 수"><option value="20">20개씩</option><option value="50">50개씩</option><option value="100">100개씩</option></select>
+            </footer>
           </section>
         </div>
 
@@ -1808,6 +1772,7 @@
     <div class="row-action-menu" id="purchaseOrderActionMenu" role="menu" aria-label="발주 관리 메뉴" hidden>
       <button class="row-menu-item" type="button" role="menuitem" data-purchase-order-menu-action="priority" id="purchaseOrderPriorityMenuItem" hidden><i class="ti ti-star" aria-hidden="true"></i><span>우선 출고 지정</span></button>
       <button class="row-menu-item" type="button" role="menuitem" data-purchase-order-menu-action="edit"><i class="ti ti-edit" aria-hidden="true"></i><span>수정</span></button>
+      <button class="row-menu-item" type="button" role="menuitem" data-purchase-order-menu-action="close"><i class="ti ti-check" aria-hidden="true"></i><span>수동 마감</span></button>
       <button class="row-menu-item danger" type="button" role="menuitem" data-purchase-order-menu-action="delete"><i class="ti ti-trash" aria-hidden="true"></i><span>삭제</span></button>
     </div>
 
@@ -3347,61 +3312,24 @@
     </div>
 
     <div class="modal-backdrop" id="purchaseOrderModal" hidden>
-      <section class="product-modal purchase-order-modal" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderModalTitle">
-        <header class="modal-header">
-          <div>
-            <h2 id="purchaseOrderModalTitle">신규 발주 등록</h2>
-            <p>제품별 총 발주량과 지정 납기일 또는 매일 생산·납기 기준을 관리합니다.</p>
-          </div>
-          <button class="modal-close" type="button" id="closePurchaseOrderModal" aria-label="닫기">
-            <i class="ti ti-x" aria-hidden="true"></i>
-          </button>
+      <section class="po-window" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderModalTitle">
+        <header><h2 id="purchaseOrderModalTitle">신규 발주 등록</h2>
+          <button type="button" class="modal-close" id="closePurchaseOrderModal" aria-label="닫기"><i class="ti ti-x"></i></button>
         </header>
-        <form class="product-form purchase-order-form" id="purchaseOrderForm">
-          <input id="purchaseOrderId" type="hidden" />
-          <div class="form-section">
-            <h3>
-              <span class="product-section-icon" aria-hidden="true"><i class="ti ti-clipboard-list"></i></span>
-              <span>발주 기본 정보</span>
-            </h3>
-            <div class="form-grid">
-              <label class="form-field full-span purchase-order-product-field">
-                <span>제품 <b>*</b></span>
-                <input id="purchaseOrderProduct" type="hidden" />
-                <div class="field-with-button">
-                  <input id="purchaseOrderProductName" type="text" placeholder="제품을 검색해 선택해주세요." readonly />
-                  <button id="purchaseOrderProductSearchButton" type="button" aria-label="발주 제품 검색">
-                    <i class="ti ti-search" aria-hidden="true"></i>
-                  </button>
-                </div>
-              </label>
-              <label class="form-field full-span" id="purchaseOrderShippingProductField" hidden>
-                <span>세부 제품명 (공용용기)</span>
-                <select id="purchaseOrderShippingProduct">
-                  <option value="">공용용기 전체 (세부 제품 미지정)</option>
-                </select>
-              </label>
-              <label class="form-field">
-                <span>거래처명</span>
-                <input id="purchaseOrderClient" type="text" disabled />
-              </label>
-              <label class="form-field">
-                <span>제품 ID</span>
-                <input id="purchaseOrderProductId" type="text" disabled />
-              </label>
-              <label class="form-field">
-                <span>발주명</span>
-                <input id="purchaseOrderRound" type="text" placeholder="예: 09/09 발주 (추후 입력 가능)" />
-              </label>
-              <label class="form-field">
-                <span>총 발주량 <b>*</b></span>
-                <span class="unit-input">
-                  <input id="purchaseOrderQuantity" type="text" inputmode="numeric" pattern="[0-9,]+" required />
-                  <i>ea</i>
-                </span>
-              </label>
-              <div class="form-field">
-                <span id="purchaseOrderStartDateLabel">발주 시작일 <b>*</b></span>
+        <form id="purchaseOrderForm">
+          <input id="purchaseOrderId" type="hidden" /><input id="purchaseOrderProduct" type="hidden" />
+          <input id="purchaseOrderClient" type="hidden" /><input id="purchaseOrderProductId" type="hidden" />
+          <div class="po-content">
+            <div class="po-item">
+              <span id="poFormImage"></span>
+              <div><input id="purchaseOrderProductName" aria-label="제품" placeholder="제품을 검색해 선택하세요" readonly /><small id="poFormMeta"></small></div>
+              <button id="purchaseOrderProductSearchButton" type="button" aria-label="발주 제품 검색"><i class="ti ti-search"></i><span>제품 선택</span></button>
+            </div>
+            <div class="po-fields">
+              <label id="purchaseOrderShippingProductField" hidden><span>세부 제품명</span><select id="purchaseOrderShippingProduct"></select></label>
+              <div class="po-pair">
+                <label><span>발주명</span><input id="purchaseOrderRound" placeholder="추후 입력 가능" /></label>
+                <div><span id="purchaseOrderStartDateLabel">발주일 <b>*</b></span>
                 <div class="segmented-date-control" data-segmented-date="purchaseOrderStartDate" role="group" aria-labelledby="purchaseOrderStartDateLabel">
                   <div class="segmented-date-fields">
                     <input class="segmented-date-part year" data-date-part="year" type="text" inputmode="numeric" maxlength="4" placeholder="연도" autocomplete="off" aria-label="발주 시작일 연도" />
@@ -3414,16 +3342,18 @@
                   <input class="segmented-date-native-picker" id="purchaseOrderStartDate" type="date" aria-label="달력에서 발주 시작일 선택" aria-required="true" />
                   <i class="ti ti-calendar segmented-date-calendar-icon" aria-hidden="true"></i>
                 </div>
+                </div>
               </div>
-              <label class="form-field">
-                <span>납기 방식</span>
-                <select id="purchaseOrderDeliveryType">
-                  <option value="date">지정 납기일</option>
-                  <option value="daily">매일 생산·납기</option>
-                </select>
-              </label>
-              <div class="form-field" id="purchaseOrderEndDateField">
-                <span id="purchaseOrderEndDateLabel">지정 납기일</span>
+              <label><span>발주량 <b>*</b></span><span class="po-unit"><input id="purchaseOrderQuantity" type="text" inputmode="numeric" pattern="[0-9,]+" required /><i>개</i></span></label>
+              <div><span id="poDeliveryLabel">납기 조건</span>
+                <div id="poDelivery" role="group" aria-labelledby="poDeliveryLabel">
+                  <input type="hidden" id="purchaseOrderDeliveryType" value="unset" />
+                  <button type="button" data-delivery="unset">미정</button>
+                  <button type="button" data-delivery="date">지정 납기일</button>
+                  <button type="button" data-delivery="daily">매일 생산</button>
+                </div>
+              </div>
+              <div id="purchaseOrderEndDateField" hidden><span id="purchaseOrderEndDateLabel">지정 납기일 <b>*</b></span>
                 <div class="segmented-date-control" data-segmented-date="purchaseOrderEndDate" role="group" aria-labelledby="purchaseOrderEndDateLabel">
                   <div class="segmented-date-fields">
                     <input class="segmented-date-part year" data-date-part="year" type="text" inputmode="numeric" maxlength="4" placeholder="연도" autocomplete="off" aria-label="납기일 연도" />
@@ -3437,36 +3367,38 @@
                   <i class="ti ti-calendar segmented-date-calendar-icon" aria-hidden="true"></i>
                 </div>
               </div>
-              <label class="form-field" id="purchaseOrderDailyMinimumField" hidden>
-                <span>일 최소 생산량 <b>*</b></span>
-                <span class="unit-input">
-                  <input id="purchaseOrderDailyMinimumQuantity" type="text" inputmode="numeric" pattern="[0-9,]+" placeholder="예: 10,000" />
-                  <i>개 이상/일</i>
-                </span>
+              <label id="purchaseOrderDailyMinimumField" hidden><span>일 최소 생산량 <b>*</b></span>
+                <span class="po-unit"><input id="purchaseOrderDailyMinimumQuantity" type="text" inputmode="numeric" pattern="[0-9,]+" /><i>개/일</i></span>
+                <small>하루에 생산할 최소 수량입니다.</small>
               </label>
-              <label class="form-field" id="purchaseOrderStatusField" hidden>
-                <span>상태</span>
-                <select id="purchaseOrderFormStatus">
-                  <option value="">자동 계산</option>
-                  <option value="취소">취소</option>
-                  <option value="임의 완료">발주완료(수동)</option>
-                </select>
+              <label id="purchaseOrderStatusField" hidden><span>처리 방식</span>
+                <select id="purchaseOrderFormStatus"><option value="">자동 계산</option><option value="취소">발주 취소</option><option value="임의 완료" disabled>수동 마감</option></select>
+                <small id="poEditStatus"></small>
               </label>
-              <label class="form-field full-span">
-                <span>비고</span>
-                <textarea id="purchaseOrderNote" rows="3" placeholder="발주 관련 내용을 입력하세요."></textarea>
-              </label>
+              <label><span>비고</span><textarea id="purchaseOrderNote" rows="2" placeholder="메모 입력"></textarea></label>
             </div>
           </div>
-          <p class="form-message" id="purchaseOrderFormMessage" role="alert" aria-live="polite"></p>
-          <div class="modal-actions">
-            <button class="secondary-modal-action" type="button" id="cancelPurchaseOrderModal">취소</button>
-            <button class="primary-modal-action" type="submit" id="savePurchaseOrderButton">
-              <i class="ti ti-device-floppy" aria-hidden="true"></i>
-              <span>저장</span>
-            </button>
-          </div>
+          <footer><p id="purchaseOrderFormMessage" role="alert"></p>
+            <button type="button" id="cancelPurchaseOrderModal">취소</button>
+            <button class="po-primary" type="submit" id="savePurchaseOrderButton">발주 등록</button>
+          </footer>
         </form>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="poDetail" hidden>
+      <section class="po-window" role="dialog" aria-modal="true" aria-labelledby="poDetailTitle">
+        <header><h2 id="poDetailTitle">발주 상세</h2>
+          <button type="button" id="poEdit"><i class="ti ti-edit"></i> 발주 수정</button>
+          <button type="button" data-purchase-order-action="menu" aria-haspopup="menu" aria-controls="purchaseOrderActionMenu" aria-expanded="false" aria-label="발주 관리 메뉴"><i class="ti ti-dots"></i></button>
+          <button type="button" class="modal-close" aria-label="닫기"><i class="ti ti-x"></i></button>
+        </header>
+        <div class="po-content">
+          <div class="po-item" id="poIdentity"></div>
+          <div id="poDetailTabs" role="group" aria-label="발주 상세 정보"></div>
+          <div id="poDetailBody" aria-live="polite"></div>
+        </div>
+        <footer><p id="poWarning" role="alert"></p><button type="button" id="poCancel">닫기</button><button id="poCloseOrder" type="button">수동 마감</button></footer>
       </section>
     </div>
 
@@ -3675,7 +3607,8 @@
     <script src="./segmented-date.js?v=20260907-purchase-date-auto-advance-prd"></script>
     <script src="./production-planner.js?v=20261016-saturday-first-integer-v11"></script>
     <script src="./production-auto-planner.js?v=20261202-r203"></script>
-    <script src="./purchase-order-sort.js?v=20260916-order-column-sort-v1"></script>
+    <script src="./purchase-order-detail.js?v=20261218-1"></script>
+    <script src="./purchase-order-sort.js?v=20261218-order-compact"></script>
     <script src="./inventory-list-sort.js?v=20260917-inventory-list-sort-v1"></script>
     <script src="./inventory-audit-cards.js?v=20260917-audit-card-drag-v1"></script>
     <script src="./common-container-shipping.js?v=20261026-common-partial-r139-common-unregistered-top-r182-r217"></script>
@@ -3698,6 +3631,6 @@
     <script src="./sort-u317.js?v=20261214-u317-r1"></script>
     <script src="./floor-plan-3d.js?v=20261216-auto4-flame-hazard-outline"></script>
     <script src="./floor-plan.js?v=20261216-fp-r28-catalog-hazard-outline"></script>
-    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5"></script>
+    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1"></script>
   </body>
 </html>

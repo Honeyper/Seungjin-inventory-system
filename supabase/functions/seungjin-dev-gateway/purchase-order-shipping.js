@@ -208,3 +208,33 @@ async function readLinkedBoxes(databaseRows, managementIds) {
   }));
   return boxes;
 }
+
+// Fetch history only for the requested product. A shared product can have multiple orders.
+export async function readOrderMovements(databaseRows, orderId) {
+  const [order] = await databaseRows(`dev_purchase_orders?purchase_order_id=eq.${encodeURIComponent(orderId)}&select=product_id`);
+  if (!order?.product_id) throw new Error("발주를 찾을 수 없습니다.");
+  const filter = `product_id=eq.${encodeURIComponent(order.product_id)}`;
+  const [receipts, boxes] = await Promise.all([
+    databaseRows(`dev_inbounds?${filter}&select=management_id,product_id,inbound_date,purchase_order_id:data->>purchaseOrderId,quantity:data->>inboundTotalQuantity&order=inbound_date.desc,record_key.asc`),
+    databaseRows(`dev_inventory_boxes?${filter}&select=box_id,management_id,product_id,quantity:data->>quantity,status:data->>status,raw_status:data->>rawStatus,shipping_type:data->>shippingType,shipping_date:data->>shippingDate,shipping_allocations:data->shippingAllocations,shipping_purchase_order_id:data->>shippingPurchaseOrderId,shipping_order_override:data->>shippingOrderOverride&order=box_id.asc`)
+  ]);
+  const linked = receipts.filter(row => row.purchase_order_id);
+  const links = buildOrderShippingLinks(linked.map(row => ({
+    purchaseOrderId: row.purchase_order_id, productId: row.product_id
+  })), linked);
+  const inbound = linked.filter(row => row.purchase_order_id === orderId)
+    .map(row => ({ date: row.inbound_date, id: row.management_id, quantity: quantity(row.quantity) }));
+  const outbound = [];
+  const seen = new Set();
+  for (const box of boxes) {
+    if (!box.box_id || seen.has(box.box_id)) continue;
+    seen.add(box.box_id);
+    let amount = totalShippedByOrder([box]).get(orderId);
+    if (!amount && links.get(keyFor(box.management_id, box.product_id)) === orderId) {
+      amount = totalShippedByProduct([box]).get(box.management_id)?.get(box.product_id);
+    }
+    if (amount) outbound.push({date: box.shipping_date || "", id: box.box_id, quantity: amount});
+  }
+  outbound.sort((a,b) => b.date.localeCompare(a.date));
+  return { inbound, outbound };
+}

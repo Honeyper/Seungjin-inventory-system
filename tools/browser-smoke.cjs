@@ -67,6 +67,16 @@ async function installFixtures(context, state) {
         } else data = {};
         return route.fulfill({ json: { ok: true, data: { ...data, stateVersion: state.version } } });
       }
+      if (action === 'getPurchaseOrders' && payload.photoProductIds) {
+        const photos = (state.mockProducts || []).filter(p => payload.photoProductIds.includes(p.productId));
+        return route.fulfill({json:{ok:true,data:{photos}}});
+      }
+      if (action === 'getPurchaseOrders' && payload.detailPurchaseOrderId) {
+        return route.fulfill({json:{ok:true,data:{
+          inbound:[{date:'2026-09-01',id:'IN-1',quantity:8000}],
+          outbound:[{date:'2026-09-08',id:'BOX-1',quantity:5000}]
+        }}});
+      }
       if (['createPurchaseOrder', 'updatePurchaseOrder'].includes(action)) {
         const engine = await import('../supabase/functions/seungjin-dev-gateway/state-engine.js');
         const mutation = engine.applyMutation(action, payload, {products: state.mockProducts || [], orders: state.mockOrders || [], records: [], boxes: [], inbounds: []}, new Date('2026-10-12T05:00:00Z'));
@@ -1125,13 +1135,108 @@ async function verifyInboundOpenOrders(page, fixture) {
   assert.match(await page.locator('#purchaseOrderTableBody').textContent(), /45차 발주/);
 }
 
+async function verifyCompactOrders(page, fixture) {
+  const shot = async name => {
+    if (process.env.PO_QA_DIR) await page.screenshot({path:path.join(process.env.PO_QA_DIR, name+'.png')});
+  };
+  const clients = "다온 뷰티코 이노뷰티 클레어 라움 하늘바이오 네이처 에버뷰티 모아코스 엘라 지유 그린코스 더마랩 코스메카".split(" ");
+  fixture.mockProducts = [
+    "글로우 쿠션 용기","앰플 유리병 30ml","선크림 튜브 50ml","수분크림 용기 50g","클렌징 오일 펌프 200ml",
+    "토너 용기 150ml","미스트 스프레이 100ml","세럼 드로퍼 캡","아이크림 용기 30g","핸드크림 튜브 75ml",
+    "바디로션 펌프 300ml","스킨 크림 용기 50g","비타C 앰플 병 30ml","클렌징 워터 용기 400ml"
+  ].map((productName,i) => ({productCode:'DA-00'+(21+i),productId:'DA-00'+(21+i),clientName:clients[i],productName}));
+  fixture.mockOrders = Array.from({length:103}, (_, index) => {
+    const i = index % 14;
+    const total = [10000,24000,15000,36000,8000,12000,60600,5000,20000,18000,30000,12000,16000,22000][i];
+    return {
+      ...fixture.mockProducts[i], purchaseOrderId:'PO-0'+(101+index), orderRound:'09/'+String(i+1).padStart(2,'0')+' 발주',
+      startDate:'2026-09-01',endDate:i===8||i===9?'':i?'2026-09-'+(19+i%12):'2026-09-08',
+      deliveryType:i===9?'daily':'date',dailyMinimumQuantity:i===9?1000:null,totalOrderQuantity:total,
+      accumulatedInboundQuantity:[8000,24000,0,18000,8000,12000,0,5200,10000,9000,0,6000,8000,11000][i],
+      accumulatedShippingQuantity:index>=14?total:[5000,8000,0,6000,4000,0,0,3200,0,9000,0,2000,0,4000][i],
+      isCommonContainerProduct:i===0||i===6,availableProductQuantity:i===6?16800:3600,status:'진행 중'
+    };
+  });
+  // Exercise the image path with a local fixture, without contacting Drive.
+  fixture.mockProducts.push({productId:'PO-PHOTO',productCode:'PO-PHOTO',productName:'사진 테스트',productImageUrl:origin+'/assets/app-icon-192.png'});
+  fixture.mockOrders[20].productId='PO-PHOTO';
+  await page.setViewportSize({width:1672,height:941});
+  await page.goto(origin+'/admin.html?fixture=compact#purchase-orders');
+  const rows = page.locator('#purchaseOrderTableBody tr');
+  await rows.first().locator('.po-round').waitFor();
+  assert.equal(await rows.count(),14);
+  await page.locator('#poTabs [data-scope="전체"]').click();
+  await page.locator('#poPages [data-page="2"]').first().click();
+  assert.match(await rows.first().innerText(),/PO-0121/);
+  await page.waitForFunction(() => document.querySelector('#purchaseOrderTableBody img.po-photo')?.naturalWidth > 0);
+  await page.locator('#resetPurchaseOrderFiltersButton').click();
+  await rows.nth(6).locator('.po-product').click();
+  assert.match(await page.locator('.po-expanded').innerText(),/43,800개/);
+  await shot('orders');
+  const dialog = page.locator('.po-window:visible');
+  const bounds = async () => Promise.all([dialog,dialog.locator('header .modal-close'),dialog.locator('footer button:last-child')].map(el=>el.boundingBox()));
+  await page.locator('#newPurchaseOrderButton').click();
+  await page.locator('#purchaseOrderProductSearchButton').click();
+  await page.locator('#inboundProductPickerList .picker-product[data-product="DA-0021"]').click();
+  await page.waitForFunction(() => document.activeElement === document.querySelector('#purchaseOrderRound'));
+  await page.locator('#purchaseOrderRound').fill('12/17 발주');
+  await page.locator('#purchaseOrderQuantity').fill('10000');
+  await page.locator('[data-delivery="daily"]').click();
+  await page.locator('#purchaseOrderDailyMinimumQuantity').fill('1000');
+  const form = await bounds();
+  assert.equal(form[0].width,662);
+  assert.equal(form[0].height,505);
+  await shot('register');
+  await page.locator('#cancelPurchaseOrderModal').click();
+  await rows.first().getByText('상세').click();
+  assert.deepEqual(await bounds(),form);
+  for (const [tab, expected] of [['입고 내역','IN-1'],['출고 내역','BOX-1'],['생산 현황','이 기기']]) {
+    await page.locator('#poDetailTabs').getByText(tab).click();
+    await page.locator('#poDetailBody').getByText(expected,{exact:false}).waitFor();
+  }
+  await page.locator('#poDetail [aria-haspopup="menu"]').click();
+  await page.locator('#purchaseOrderActionMenu [data-purchase-order-menu-action="edit"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#purchaseOrderActionMenu').waitFor({state:'hidden'});
+  assert.equal(await dialog.isVisible(),true);
+  await page.locator('#poCloseOrder').click();
+  await page.locator('#poCloseOrder').click();
+  assert.match(await page.locator('#poWarning').innerText(),/마감 사유/);
+  await page.locator('#poReason').fill('거래처 요청으로 잔여 물량 취소');
+  await shot('detail');
+  await page.locator('#poCloseOrder').click();
+  await page.locator('#poDetail').waitFor({state:'hidden'});
+  await page.locator('#poTabs [data-scope="마감 완료"]').click();
+  await rows.first().getByText('상세').click();
+  await page.locator('#poDetailTabs').getByText('변경 이력').click();
+  assert.match(await page.locator('#poDetailBody').innerText(),/잔여 물량 취소/);
+  await page.locator('#poCloseOrder').click();
+  await page.locator('#poCloseOrder').click();
+  await page.locator('#poDetail').waitFor({state:'hidden'});
+  assert.equal(fixture.mockOrders[0].changeHistory.at(-1).action,'마감 취소');
+  await page.locator('#resetPurchaseOrderFiltersButton').click();
+  for (const viewport of [{width:1366,height:768},{width:1100,height:510}]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#newPurchaseOrderButton').click();
+    const smallForm = await bounds();
+    await page.locator('#cancelPurchaseOrderModal').click();
+    await rows.first().getByText('상세').click();
+    assert.deepEqual(await bounds(),smallForm);
+    const [frame] = smallForm;
+    assert.ok(frame.y>=0 && frame.y+frame.height<=viewport.height);
+    await page.locator('#poCancel').click();
+  }
+  await page.setViewportSize({ width:1280,height:900 });
+}
+
+
 async function verifyPurchaseOrderDelivery(page, fixture) {
   await page.goto(origin + '/admin.html#purchase-orders');
   await page.reload();
   await page.waitForFunction(() => state.purchaseOrdersLoaded && !state.productsLoadPromise);
   await page.locator('#newPurchaseOrderButton').click();
-  assert.equal(await page.locator('#purchaseOrderDeliveryType').inputValue(), 'date');
-  assert.equal(await page.locator('#purchaseOrderEndDateField').isVisible(), true);
+  assert.equal(await page.locator('#purchaseOrderDeliveryType').inputValue(), 'unset');
+  assert.equal(await page.locator('#purchaseOrderEndDateField').isVisible(), false);
   assert.equal(await page.locator('#purchaseOrderDailyMinimumField').isVisible(), false);
   await page.locator('#purchaseOrderProductSearchButton').click();
   await page.locator('#inboundProductPickerList .picker-product[data-product="NP-0001"]').click();
@@ -1139,7 +1244,7 @@ async function verifyPurchaseOrderDelivery(page, fixture) {
   await page.waitForFunction(() => document.activeElement === document.querySelector('#purchaseOrderRound'));
   await page.locator('#purchaseOrderRound').fill('일 생산 테스트');
   await page.locator('#purchaseOrderQuantity').fill('100000');
-  await page.locator('#purchaseOrderDeliveryType').selectOption('daily');
+  await page.locator('[data-delivery="daily"]').click();
   assert.equal(await page.locator('#purchaseOrderEndDateField').isVisible(), false);
   assert.equal(await page.locator('#purchaseOrderDailyMinimumField').isVisible(), true);
   await page.locator('#purchaseOrderDailyMinimumQuantity').fill('0');
@@ -1158,7 +1263,7 @@ async function verifyPurchaseOrderDelivery(page, fixture) {
   assert.equal(row.deliveryType, 'daily');
   assert.equal(row.dailyMinimumQuantity, 10000);
   assert.equal(row.endDate, '');
-  assert.match(await page.locator('#purchaseOrderTableBody').textContent(), /일 10,000개 이상/);
+  assert.equal(await page.locator('#purchaseOrderTableBody [title="일 최소 생산량 10,000개"]').count(), 1);
   await page.reload();
   await page.waitForFunction(() => state.purchaseOrdersLoaded && !state.productsLoadPromise);
   await page.evaluate(id => openPurchaseOrderModal(getPurchaseOrderById(id)), row.purchaseOrderId);
@@ -1172,9 +1277,10 @@ async function verifyPurchaseOrderDelivery(page, fixture) {
   await page.screenshot({path:'/private/tmp/seungjin-daily-delivery-form.png',fullPage:true});
   await page.evaluate(() => closePurchaseOrderModal());
   await page.goto(origin + '/admin.html#production-plan');
+  await page.waitForFunction(() => state.purchaseOrdersLoaded && state.products.length && !state.productsLoadPromise);
   await page.evaluate(id => {
     const job = state.productionPlanJobs[0];
-    changeProductionPlanOrder(job, id);
+    if (!changeProductionPlanOrder(job, id)) throw new Error('발주 선택 실패');
     renderProductionPlan();
     state.productionPlanJobs.forEach(row => { row.cumulativeProduction = 20000; row.cumulativeHours = 5; row.loss = 0; });
     renderProductionPlan();
@@ -1184,8 +1290,9 @@ async function verifyPurchaseOrderDelivery(page, fixture) {
   assert.equal(scheduled.missing, false);
   assert.equal(scheduled.target, 16000);
   await page.goto(origin + '/admin.html#purchase-orders');
+  await page.waitForFunction(() => state.purchaseOrdersLoaded);
   await page.evaluate(id => openPurchaseOrderModal(getPurchaseOrderById(id)), row.purchaseOrderId);
-  await page.locator('#purchaseOrderDeliveryType').selectOption('date');
+  await page.locator('[data-delivery="date"]').click();
   assert.equal(await page.locator('#purchaseOrderDailyMinimumField').isVisible(), false);
   assert.equal(await page.locator('#purchaseOrderDailyMinimumQuantity').isDisabled(), true);
   await page.evaluate(() => purchaseOrderEndDateControl.setValue('2026-10-30'));
@@ -1195,7 +1302,7 @@ async function verifyPurchaseOrderDelivery(page, fixture) {
   assert.equal(dated.deliveryType, 'date');
   assert.equal(dated.dailyMinimumQuantity, null);
   assert.equal(dated.endDate, '2026-10-30');
-  assert.match(await page.locator('#purchaseOrderTableBody').textContent(), /납기 2026-10-30/);
+  assert.equal(await page.locator('#purchaseOrderTableBody [title="2026-10-30"]').count() > 0, true);
 }
 
 async function assertAdditionalProductionLabelFits(menu) {
@@ -1795,6 +1902,18 @@ async function main() {
     if (process.argv.includes('--discard-reasons-only')) {
       await verifyDiscardReasons(page, fixture);
       assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.argv.includes('--purchase-orders-only')) {
+      await verifyCompactOrders(page,fixture);
+      await verifyInboundOpenOrders(page,fixture);
+      Object.assign(fixture.mockProducts[0], {
+        processStage1:'실크',processStage2:'실크',processGroups:[[1],[2]],
+        processHourlyProductionRates:{'1도':1000,'2도':2000}
+      });
+      await verifyPurchaseOrderDelivery(page,fixture);
+      assert.deepEqual(errors, []);
+      console.log('Purchase order dialogs, completion, delivery and inbound selection verified');
       return;
     }
     if (process.argv.includes('--inbound-open-orders-only')) {

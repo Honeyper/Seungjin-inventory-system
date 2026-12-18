@@ -42,3 +42,15 @@ test('시트 수식 재계산도 임의 완료 상태를 보존한다',()=>{
  assert.equal(c.resolvePurchaseOrderStatus_({...order,storedStatus:'임의 완료'},690),'임의 완료');
  assert.equal(c.resolvePurchaseOrderStatus_(order,1000),'입고완료');
 });
+
+test('수동 마감 사유는 메모와 구분하고 마감 취소 후에도 이력에 남긴다',()=>{
+ assert.throws(()=>mutate(state,{completionAction:'complete',completionReason:'  '}),/사유/);
+ const closed=mutate(state,{completionAction:'complete',userName:'담당자',completionReason:'  거래처 요청 '});
+ assert.equal(closed.state.orders[0].manualCompletionReason,'거래처 요청');
+ const reopened=mutate(closed.state,{completionAction:'reopen'}).state.orders[0];
+ assert.equal(reopened.manualCompletionReason,'');
+ assert.equal(reopened.note,order.note);
+ assert.equal(reopened.changeHistory[0].reason,'거래처 요청');
+ assert.equal(reopened.changeHistory[0].by,'담당자');
+ assert.equal(reopened.changeHistory[1].action,'마감 취소');
+});
