@@ -100,6 +100,11 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-18", title:"PC 발주관리 화면 개선", items:[
+    "발주 목록에서 상태별로 발주를 찾고 제품 사진과 미출고 수량을 확인할 수 있습니다.",
+    "발주 등록과 상세 창의 크기와 버튼 위치를 맞췄습니다. 작은 화면에서는 창 안의 내용만 스크롤됩니다.",
+    "상세 창에서 입고·출고 내역과 변경 이력을 확인하고, 수동 마감할 때 사유를 기록할 수 있습니다."
+  ] },
   { date:"2026-12-17", title:"PC 출고관리와 잔량 확인", items:[
     "검수 창에서 출고대기, 출고 보류, 박스 폐기 중 하나를 선택하면 저장할 작업이 버튼에 표시됩니다.",
     "출고 검수와 출고 처리의 불량 사진 등록 영역을 가운데에 맞추고 선택한 사진 수와 파일명을 표시합니다.",
@@ -740,8 +745,12 @@ const state = {
   filteredPurchaseOrders: [],
   purchaseOrdersLoaded: false,
   purchaseOrderQuery: "",
-  purchaseOrderStatusFilter: "",
-  showCompletedPurchaseOrders: false,
+  orderTab: "진행 중",
+  orderPage: 1,
+  orderSize: 20,
+  orderClient: "",
+  expandedOrder: null,
+  orderPhotos: new Map(),
   purchaseOrderFormMode: "create",
   editingPurchaseOrderId: "",
   isSavingPurchaseOrder: false,
@@ -1091,29 +1100,32 @@ const addProductionPlanButton = document.querySelector("#addProductionPlanButton
 const saveProductionPlanButton = document.querySelector("#saveProductionPlanButton");
 const printProductionPlanButton = document.querySelector("#printProductionPlanButton");
 const newPurchaseOrderButton = document.querySelector("#newPurchaseOrderButton");
-const purchaseOrderTotal = document.querySelector("#purchaseOrderTotal");
-const purchaseOrderActive = document.querySelector("#purchaseOrderActive");
-const purchaseOrderCompleted = document.querySelector("#purchaseOrderCompleted");
-const purchaseOrderRemaining = document.querySelector("#purchaseOrderRemaining");
+const poTabs = document.querySelector("#poTabs");
+const poPages = document.querySelector("#poPages");
+const poClient = document.querySelector("#poClient");
+const poDetail = document.querySelector("#poDetail");
 const purchaseOrderSearch = document.querySelector("#purchaseOrderSearch");
-const purchaseOrderStatusFilter = document.querySelector("#purchaseOrderStatusFilter");
 const refreshPurchaseOrdersButton = document.querySelector("#refreshPurchaseOrdersButton");
-const toggleCompletedPurchaseOrdersButton = document.querySelector("#toggleCompletedPurchaseOrdersButton");
 const purchaseOrderTableBody = document.querySelector("#purchaseOrderTableBody");
 const resetPurchaseOrderFiltersButton = document.querySelector("#resetPurchaseOrderFiltersButton");
-const purchaseOrderColumnSort = window.PurchaseOrderSort?.create(document.querySelector(".purchase-order-table"), {
-  getStatus: getPurchaseOrderDisplayStatus,
-  onChange: applyPurchaseOrderFilters
+const purchaseOrderColumnSort = window.PurchaseOrderSort?.create(document.querySelector(".po-table"), {
+  getStatus: orderLabel,
+  onChange: resetOrderPage
 });
 resetPurchaseOrderFiltersButton?.addEventListener("click", () => {
   purchaseOrderSearch.value = "";
-  purchaseOrderStatusFilter.value = "";
   state.purchaseOrderQuery = "";
-  state.purchaseOrderStatusFilter = "";
-  state.showCompletedPurchaseOrders = false;
+  state.orderClient = "";
+  state.orderTab = "진행 중";
   purchaseOrderColumnSort?.reset();
-  applyPurchaseOrderFilters();
+  resetOrderPage();
 });
+function resetOrderPage() {
+  state.orderPage = 1;
+  state.expandedOrder = null;
+  applyPurchaseOrderFilters();
+  purchaseOrderTableBody.closest(".po-scroll").scrollTop = 0;
+}
 const purchaseOrderCountLabel = document.querySelector("#purchaseOrderCountLabel");
 const purchaseOrderListStatus = document.querySelector("#purchaseOrderStatus");
 const purchaseOrderModal = document.querySelector("#purchaseOrderModal");
@@ -1123,6 +1135,8 @@ const purchaseOrderId = document.querySelector("#purchaseOrderId");
 const purchaseOrderProduct = document.querySelector("#purchaseOrderProduct");
 const purchaseOrderProductName = document.querySelector("#purchaseOrderProductName");
 const purchaseOrderProductSearchButton = document.querySelector("#purchaseOrderProductSearchButton");
+const purchaseOrderShippingProductField = document.querySelector("#purchaseOrderShippingProductField");
+const purchaseOrderShippingProduct = document.querySelector("#purchaseOrderShippingProduct");
 const purchaseOrderClient = document.querySelector("#purchaseOrderClient");
 const purchaseOrderProductId = document.querySelector("#purchaseOrderProductId");
 const purchaseOrderRound = document.querySelector("#purchaseOrderRound");
@@ -1779,8 +1793,8 @@ document.querySelector("#newProductButton").addEventListener("click", () => {
 newPurchaseOrderButton?.addEventListener("click", () => {
   openPurchaseOrderModal();
 });
-document.querySelector("#closePurchaseOrderModal")?.addEventListener("click", closePurchaseOrderModal);
-document.querySelector("#cancelPurchaseOrderModal")?.addEventListener("click", closePurchaseOrderModal);
+document.querySelector("#closePurchaseOrderModal")?.addEventListener("click", () => closePurchaseOrderModal());
+document.querySelector("#cancelPurchaseOrderModal")?.addEventListener("click", () => closePurchaseOrderModal());
 purchaseOrderForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   savePurchaseOrder();
@@ -1796,31 +1810,64 @@ purchaseOrderProductName?.addEventListener("keydown", async (event) => {
 });
 purchaseOrderSearch?.addEventListener("input", (event) => {
   state.purchaseOrderQuery = normalizeSearchText(event.target.value);
-  applyPurchaseOrderFilters();
+  resetOrderPage();
 });
-purchaseOrderStatusFilter?.addEventListener("change", (event) => {
-  state.purchaseOrderStatusFilter = event.target.value;
-  if (["발주완료", "임의 완료"].includes(event.target.value)) state.showCompletedPurchaseOrders = true;
-  applyPurchaseOrderFilters();
+poTabs.addEventListener("click", event => {
+  const tab = event.target.closest("[data-scope]");
+  if (!tab) return;
+  state.orderTab = tab.dataset.scope;
+  resetOrderPage();
+  poTabs.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
 });
-toggleCompletedPurchaseOrdersButton?.addEventListener("click", () => {
-  state.showCompletedPurchaseOrders = !state.showCompletedPurchaseOrders;
-  if (!state.showCompletedPurchaseOrders && ["발주완료", "임의 완료"].includes(state.purchaseOrderStatusFilter)) {
-    state.purchaseOrderStatusFilter = "";
-    purchaseOrderStatusFilter.value = "";
-  }
-  applyPurchaseOrderFilters();
+poClient.addEventListener("change", () => {
+  state.orderClient = poClient.value;
+  resetOrderPage();
 });
+document.querySelector("#poSize").addEventListener("change", event => {
+  state.orderSize = Number(event.target.value);
+  resetOrderPage();
+});
+poPages.addEventListener("click", event => {
+  const target = event.target.closest("[data-page]");
+  if (!target) return;
+  state.orderPage = Number(target.dataset.page);
+  state.expandedOrder = null;
+  renderPurchaseOrders();
+  purchaseOrderTableBody.closest(".po-scroll").scrollTop = 0;
+  poPages.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+});
+document.querySelector("#poDelivery").addEventListener("click", event => {
+  const option = event.target.closest("[data-delivery]");
+  if (!option) return;
+  purchaseOrderDeliveryType.value = option.dataset.delivery;
+  syncPurchaseOrderDeliveryFields();
+});
+for (const container of [purchaseOrderTableBody,poDetail,purchaseOrderModal]) {
+  container.addEventListener("error",event => {
+    if (event.target.matches("img.po-photo")) event.target.outerHTML = '<i class="ti ti-package po-photo" aria-hidden="true"></i>';
+  },true);
+}
+
+const orderDetail = createPurchaseOrderDetail(poDetail);
+poDetail.querySelector("[data-purchase-order-action]").addEventListener("click", handleOrderAction);
 refreshPurchaseOrdersButton?.addEventListener("click", async () => {
+  state.orderPhotos.clear();
   refreshPurchaseOrdersButton.disabled = true;
+  refreshPurchaseOrdersButton.classList.add("is-loading");
+  refreshPurchaseOrdersButton.setAttribute("aria-busy", "true");
+  let loaded = false;
   try {
-    await loadPurchaseOrders();
-    showToast("발주 목록을 새로고침했습니다.");
+    loaded = await loadPurchaseOrders();
+    if (loaded) showToast("발주 목록을 새로고침했습니다.");
   } finally {
     refreshPurchaseOrdersButton.disabled = false;
+    refreshPurchaseOrdersButton.classList.remove("is-loading");
+    refreshPurchaseOrdersButton.setAttribute("aria-busy", "false");
+    if (loaded) flashRefreshButtonDone(refreshPurchaseOrdersButton);
   }
 });
-purchaseOrderTableBody?.addEventListener("click", async (event) => {
+purchaseOrderTableBody?.addEventListener("click", handleOrderAction);
+function handleOrderAction(event) {
   const button = event.target.closest("[data-purchase-order-action]");
   if (!button) return;
   const order = getPurchaseOrderById(button.dataset.purchaseOrderId);
@@ -1834,21 +1881,45 @@ purchaseOrderTableBody?.addEventListener("click", async (event) => {
     closeShippingRowActionMenu();
     purchaseOrderMenuButton = button;
     button.setAttribute("aria-expanded", "true");
+    if (purchaseOrderPriorityMenuItem) {
+      const displayStatus = getPurchaseOrderDisplayStatus(order);
+      const canPrioritize = Boolean(String(order.shippingProductName || "").trim())
+        && !["취소", "임의 완료", "발주완료"].includes(displayStatus);
+      purchaseOrderPriorityMenuItem.hidden = !canPrioritize;
+      const labelEl = purchaseOrderPriorityMenuItem.querySelector("span");
+      if (labelEl) labelEl.textContent = order.priorityShipping ? "우선 출고 해제" : "우선 출고 지정";
+    }
+    const close = purchaseOrderActionMenu.querySelector('[data-purchase-order-menu-action="close"]');
+    const status = getPurchaseOrderDisplayStatus(order);
+    close.hidden = ["취소","발주완료"].includes(status);
+    close.querySelector("span").textContent = status === "임의 완료" ? "마감 취소" : "수동 마감";
     purchaseOrderActionMenu.hidden = false;
     positionActionMenu(purchaseOrderActionMenu, button);
-    purchaseOrderActionMenu.querySelector("button")?.focus();
+    purchaseOrderActionMenu.querySelector("button:not([hidden])")?.focus();
     return;
   }
   closePurchaseOrderActionMenu();
-  if (button.dataset.purchaseOrderAction === "complete") togglePurchaseOrderCompletion(order, button);
-});
+  if (button.dataset.purchaseOrderAction === "expand") {
+    state.expandedOrder = state.expandedOrder === order.purchaseOrderId ? null : order.purchaseOrderId;
+    renderPurchaseOrders();
+    [...purchaseOrderTableBody.getElementsByClassName(button.className)]
+      .find(item => item.dataset.purchaseOrderId === order.purchaseOrderId)?.focus({preventScroll:true});
+  } else orderDetail.open(order);
+}
 purchaseOrderActionMenu?.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-purchase-order-menu-action]");
   if (!button || !purchaseOrderMenuButton) return;
   const order = getPurchaseOrderById(purchaseOrderMenuButton.dataset.purchaseOrderId);
   closePurchaseOrderActionMenu(true);
   if (!order) return;
-  if (button.dataset.purchaseOrderMenuAction === "edit") {
+  if (button.dataset.purchaseOrderMenuAction === "close") {
+    orderDetail.open(order, true);
+    return;
+  }
+  orderDetail.hide();
+  if (button.dataset.purchaseOrderMenuAction === "priority") {
+    togglePurchaseOrderPriority(order);
+  } else if (button.dataset.purchaseOrderMenuAction === "edit") {
     await ensureProductsLoaded();
     openPurchaseOrderModal(order);
   } else if (button.dataset.purchaseOrderMenuAction === "delete") {
@@ -1863,7 +1934,7 @@ document.addEventListener("keydown", (event) => {
   if (!purchaseOrderMenuButton) return;
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
     event.preventDefault();
-    const buttons = Array.from(purchaseOrderActionMenu.querySelectorAll("button"));
+    const buttons = Array.from(purchaseOrderActionMenu.querySelectorAll("button:not([hidden])"));
     const current = buttons.indexOf(document.activeElement);
     const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
       : (current + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
@@ -9681,7 +9752,9 @@ function setInboundLockedFieldEditable(input, button, isEditable) {
 }
 
 async function openPurchaseOrderProductPicker() {
+  if (purchaseOrderProductSearchButton.disabled) return;
   await ensureProductsLoaded();
+  if (purchaseOrderModal.hidden || purchaseOrderProductSearchButton.disabled) return;
   if (!state.products.length) {
     showToast("제품 목록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
     return;
@@ -9773,6 +9846,7 @@ function renderPickerProductImage(product) {
 }
 
 function renderInboundProductPicker() {
+  const isOrder = state.inboundProductPickerTarget === "purchaseOrder";
   const query = state.inboundProductPickerQuery;
   const filteredProducts = state.products.filter((product) => {
     if (!query) {
@@ -9810,9 +9884,9 @@ function renderInboundProductPicker() {
           <span><small>트레이</small><b>${escapeHtml(product.trayQuantity || "-")} <i>EA</i></b></span>
         </span>
         <em class="picker-product-code">${escapeHtml(product.productCode)}</em>
-        <i class="ti ti-chevron-right picker-product-chevron" aria-hidden="true"></i>
+        ${isOrder ? '<b class="po-choose">선택</b>' : '<i class="ti ti-chevron-right picker-product-chevron" aria-hidden="true"></i>'}
       </button>
-      <button
+      ${isOrder ? "" : `<button
         class="picker-product-edit"
         type="button"
         data-edit-picker-product="${escapeHtml(product.productCode)}"
@@ -9820,8 +9894,8 @@ function renderInboundProductPicker() {
       >
         <i class="ti ti-pencil" aria-hidden="true"></i>
         <span>수정</span>
-      </button>
-      ${state.inboundProductPickerTarget === "productionPlan" ? "" : `
+      </button>`}
+      ${isOrder || state.inboundProductPickerTarget === "productionPlan" ? "" : `
       <button
         class="picker-product-edit picker-product-copy"
         type="button"
@@ -10314,103 +10388,192 @@ async function loadPurchaseOrdersRequest() {
   }
 }
 
+function flashRefreshButtonDone(button) {
+  if (!button) return;
+  if (button._uxDoneTimer) clearTimeout(button._uxDoneTimer);
+  button.classList.add("is-done");
+  button._uxDoneTimer = setTimeout(() => {
+    button.classList.remove("is-done");
+    button._uxDoneTimer = 0;
+  }, 680);
+}
+
 function applyPurchaseOrderFilters() {
   const query = state.purchaseOrderQuery;
-  const status = state.purchaseOrderStatusFilter;
-  state.filteredPurchaseOrders = state.purchaseOrders.filter((order) => {
-    const displayStatus = getPurchaseOrderDisplayStatus(order);
-    const completed = ["발주완료", "임의 완료"].includes(displayStatus);
-    if (!state.showCompletedPurchaseOrders && completed && !["발주완료", "임의 완료"].includes(status)) return false;
-    if (status === "발주완료" ? !completed : status && displayStatus !== status) return false;
-    if (!query) return true;
-    return [
-      order.purchaseOrderId,
-      order.productId,
-      order.clientName,
-      order.productName,
-      order.orderRound
-    ].some((value) => normalizeSearchText(value).includes(query));
-  });
-  if (purchaseOrderColumnSort) state.filteredPurchaseOrders = purchaseOrderColumnSort.sort(state.filteredPurchaseOrders);
-  if (toggleCompletedPurchaseOrdersButton) {
-    const shown = state.showCompletedPurchaseOrders || ["발주완료", "임의 완료"].includes(status);
-    toggleCompletedPurchaseOrdersButton.textContent = shown ? "발주완료 항목 숨기기" : "발주완료 항목 보기";
-    toggleCompletedPurchaseOrdersButton.setAttribute("aria-pressed", String(Boolean(shown)));
-  }
-  renderPurchaseOrderSummary();
+  const client = state.orderClient || "";
+  const matches = state.purchaseOrders.filter(order => (!client || order.clientName === client) &&
+    (!query || [order.purchaseOrderId, order.productId, order.clientName, order.productName,
+      order.shippingProductName, order.orderRound].some(value => normalizeSearchText(value).includes(query))));
+  const tabs = renderPurchaseOrderSummary(matches);
+  const active = tabs.find(tab => tab.key === state.orderTab) || tabs[0];
+  state.filteredPurchaseOrders = purchaseOrderColumnSort ? purchaseOrderColumnSort.sort(active.orders) : active.orders;
   renderPurchaseOrders();
 }
 
-function renderPurchaseOrderSummary() {
-  const orders = state.purchaseOrders;
-  const activeCount = orders.filter((order) => ["입고중", "작업중"].includes(getPurchaseOrderDisplayStatus(order))).length;
-  const completedCount = orders.filter((order) => ["입고완료", "발주완료", "임의 완료"].includes(getPurchaseOrderDisplayStatus(order))).length;
-  const remaining = orders
-    .filter((order) => !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)))
-    .reduce((sum, order) => sum + Number(order.remainingQuantity || 0), 0);
-  if (purchaseOrderTotal) purchaseOrderTotal.innerHTML = `${orders.length.toLocaleString("ko-KR")} <em>건</em>`;
-  if (purchaseOrderActive) purchaseOrderActive.innerHTML = `${activeCount.toLocaleString("ko-KR")} <em>건</em>`;
-  if (purchaseOrderCompleted) purchaseOrderCompleted.innerHTML = `${completedCount.toLocaleString("ko-KR")} <em>건</em>`;
-  if (purchaseOrderRemaining) purchaseOrderRemaining.innerHTML = `${remaining.toLocaleString("ko-KR")} <em>ea</em>`;
+function renderPurchaseOrderSummary(matches) {
+  const tabs = ["진행 중", "미입고", "부분출고", "납기 임박", "납기 초과", "마감 완료", "취소", "전체"]
+    .map(key => ({key, orders: []}));
+  const today = orderToday();
+  for (const order of matches) {
+    const status = orderLabel(order);
+    tabs[7].orders.push(order);
+    if (status === "취소") tabs[6].orders.push(order);
+    else if (["출고완료", "수동마감"].includes(status)) tabs[5].orders.push(order);
+    else {
+      tabs[0].orders.push(order);
+      if (status === "미입고") tabs[1].orders.push(order);
+      if (status === "부분출고") tabs[2].orders.push(order);
+      const days = orderDays(order, today);
+      if (days < 0) tabs[4].orders.push(order);
+      else if (days <= 3) tabs[3].orders.push(order);
+    }
+  }
+  const selected = state.orderTab || tabs[0].key;
+  poTabs.innerHTML = tabs.filter(tab => tab.key !== "취소" || tab.orders.length || selected === tab.key)
+    .map(({key,orders}) => `<button type="button" data-scope="${key}" aria-pressed="${key === selected}">${key} <span>${orders.length}</span></button>`).join("");
+  const clients = [...new Set(state.purchaseOrders.map(order => order.clientName).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));
+  if (state.orderClient && !clients.includes(state.orderClient)) clients.push(state.orderClient);
+  poClient.innerHTML = '<option value="">거래처 전체</option>' + clients.map(name => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`).join("");
+  poClient.value = state.orderClient || "";
+  return tabs;
 }
 
 function renderPurchaseOrders(message = "") {
   closePurchaseOrderActionMenu();
   if (!purchaseOrderTableBody) return;
   const orders = state.filteredPurchaseOrders;
-  if (purchaseOrderListStatus) {
-    purchaseOrderListStatus.textContent = message || (orders.length ? "발주 진행 현황입니다." : state.purchaseOrders.length ? "조건에 맞는 발주가 없습니다." : "등록된 발주가 없습니다.");
-    purchaseOrderListStatus.dataset.type = message ? "error" : "";
-  }
-  if (purchaseOrderCountLabel) {
-    purchaseOrderCountLabel.textContent = `조회 ${orders.length.toLocaleString("ko-KR")}건 / 전체 ${state.purchaseOrders.length.toLocaleString("ko-KR")}건`;
-  }
+  const size = state.orderSize || 20;
+  const pages = Math.max(1,Math.ceil(orders.length / size));
+  const page = state.orderPage = Math.min(state.orderPage || 1, pages);
+  const offset = (page-1)*size;
+  purchaseOrderListStatus.textContent = message;
+  purchaseOrderListStatus.hidden = !message;
+  const count = orders.length.toLocaleString("ko-KR");
+  const total = state.purchaseOrders.length.toLocaleString("ko-KR");
+  purchaseOrderCountLabel.textContent = state.orderTab === "전체" && count === total ? `전체 ${total}건`
+    : `${state.orderTab === "전체" ? "검색 결과" : state.orderTab || "진행 중"} ${count}건 · 전체 ${total}건`;
+  poPages.innerHTML = pages <= 1 ? "" : [-1, ...Array.from({length:Math.min(pages,5)},(_,i)=>Math.max(1,Math.min(page-2,pages-4))+i),0].map(n =>
+    `<button type="button" data-page="${n===-1?page-1:n===0?page+1:n}" ${n===page?'aria-current="page"':""} ${(n===-1&&page===1)||(n===0&&page===pages)?"disabled":""}>${n>0?n:`<i class="ti ti-chevron-${n?"left":"right"}" aria-label="${n?"이전":"다음"}"></i>`}</button>`).join("");
   if (!orders.length) {
-    purchaseOrderTableBody.innerHTML = `<tr><td class="empty-cell" colspan="14">${escapeHtml(message || (state.purchaseOrders.length ? "조건에 맞는 발주가 없습니다." : "등록된 발주가 없습니다."))}</td></tr>`;
+    purchaseOrderTableBody.innerHTML = `<tr><td class="empty-cell" colspan="10">${escapeHtml(message || (state.purchaseOrders.length ? "조건에 맞는 발주가 없습니다." : "등록된 발주가 없습니다."))}</td></tr>`;
     return;
   }
-
-  purchaseOrderTableBody.innerHTML = orders.map((order, index) => {
-    const rate = Number(order.inboundRate || 0) * 100;
-    const clampedRate = Math.max(0, Math.min(rate, 100));
-    const displayRate = Math.round(rate);
-    const hasShipping = Number.isFinite(order.accumulatedShippingQuantity);
-    const shippingRate = Number.isFinite(order.shippingRate) ? order.shippingRate * 100 : null;
-    const shippingProgress = shippingRate === null ? "-" : `
-      <span class="purchase-order-progress purchase-order-shipping-progress">
-        <span class="purchase-order-progress-track"><span style="width:${Math.max(0, Math.min(shippingRate, 100))}%"></span></span>
-        <b>${shippingRate.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}%</b>
-      </span>`;
-    return `
-      <tr>
-        <td>${index + 1}</td>
-        <td><strong>${escapeHtml(order.orderRound || "발주명 미정")}</strong><br><small>${escapeHtml(order.productId || "-")}</small></td>
-        <td>${escapeHtml(order.clientName || "-")}</td>
-        <td>${escapeHtml(order.productName || "-")}</td>
-        <td>발주 ${escapeHtml(order.startDate || "-")}<br><small>${escapeHtml(getPurchaseOrderDeliveryLabel(order))}</small></td>
-        <td>${formatPurchaseOrderQuantity(order.totalOrderQuantity)}</td>
-        <td>${formatPurchaseOrderQuantity(order.accumulatedInboundQuantity)}</td>
-        <td>${formatPurchaseOrderQuantity(order.remainingQuantity)}</td>
-        <td>
-          <span class="purchase-order-progress">
-            <span class="purchase-order-progress-track"><span style="width:${clampedRate}%"></span></span>
-            <b>${displayRate.toLocaleString("ko-KR")}%</b>
-          </span>
-        </td>
-        <td>${hasShipping ? formatPurchaseOrderQuantity(order.accumulatedShippingQuantity) : "-"}</td>
-        <td>${shippingProgress}</td>
-        <td>${Number.isFinite(order.remainingShippingQuantity) ? formatPurchaseOrderQuantity(order.remainingShippingQuantity) : "-"}</td>
-        <td><span class="purchase-order-status-badge" data-status="${getPurchaseOrderDisplayStatus(order)}">${getPurchaseOrderDisplayStatus(order) === "임의 완료" ? "발주 완료" : getPurchaseOrderDisplayStatus(order)}</span></td>
-        <td>
-          <span class="purchase-order-actions">
-            ${getPurchaseOrderDisplayStatus(order) === "발주완료" ? `<span class="purchase-order-auto-completed">자동 완료</span>` : order.status !== "취소" ? `<button type="button" data-purchase-order-action="complete" data-completed="${getPurchaseOrderDisplayStatus(order) === "임의 완료"}" data-purchase-order-id="${escapeAttribute(order.purchaseOrderId)}">${getPurchaseOrderDisplayStatus(order) === "임의 완료" ? "완료 취소" : "발주 완료"}</button>` : ""}
-            <button class="purchase-order-more" type="button" data-purchase-order-action="menu" data-purchase-order-id="${escapeAttribute(order.purchaseOrderId)}" aria-label="${escapeAttribute(order.orderRound || "발주")} 관리 메뉴" aria-haspopup="menu" aria-expanded="false" aria-controls="purchaseOrderActionMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
-          </span>
-        </td>
-      </tr>
-    `;
+  const today = orderToday();
+  const visible = orders.slice(offset,offset+size);
+  purchaseOrderTableBody.innerHTML = visible.map((order, index) => {
+    const id = escapeAttribute(order.purchaseOrderId);
+    const name = escapeHtml(order.shippingProductName || order.productName || "-");
+    const round = escapeHtml(order.orderRound || "발주명 미정");
+    const q = orderQuantities(order);
+    const expanded = Boolean(state.expandedOrder && state.expandedOrder === order.purchaseOrderId);
+    const action = `data-purchase-order-id="${id}" type="button"`;
+    return `<tr class="${expanded?"po-selected":""}">
+      <td>${offset+index+1}</td>
+      <td><button class="po-round" ${action} data-purchase-order-action="expand" aria-expanded="${expanded}" title="${escapeAttribute(order.startDate)} · 수량 보기">${round}<small>${escapeHtml(order.purchaseOrderId)}</small></button></td>
+      <td>${escapeHtml(order.clientName || "-")}</td>
+      <td><button class="po-product" ${action} data-purchase-order-action="expand" aria-expanded="${expanded}">
+        ${orderPhoto(order.productId)}<span>${order.priorityShipping ? '<strong>우선 </strong>' : ""}${name} <small>${escapeHtml(order.productId)}</small>${order.shippingProductName?`<small class="po-origin">공용 · ${escapeHtml(order.productName)}</small>`:""}</span><i aria-hidden="true" class="ti ti-chevron-down"></i></button></td>
+      <td>${formatNumber(q.total)}</td>
+      <td>${orderProgress(q.received,q.total,"입고")}</td>
+      <td>${orderProgress(q.shipped,q.total,"출고")}</td>
+      <td>${orderDeadline(order,today)}</td>
+      <td>${orderBadge(order)}</td>
+      <td><div class="po-actions"><button ${action} data-purchase-order-action="detail">상세</button>
+        <button ${action} data-purchase-order-action="menu" aria-label="${escapeAttribute(order.orderRound || order.productName)} 관리 메뉴" aria-haspopup="menu" aria-expanded="false" aria-controls="purchaseOrderActionMenu"><i class="ti ti-dots"></i></button></div></td>
+    </tr>${expanded?`<tr class="po-expanded"><td colspan="10"><div>발주일 ${escapeHtml(order.startDate)} · 실제 입고 ${formatNumber(q.received)}개 ${orderBalances(q)}</div></td></tr>`:""}`;
   }).join("");
+  if (getCurrentView() === "purchase-orders") void loadOrderPhotos(visible);
 }
+
+// Fetch just the thumbnail fields for this page, never the entire product catalog.
+async function loadOrderPhotos(visible) {
+  const cache = state.orderPhotos;
+  const ids = [...new Set(visible.map(order => order.productId))]
+    .filter(id => id && !cache.has(id) && !getProductByCode(id));
+  if (!ids.length) return;
+  try {
+    const result = await requestApi("getPurchaseOrders", {photoProductIds:ids});
+    if (!Array.isArray(result.photos)) return;
+    ids.forEach(id => cache.set(id,null));
+    for (const product of result.photos) cache.set(product.productId,product);
+    for (const el of document.querySelectorAll("[data-po-photo]")) {
+      const code = el.dataset.poPhoto;
+      if (cache.get(code)) el.outerHTML = orderPhoto(code);
+    }
+  } catch {
+    // Leave the placeholder visible. A refresh retries without blocking order actions.
+  }
+}
+
+function orderToday() {
+  return new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+}
+
+function orderDays(order, today) {
+  if (order.deliveryType === "daily" || !order.endDate) return Infinity;
+  return (Date.parse(order.endDate) - Date.parse(today))/86400000;
+}
+
+function orderLabel(order) {
+  const status = getPurchaseOrderDisplayStatus(order);
+  if (status === "임의 완료") return "수동마감";
+  if (status === "발주완료") return "출고완료";
+  if (status === "작업중") return "부분출고";
+  if (status === "입고중") return Number(order.accumulatedInboundQuantity) > 0 ? "부분입고" : "미입고";
+  return status;
+}
+
+function orderBadge(order) {
+  const label = orderLabel(order);
+  return `<span class="po-badge" data-status="${label}">${label}</span>`;
+}
+
+function orderDeadline(order, today) {
+  if (order.deliveryType === "daily") return `<span class="po-daily" title="일 최소 생산량 ${formatNumber(order.dailyMinimumQuantity)}개">매일 생산</span>`;
+  const days = orderDays(order,today);
+  if (!Number.isFinite(days)) return "납기 미정";
+  const closed = ["취소","임의 완료","발주완료"].includes(getPurchaseOrderDisplayStatus(order));
+  const hint = days < 0 ? `${-days}일 초과` : days ? `D-${days}` : "오늘";
+  return `<span title="${escapeAttribute(order.endDate)}">${escapeHtml(order.endDate.slice(5).replace("-","/"))}</span> ${closed?"":`<small class="${days<0?"late":days<=3?"soon":""}">${hint}</small>`}`;
+}
+
+function orderQuantities(order) {
+  const total = Number(order.totalOrderQuantity || 0);
+  const received = Number(order.accumulatedInboundQuantity || 0);
+  const shipped = Number.isFinite(order.accumulatedShippingQuantity) ? order.accumulatedShippingQuantity : null;
+  const missing = Math.max(0,total-received);
+  const unshipped = shipped === null ? null : Math.max(0,total-shipped);
+  // Shared stock is a snapshot for the product, never a receipt or reservation for this order.
+  const shared = Boolean(order.shippingProductName || order.isCommonContainerProduct);
+  const available = !shared ? 0 : Number.isFinite(order.availableProductQuantity) ? Math.max(0,order.availableProductQuantity) : null;
+  const needed = !shared ? missing : available === null || unshipped === null ? null : Math.max(0,unshipped-available);
+  return {total,received,shipped,missing,unshipped,shared,available,needed};
+}
+
+function orderBalances(q) {
+  return [["미입고",q.missing],["공용 가용",q.shared?q.available:null],["추가 확보 필요",q.needed],["미출고",q.unshipped]]
+    .map(([label,value]) => `<span>${label} <b>${value===null?"—":formatNumber(value)+"개"}</b></span>`).join("");
+}
+
+function orderProgress(amount,total,type) {
+  if (amount === null) return "—";
+  const percent = total>0 ? Math.round(amount/total*1000)/10 : null;
+  return `<div class="po-progress" title="${type} ${formatNumber(amount)}개"><span>${formatNumber(amount)}</span><b>${percent===null?"—":percent+"%"}</b>
+    <progress max="100" value="${Math.min(percent||0,100)}" aria-label="${type}율"></progress>
+    ${amount>total&&total>0?`<small>+${formatNumber(amount-total)} 초과</small>`:""}</div>`;
+}
+
+function orderPhoto(code) {
+  const product = getProductByCode(code) || state.orderPhotos.get(code);
+  for (const url of getProductImageUrls(product)) {
+    try {
+      const src = shippingThumbnailUrl(normalizeInboundSummaryProductImageUrl(url));
+      if (/^(https?:|data:image\/|blob:)/i.test(src)) return `<img class="po-photo" loading="lazy" alt="" src="${escapeAttribute(src)}">`;
+    } catch (error) { if (!(error instanceof URIError)) throw error; }
+  }
+  return `<i class="ti ti-package po-photo" aria-hidden="true" data-po-photo="${escapeAttribute(code)}"></i>`;
+}
+
 
 function getPurchaseOrderDisplayStatus(order) {
   if ([order.status, order.storedStatus].includes("임의 완료")) return "임의 완료";
@@ -10474,20 +10637,38 @@ function populatePurchaseOrderProductOptions(selectedProductId = "") {
   syncPurchaseOrderProductFields();
 }
 
-function syncPurchaseOrderProductFields() {
+function syncPurchaseOrderProductFields(preferredVariantName = "") {
   const product = getProductByCode(purchaseOrderProduct?.value || "");
-  if (purchaseOrderProductName) purchaseOrderProductName.value = product?.productName || "";
+  const original = state.editingPurchaseOrderId && getPurchaseOrderById(state.editingPurchaseOrderId);
+  const chosen = product || original;
+  document.querySelector("#poFormImage").innerHTML = orderPhoto(purchaseOrderProduct.value);
+  document.querySelector("#poFormMeta").textContent = chosen ? [chosen.clientName,purchaseOrderProduct.value].filter(Boolean).join(" · ") : "";
+  purchaseOrderProductSearchButton.querySelector("span").textContent = chosen ? "제품 변경" : "제품 선택";
+  if (purchaseOrderProductName) purchaseOrderProductName.value = chosen?.productName || "";
   if (purchaseOrderClient) purchaseOrderClient.value = product?.clientName || "";
   if (purchaseOrderProductId) purchaseOrderProductId.value = product?.productCode || "";
+  if (purchaseOrderShippingProductField && purchaseOrderShippingProduct) {
+    const names = product ? normalizeCommonContainerProductNames(product.shippingProductNames) : [];
+    const isCommon = Boolean(product && (isCommonContainerProduct(product.isCommonContainer ?? product.commonContainerProduct) || names.length > 0));
+    const currentVal = preferredVariantName || purchaseOrderShippingProduct.value || "";
+    const optionNames = currentVal && !names.includes(currentVal) ? [...names, currentVal] : names;
+    purchaseOrderShippingProductField.hidden = !isCommon && !currentVal;
+    purchaseOrderShippingProduct.innerHTML = [
+      '<option value="">공용용기 전체 (세부 제품 미지정)</option>',
+      ...optionNames.map((name) => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`)
+    ].join("");
+    purchaseOrderShippingProduct.value = optionNames.includes(currentVal) ? currentVal : "";
+  }
 }
 
 function selectPurchaseOrderProduct(product) {
   if (!product || !purchaseOrderProduct) return;
   purchaseOrderProduct.value = product.productCode || "";
-  syncPurchaseOrderProductFields();
+  purchaseOrderShippingProduct.value = "";
+  syncPurchaseOrderProductFields("");
   purchaseOrderFormMessage.textContent = "";
   closeInboundProductPicker();
-  window.setTimeout(() => purchaseOrderRound?.focus(), 0);
+  window.setTimeout(() => (purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden ? purchaseOrderShippingProduct : purchaseOrderRound)?.focus(), 0);
 }
 
 function openPurchaseOrderModal(order = null) {
@@ -10499,19 +10680,26 @@ function openPurchaseOrderModal(order = null) {
   purchaseOrderModalTitle.textContent = order ? "발주 정보 수정" : "신규 발주 등록";
   purchaseOrderFormMessage.textContent = "";
   purchaseOrderStatusField.hidden = !order;
+  document.querySelector("#poEditStatus").textContent = order ? `${orderLabel(order)} · 입고 ${formatNumber(order.accumulatedInboundQuantity)}개 · 출고 ${order.accumulatedShippingQuantity == null ? "—" : formatNumber(order.accumulatedShippingQuantity)+"개"}` : "";
+  savePurchaseOrderButton.textContent = order ? "수정 저장" : "발주 등록";
+  purchaseOrderModal.querySelector(".po-content").scrollTop = 0;
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.value = "";
   populatePurchaseOrderProductOptions(order?.productId || "");
-  const isProductLocked = Boolean(order && Number(order.accumulatedInboundQuantity || 0) > 0);
+  syncPurchaseOrderProductFields(order?.shippingProductName || "");
+  const isProductLocked = Boolean(order && (Number(order.accumulatedInboundQuantity || 0) > 0 || Number(order.accumulatedShippingQuantity || 0) > 0));
   purchaseOrderProductSearchButton.disabled = isProductLocked;
   purchaseOrderProductName.setAttribute("aria-disabled", String(isProductLocked));
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.disabled = isProductLocked;
   purchaseOrderRound.value = order?.orderRound || "";
   purchaseOrderQuantity.value = formatPurchaseOrderQuantityInput(order?.totalOrderQuantity || "");
   purchaseOrderStartDateControl?.setValue(order?.startDate || getLocalDateInputValue());
   purchaseOrderEndDateControl?.setValue(order?.endDate || "");
-  purchaseOrderDeliveryType.value = order?.deliveryType === "daily" ? "daily" : "date";
+  purchaseOrderDeliveryType.value = order?.deliveryType === "daily" ? "daily" : order?.endDate ? "date" : "unset";
   purchaseOrderDailyMinimumQuantity.value = formatPurchaseOrderQuantityInput(order?.dailyMinimumQuantity || "");
   syncPurchaseOrderDeliveryFields();
-  purchaseOrderFormStatus.value = order && getPurchaseOrderDisplayStatus(order) === "임의 완료" ? "임의 완료" : order?.status === "취소" ? "취소" : "";
-  purchaseOrderFormStatus.disabled = order && getPurchaseOrderDisplayStatus(order) === "임의 완료";
+  const status = order && getPurchaseOrderDisplayStatus(order);
+  purchaseOrderFormStatus.value = ["임의 완료","취소"].includes(status) ? status : "";
+  purchaseOrderFormStatus.disabled = status === "임의 완료";
   purchaseOrderNote.value = order?.note || "";
   purchaseOrderModal.hidden = false;
   document.body.classList.add("modal-open");
@@ -10519,11 +10707,12 @@ function openPurchaseOrderModal(order = null) {
   window.setTimeout(() => (isProductLocked ? purchaseOrderRound : purchaseOrderProductName).focus(), 0);
 }
 
-function closePurchaseOrderModal() {
-  if (!purchaseOrderModal) return;
+function closePurchaseOrderModal(saved = false) {
+  if (!purchaseOrderModal || (state.isSavingPurchaseOrder && !saved)) return;
   purchaseOrderModal.hidden = true;
   purchaseOrderProductSearchButton.disabled = false;
   purchaseOrderProductName.removeAttribute("aria-disabled");
+  if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.disabled = false;
   if (productModal.hidden && productDetailModal.hidden && inboundProductPickerModal.hidden) {
     document.body.classList.remove("modal-open");
   }
@@ -10534,15 +10723,19 @@ function getPurchaseOrderPayload() {
   const currentOrder = state.purchaseOrderFormMode === "edit"
     ? getPurchaseOrderById(state.editingPurchaseOrderId)
     : null;
+  const shippingProductName = purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden
+    ? String(purchaseOrderShippingProduct?.value || "").trim()
+    : "";
   return {
     purchaseOrderId: purchaseOrderId.value.trim(),
     productId: product?.productCode || purchaseOrderProductId.value.trim() || currentOrder?.productId || "",
     clientName: product?.clientName || purchaseOrderClient.value.trim() || currentOrder?.clientName || "",
     productName: product?.productName || purchaseOrderProductName.value.trim() || currentOrder?.productName || "",
+    shippingProductName,
     orderRound: purchaseOrderRound.value.trim(),
     startDate: purchaseOrderStartDate.value,
-    endDate: purchaseOrderDeliveryType.value === "daily" ? "" : purchaseOrderEndDate.value,
-    deliveryType: purchaseOrderDeliveryType.value,
+    endDate: purchaseOrderDeliveryType.value === "date" ? purchaseOrderEndDate.value : "",
+    deliveryType: purchaseOrderDeliveryType.value === "daily" ? "daily" : "date",
     dailyMinimumQuantity: purchaseOrderDeliveryType.value === "daily" ? parsePurchaseOrderQuantityInput(purchaseOrderDailyMinimumQuantity.value) : null,
     totalOrderQuantity: parsePurchaseOrderQuantityInput(purchaseOrderQuantity.value),
     status: purchaseOrderFormStatus.value,
@@ -10554,9 +10747,11 @@ function getPurchaseOrderPayload() {
 function findDuplicatePurchaseOrder(payload) {
   if (state.purchaseOrderFormMode !== "create" || !payload.orderRound) return null;
   const productId = String(payload.productId || "").trim();
+  const shippingProductName = String(payload.shippingProductName || "").trim();
   const orderRound = String(payload.orderRound || "").trim();
   return state.purchaseOrders.find((order) => (
     String(order.productId || "").trim() === productId
+    && String(order.shippingProductName || "").trim() === shippingProductName
     && String(order.orderRound || "").trim() === orderRound
   )) || null;
 }
@@ -10570,6 +10765,10 @@ async function savePurchaseOrder() {
   }
   if (payload.deliveryType === "daily" && (!Number.isSafeInteger(payload.dailyMinimumQuantity) || payload.dailyMinimumQuantity <= 0)) {
     purchaseOrderFormMessage.textContent = "일 최소 생산량은 1 이상의 정수로 입력해주세요.";
+    return;
+  }
+  if (payload.endDate === "" && purchaseOrderDeliveryType.value === "date") {
+    purchaseOrderFormMessage.textContent = "지정 납기일을 입력해주세요.";
     return;
   }
   if (payload.endDate && payload.startDate > payload.endDate) {
@@ -10598,10 +10797,10 @@ async function savePurchaseOrder() {
       const active = state.purchaseOrdersLoadPromise;
       Promise.resolve(active).catch(()=>null).then(()=>loadPurchaseOrders()).catch(()=>null);
     } else await loadPurchaseOrders();
-    closePurchaseOrderModal();
+    closePurchaseOrderModal(true);
     showToast(state.purchaseOrderFormMode === "edit" ? "발주 정보를 수정했습니다." : "신규 발주를 등록했습니다.");
   } catch (error) {
-    if (saved) { closePurchaseOrderModal(); showToast("발주는 저장됐습니다. 최신 목록을 다시 불러와주세요."); }
+    if (saved) { closePurchaseOrderModal(true); showToast("발주는 저장됐습니다. 최신 목록을 다시 불러와주세요."); }
     else purchaseOrderFormMessage.textContent = error.message || "발주 저장에 실패했습니다.";
   } finally {
     state.isSavingPurchaseOrder = false;
@@ -10611,34 +10810,39 @@ async function savePurchaseOrder() {
 
 function syncPurchaseOrderDeliveryFields() {
   const daily = purchaseOrderDeliveryType?.value === "daily";
-  if (purchaseOrderEndDateField) purchaseOrderEndDateField.hidden = daily;
+  const dated = purchaseOrderDeliveryType.value === "date";
+  document.querySelectorAll("#poDelivery button").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.delivery === purchaseOrderDeliveryType.value)));
+  if (purchaseOrderEndDateField) purchaseOrderEndDateField.hidden = !dated;
   if (purchaseOrderDailyMinimumField) purchaseOrderDailyMinimumField.hidden = !daily;
   if (purchaseOrderDailyMinimumQuantity) {
     purchaseOrderDailyMinimumQuantity.disabled = !daily;
     purchaseOrderDailyMinimumQuantity.required = daily;
   }
-  purchaseOrderEndDateField?.querySelectorAll("input").forEach(input => { input.disabled = daily; });
+  purchaseOrderEndDateField?.querySelectorAll("input").forEach(input => { input.disabled = !dated; });
 }
 
 
-async function togglePurchaseOrderCompletion(order, button) {
-  if (button.disabled) return;
-  const closed = getPurchaseOrderDisplayStatus(order) === "임의 완료";
-  const message = closed
-    ? `${order.productName} ${order.orderRound || ""}의 수동 완료를 취소하시겠습니까?${Number(order.totalOrderQuantity) > 0 && Number(order.accumulatedShippingQuantity) >= Number(order.totalOrderQuantity) ? " 출고량이 100% 이상이므로 자동 발주완료는 유지됩니다." : " 다시 진행 상태로 돌아갑니다."}`
-    : `${order.productName} ${order.orderRound || ""}를 발주 완료 처리하시겠습니까?\n실제 입고·출고 수량과 비율은 그대로 유지됩니다.`;
-  if (!window.confirm(message)) return;
-  button.disabled = true;
+async function togglePurchaseOrderPriority(order) {
+  const nextPriority = !order.priorityShipping;
+  const displayName = order.shippingProductName || order.productName || "";
   try {
-    await requestApi("updatePurchaseOrder", { purchaseOrderId: order.purchaseOrderId, completionAction: closed ? "reopen" : "complete", userName: signedInAdminName });
+    await requestApi("updatePurchaseOrder", {
+      purchaseOrderId: order.purchaseOrderId,
+      completionAction: nextPriority ? "setPriority" : "clearPriority",
+      userName: signedInAdminName
+    });
     await loadPurchaseOrders();
-    showToast(closed ? "발주 완료를 취소했습니다." : "발주 완료 처리했습니다.");
-  } catch (error) { showToast(error.message || "발주 완료 처리에 실패했습니다.", { type: "error" }); }
-  finally { button.disabled = false; }
+    showToast(nextPriority
+      ? `${displayName} ${order.orderRound || ""} 발주를 우선 출고로 지정했습니다.`
+      : `${displayName} ${order.orderRound || ""} 우선 출고를 해제했습니다.`);
+  } catch (error) {
+    showToast(error.message || "우선 출고 설정에 실패했습니다.", { type: "error" });
+  }
 }
 
 async function deletePurchaseOrder(order) {
-  if (!window.confirm(`${order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)) return;
+  if (!window.confirm(`${order.shippingProductName || order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)) return;
   try {
     await requestApi("deletePurchaseOrder", { purchaseOrderId: order.purchaseOrderId });
     await loadPurchaseOrders();

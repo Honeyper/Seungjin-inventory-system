@@ -7,10 +7,10 @@ const links=buildOrderShippingLinks([order],[{management_id:'IN1',product_id:'P1
 const box=(quantity,status='출고완료',type='정상출고')=>({box_id:'BOX1',management_id:'IN1',product_id:'P1',quantity,status,shipping_type:type});
 const read=(o,boxes)=>summarizePurchaseOrderShipping([o],links,boxes)[0];
 function runtime(orders) {
- return loadFunctions(adminSource,['getPurchaseOrderDisplayStatus','isPurchaseOrderInboundComplete','applyPurchaseOrderFilters','renderPurchaseOrderSummary'],{
-  state:{purchaseOrders:orders,purchaseOrderQuery:'',purchaseOrderStatusFilter:'',showCompletedPurchaseOrders:false},
-  toggleCompletedPurchaseOrdersButton:{textContent:'',setAttribute(k,v){this[k]=v}},purchaseOrderColumnSort:null,
-  purchaseOrderTotal:{},purchaseOrderActive:{},purchaseOrderCompleted:{},purchaseOrderRemaining:{},renderPurchaseOrders(){},
+ return loadFunctions(adminSource,['getPurchaseOrderDisplayStatus','isPurchaseOrderInboundComplete','applyPurchaseOrderFilters','renderPurchaseOrderSummary','orderToday','orderDays','orderLabel'],{
+  state:{purchaseOrders:orders,purchaseOrderQuery:'',orderTab:'진행 중'},
+  poTabs:{},poClient:{},purchaseOrderColumnSort:null,renderPurchaseOrders(){},
+  escapeHtml:String,escapeAttribute:String,
   normalizeSearchText:s=>String(s||'').toLowerCase()
  });
 }
@@ -48,10 +48,20 @@ test('완료 항목은 기본 숨김이며 검색·상태 필터는 보기 전�
  const manual={...order,purchaseOrderId:'PO3',status:'임의 완료'};
  const app=runtime([automatic,active,manual]);app.applyPurchaseOrderFilters();
  assert.deepEqual(Array.from(app.state.filteredPurchaseOrders,o=>o.purchaseOrderId),['PO2']);
- assert.equal(app.toggleCompletedPurchaseOrdersButton['aria-pressed'],'false');
- app.state.showCompletedPurchaseOrders=true;app.state.purchaseOrderQuery='용기';app.applyPurchaseOrderFilters();
+ assert.match(app.poTabs.innerHTML,/진행 중" aria-pressed="true"/);
+ app.state.orderTab='전체';app.state.purchaseOrderQuery='용기';app.applyPurchaseOrderFilters();
  assert.equal(app.state.filteredPurchaseOrders.length,3);
- app.state.purchaseOrderStatusFilter='발주완료';app.applyPurchaseOrderFilters();assert.equal(app.state.filteredPurchaseOrders.length,2);
- app.state.purchaseOrderStatusFilter='작업중';app.applyPurchaseOrderFilters();assert.equal(app.state.filteredPurchaseOrders.length,1);
- app.state.showCompletedPurchaseOrders=false;app.applyPurchaseOrderFilters();assert.equal(app.state.purchaseOrderQuery,'용기');assert.equal(app.state.purchaseOrderStatusFilter,'작업중');
+ app.state.orderTab='마감 완료';app.applyPurchaseOrderFilters();assert.equal(app.state.filteredPurchaseOrders.length,2);
+ app.state.orderTab='부분출고';app.applyPurchaseOrderFilters();assert.equal(app.state.filteredPurchaseOrders.length,1);
+ assert.equal(app.state.purchaseOrderQuery,'용기');assert.equal(app.state.orderTab,'부분출고');
+});
+test('지정 납기만 오늘부터 3일 이내 및 초과로 분리하고 거래처 필터를 유지한다',()=>{
+ const orders=['2026-12-17','2026-12-18','2026-12-21','2026-12-22',''].map(endDate=>({...order,clientName:'A',endDate}));
+ const app=runtime([...orders,{...orders[0],deliveryType:'daily'},{...orders[1],clientName:'B'},{...orders[1],status:'취소'}]);
+ app.orderToday=()=> '2026-12-18';
+ app.state.orderClient='A';
+ app.state.orderTab='납기 임박';app.applyPurchaseOrderFilters();
+ assert.deepEqual(Array.from(app.state.filteredPurchaseOrders,x=>x.endDate),['2026-12-18','2026-12-21']);
+ app.state.orderTab='납기 초과';app.applyPurchaseOrderFilters();
+ assert.deepEqual(Array.from(app.state.filteredPurchaseOrders,x=>x.endDate),['2026-12-17']);
 });

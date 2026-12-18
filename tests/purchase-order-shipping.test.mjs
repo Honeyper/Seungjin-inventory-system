@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
-import { buildOrderShippingLinks, summarizePurchaseOrderShipping, readPurchaseOrdersWithShipping } from "../supabase/functions/seungjin-dev-gateway/purchase-order-shipping.js";
+import { readOrderMovements, buildOrderShippingLinks, summarizePurchaseOrderShipping, readPurchaseOrdersWithShipping } from "../supabase/functions/seungjin-dev-gateway/purchase-order-shipping.js";
 
 const orders = [
   { purchaseOrderId: "PO1", productId: "P1", totalOrderQuantity: 1000, accumulatedInboundQuantity: 1400 },
@@ -28,33 +28,34 @@ test("입고 100% 경계와 출고 우선 상태를 필터 및 요약에도 동�
     { totalOrderQuantity: 1000, accumulatedInboundQuantity: 1400, accumulatedShippingQuantity: 1400 },
     { status: "취소", totalOrderQuantity: 1000, accumulatedInboundQuantity: 1400 },
   ];
-  const context = { toggleCompletedPurchaseOrdersButton: null, purchaseOrderColumnSort: null, state: { purchaseOrders: fixtures, purchaseOrderQuery: "", purchaseOrderStatusFilter: "" }, closePurchaseOrderActionMenu() {}, purchaseOrderTableBody: {}, purchaseOrderListStatus: null, purchaseOrderCountLabel: null, purchaseOrderTotal: {}, purchaseOrderActive: {}, purchaseOrderCompleted: {}, purchaseOrderRemaining: {}, escapeHtml: String, escapeAttribute: String };
+  const context = { purchaseOrderColumnSort: null, state: { orderPhotos:new Map(), purchaseOrders: fixtures, purchaseOrderQuery: "", orderTab:"진행 중",expandedOrder:null }, closePurchaseOrderActionMenu() {}, purchaseOrderTableBody: {}, purchaseOrderListStatus: {}, purchaseOrderCountLabel: {}, poPages:{}, poTabs:{}, poClient:{}, formatNumber:n=>Number(n).toLocaleString("ko-KR"),getCurrentView:()=>"purchase-orders",getProductByCode(){return {}},getProductImageUrls:()=>[], escapeHtml: String, escapeAttribute: String };
   vm.runInNewContext(functions + "\napplyPurchaseOrderFilters();", context);
   const statuses = fixtures.map((order) => context.getPurchaseOrderDisplayStatus(order));
   assert.deepEqual(statuses, ["입고중", "입고중", "입고완료", "입고완료", "작업중", "발주완료", "발주완료", "취소"]);
-  assert.equal(context.purchaseOrderActive.innerHTML, "3 <em>건</em>");
-  assert.equal(context.purchaseOrderCompleted.innerHTML, "4 <em>건</em>");
-  context.state.purchaseOrderStatusFilter = "작업중";
+  assert.match(context.poTabs.innerHTML,/진행 중 <span>5/);
+  assert.match(context.poTabs.innerHTML,/마감 완료 <span>2/);
+  assert.match(context.poTabs.innerHTML,/취소 <span>1/);
+  context.state.orderTab = "부분출고";
   vm.runInNewContext("applyPurchaseOrderFilters();", context);
   assert.equal(context.state.filteredPurchaseOrders.length, 1);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /data-status="작업중"/);
-  context.state.purchaseOrderStatusFilter = "발주완료";
+  assert.match(context.purchaseOrderTableBody.innerHTML, /data-status="부분출고"/);
+  context.state.orderTab = "마감 완료";
   vm.runInNewContext("applyPurchaseOrderFilters();", context);
   assert.equal(context.state.filteredPurchaseOrders.length, 2);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /data-status="발주완료"/);
+  assert.match(context.purchaseOrderTableBody.innerHTML, /data-status="출고완료"/);
   assert.equal(context.getPurchaseOrderDisplayStatus({ ...fixtures[4], accumulatedShippingQuantity: 0 }), "입고중");
   assert.equal(context.getPurchaseOrderDisplayStatus({ totalOrderQuantity: 0, accumulatedShippingQuantity: 1 }), "작업중");
 });
 
-test("발주 표 열 너비는 합계 100%이고 수량 및 진행률 제목과 본문을 중앙 정렬한다", () => {
+test("발주 표 열 너비는 합계 100%이고 발주량을 오른쪽에 정렬한다", () => {
   const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
-  const css = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
-  const columns = html.match(/purchase-order-table">\s*<colgroup>([\s\S]*?)<\/colgroup>/)[1];
+  const css = fs.readFileSync(new URL("../frontend/purchase-orders.css", import.meta.url), "utf8");
+  const columns = html.match(/po-table">\s*<colgroup>([\s\S]*?)<\/colgroup>/)[1];
   const widths = [...columns.matchAll(/width:([\d.]+)%/g)].map((match) => Number(match[1]));
-  assert.equal(widths.length, 14);
+  assert.equal(widths.length, 10);
   assert.equal(widths.reduce((a, b) => a + b, 0), 100);
-  assert.match(css, /\.purchase-order-table\s*\{[^}]*table-layout: fixed/);
-  assert.match(css, /\.purchase-order-table th:nth-child\(n \+ 6\),\s*\.purchase-order-table td:nth-child\(n \+ 6\)\s*\{\s*text-align: center/);
+  assert.match(css, /\.po-table\s*\{[^}]*table-layout: fixed/);
+  assert.match(css, /\.po-table :is\(th,td\):nth-child\(5\)\s*\{ text-align: right/);
 });
 
 test("해당 발주에 연결된 정상 출고 박스만 집계하고 취소 및 특수출고는 제외한다", () => {
@@ -104,21 +105,43 @@ test("연결 입고 ID만 50개씩 제한 조회하며 큰 data 본문을 읽지
   assert.equal(result.purchaseOrders[0].accumulatedShippingQuantity, 5100);
 });
 
-test("발주 표에 입고와 출고를 분리한 14칸을 표시하고 초과율은 잘리지 않는다", () => {
+test("발주 표에 입고와 출고를 분리한 10칸을 표시하고 초과율은 잘리지 않는다", () => {
   const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
   const renderer = source.slice(source.indexOf("function renderPurchaseOrders("), source.indexOf("function getPurchaseOrderById("));
-  const context = { state: { purchaseOrders: orders, filteredPurchaseOrders: [{ ...orders[0], accumulatedShippingQuantity: 1400, shippingRate: 1.4, remainingShippingQuantity: 0 }] }, closePurchaseOrderActionMenu() {}, purchaseOrderTableBody: {}, purchaseOrderListStatus: null, purchaseOrderCountLabel: null, escapeHtml: String, escapeAttribute: String };
+  const context = { state: { orderPhotos:new Map(), purchaseOrders: orders, filteredPurchaseOrders: [{ ...orders[0], accumulatedShippingQuantity: 1400, shippingRate: 1.4, remainingShippingQuantity: 0 }] }, closePurchaseOrderActionMenu() {}, purchaseOrderTableBody: {}, purchaseOrderListStatus: {}, purchaseOrderCountLabel: {}, poPages:{}, poTabs:{}, poClient:{}, formatNumber:n=>Number(n).toLocaleString("ko-KR"),getCurrentView:()=>"purchase-orders",getProductByCode(){return {}},getProductImageUrls:()=>[], escapeHtml: String, escapeAttribute: String };
   vm.runInNewContext(renderer + "\nrenderPurchaseOrders();", context);
-  assert.equal((context.purchaseOrderTableBody.innerHTML.match(/<td>/g) || []).length, 14);
+  assert.equal((context.purchaseOrderTableBody.innerHTML.match(/<td>/g) || []).length, 10);
   assert.match(context.purchaseOrderTableBody.innerHTML, /140%/);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /1,400 ea/);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /width:100%/);
-  for (const label of ["누적 출고량", "출고율", "출고 잔여량"]) assert.ok(html.includes(label));
+  assert.match(context.purchaseOrderTableBody.innerHTML, /1,400개/);
+  assert.match(context.purchaseOrderTableBody.innerHTML, /max="100" value="100"/);
+  for (const label of ["발주량", "입고 현황", "출고 현황"]) assert.ok(html.includes(label));
   context.state.filteredPurchaseOrders = [];
   vm.runInNewContext("renderPurchaseOrders();", context);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /colspan="14"/);
+  assert.match(context.purchaseOrderTableBody.innerHTML, /colspan="10"/);
   context.state.filteredPurchaseOrders = [orders[0]];
   vm.runInNewContext("renderPurchaseOrders();", context);
-  assert.match(context.purchaseOrderTableBody.innerHTML, /<td>-<\/td>/);
+  assert.match(context.purchaseOrderTableBody.innerHTML, /<td>—<\/td>/);
+});
+
+test("공용 가용량과 실입고를 중복 차감하지 않으며 가용량이 없으면 임의 추산하지 않는다", () => {
+  const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
+  const context = {};
+  vm.runInNewContext(source.slice(source.indexOf("function orderQuantities("),source.indexOf("function orderBalances(")),context);
+  const row = {totalOrderQuantity:10000, accumulatedInboundQuantity:8000, accumulatedShippingQuantity:5000, shippingProductName:"세부"};
+  assert.equal(context.orderQuantities(row).needed,null);
+  assert.equal(context.orderQuantities({...row,availableProductQuantity:3600}).needed,1400);
+  assert.equal(context.orderQuantities({...row,availableProductQuantity:6000}).needed,0);
+  assert.equal(context.orderQuantities({...row,shippingProductName:""}).needed,2000);
+});
+test("상세 내역은 지정 배분을 우선하고 타 발주·연결해제·중복·특수출고를 제외한다",async()=>{
+  const db = async query => query.startsWith("dev_purchase_orders") ? [{product_id:"P1"}] :
+    query.startsWith("dev_inbounds") ? inbounds.map(record=>({...record,quantity:"1,200 ea"})) : [
+      box("B1"),box("B1"),box("B2",{shipping_order_override:"unlinked"}),box("B3",{shipping_type:"이관"}),
+      box("B4",{shipping_purchase_order_id:"PO2"}),box("B5",{management_id:"IN2",shipping_allocations:[
+        {orderAllocations:[{purchaseOrderId:"PO1",quantity:40},{purchaseOrderId:"PO2",quantity:60}]}]})
+    ];
+  const result=await readOrderMovements(db,"PO1");
+  assert.deepEqual(result.inbound.map(row=>row.quantity),[1200]);
+  assert.deepEqual(result.outbound.map(row=>[row.id,row.quantity]),[["B1",100],["B5",40]]);
 });

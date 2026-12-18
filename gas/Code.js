@@ -7915,6 +7915,9 @@ function setPurchaseOrderCompletion_(payload) {
     const storedStatus = payload.completionAction === 'complete' ? '임의 완료' : '진행 중';
     const next = { ...current, storedStatus, status: storedStatus,
       updatedAt: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss') };
+    const reason = String(payload.completionReason || '').trim();
+    if (storedStatus === '임의 완료' && 'completionReason' in payload && !reason) throw new Error('마감 사유를 입력해주세요.');
+    next.note = [current.note, [next.updatedAt, payload.userName, storedStatus === '임의 완료' ? '수동 마감' : '마감 취소', reason].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
     next.status = resolvePurchaseOrderStatus_(next, current.accumulatedInboundQuantity);
     sheet.getRange(current.sheetRowNumber, 1, 1, result.headers.length).setValues([buildPurchaseOrderRow_(result.headers, next)]);
     return { purchaseOrderId: current.purchaseOrderId, status: next.status };

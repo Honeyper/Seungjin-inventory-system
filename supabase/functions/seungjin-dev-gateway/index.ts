@@ -16,7 +16,7 @@ import {
   SUPABASE_MUTATION_ACTIONS
 } from "./state-engine.js";
 import { buildSheetBackupNotifications } from "./backup-notifications.js";
-import { readPurchaseOrdersWithShipping } from "./purchase-order-shipping.js";
+import { readPurchaseOrdersWithShipping, readOrderMovements } from "./purchase-order-shipping.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const PROJECT_REF = (() => {
@@ -607,6 +607,16 @@ async function readCanonicalAction(action: string, payload: JsonRecord): Promise
     return { products: rows.map((row) => row.data) };
   }
   if (action === "getPurchaseOrders") {
+    if (Array.isArray(payload.photoProductIds)) {
+      const ids = payload.photoProductIds.slice(0,100).filter(id => typeof id === "string" && id.length <= 150);
+      if (!ids.length) return {photos:[]};
+      const filter = encodeURIComponent(`(${ids.map(id => JSON.stringify(id)).join(",")})`);
+      const photos = await databaseRows(`dev_products?product_id=in.${filter}&select=productId:product_id,productImageUrl:data->>productImageUrl,productImageUrls:data->productImageUrls`);
+      return { photos };
+    }
+    if (payload.detailPurchaseOrderId) {
+      return readOrderMovements(databaseRows, String(payload.detailPurchaseOrderId));
+    }
     return readPurchaseOrdersWithShipping(databaseRows);
   }
   if (action === "getTodayInbounds") {

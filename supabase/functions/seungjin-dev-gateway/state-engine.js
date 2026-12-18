@@ -838,19 +838,53 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
   const id = text(payload.purchaseOrderId);
   const current = action === "updatePurchaseOrder" ? state.orders.find((item) => text(item.purchaseOrderId) === id) : null;
   if (action === "updatePurchaseOrder" && !current) throw new ValidationError("수정할 발주를 찾을 수 없습니다.");
+  const logOrder = (order, action, reason = "") => {
+    const event = { action, reason, at: order.updatedAt, by: text(payload.userName || payload.registrant || "Admin") };
+    order.changeHistory = [...(Array.isArray(order.changeHistory) ? order.changeHistory : []), event];
+  };
   if (current && ["complete", "reopen"].includes(payload.completionAction)) {
     const closed = payload.completionAction === "complete";
     if (current.status === "취소") throw new ValidationError("취소된 발주는 완료 처리할 수 없습니다.");
+    const reason = text(payload.completionReason);
+    if (closed && "completionReason" in payload && !reason) throw new ValidationError("마감 사유를 입력해주세요.");
+    if (reason.length > 300) throw new ValidationError("마감 사유는 300자까지 입력해주세요.");
     current.status = closed ? "임의 완료" : "진행 중";
     current.storedStatus = current.status;
+    if (closed) current.priorityShipping = false;
     current.updatedAt = dateParts(now).timestamp;
     current.manualCompletedAt = closed ? current.updatedAt : "";
     current.manualCompletedBy = closed ? text(payload.userName || "Admin") : "";
+    current.manualCompletionReason = closed ? reason : "";
+    logOrder(current, closed ? "수동 마감" : "마감 취소", reason);
     current.status = purchaseOrderStatus(current, dateParts(now).date);
     changes.purchaseOrders.upserts.push({ purchase_order_id: current.purchaseOrderId, product_id: current.productId, data: current });
     return { purchaseOrderId: current.purchaseOrderId, status: current.status };
   }
+  if (current && ["setPriority", "clearPriority"].includes(payload.completionAction)) {
+    const enable = payload.completionAction === "setPriority";
+    if (enable && [current.status, current.storedStatus].some((s) => ["취소", "임의 완료"].includes(s))) {
+      throw new ValidationError("완료되거나 취소된 발주는 우선 출고로 지정할 수 없습니다.");
+    }
+    const timestamp = dateParts(now).timestamp;
+    const variant = text(current.shippingProductName);
+    if (enable) {
+      for (const sibling of state.orders) {
+        if (sibling !== current && text(sibling.productId) === text(current.productId) && text(sibling.shippingProductName) === variant && sibling.priorityShipping) {
+          sibling.priorityShipping = false;
+          sibling.updatedAt = timestamp;
+          logOrder(sibling, "우선 출고 해제");
+          changes.purchaseOrders.upserts.push({ purchase_order_id: sibling.purchaseOrderId, product_id: sibling.productId, data: sibling });
+        }
+      }
+    }
+    current.priorityShipping = enable;
+    current.updatedAt = timestamp;
+    logOrder(current, enable ? "우선 출고 지정" : "우선 출고 해제");
+    changes.purchaseOrders.upserts.push({ purchase_order_id: current.purchaseOrderId, product_id: current.productId, data: current });
+    return { purchaseOrderId: current.purchaseOrderId, priorityShipping: enable };
+  }
   const productId = text(payload.productId || current?.productId);
+  const shippingProductName = text(Object.prototype.hasOwnProperty.call(payload, "shippingProductName") ? payload.shippingProductName : current?.shippingProductName);
   const total = integer(payload.totalOrderQuantity ?? current?.totalOrderQuantity);
   const startDate = text(payload.startDate || current?.startDate);
   const deliveryType = text(payload.deliveryType ?? current?.deliveryType ?? "date");
@@ -866,15 +900,17 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
   const accumulatedInbound = number(current?.accumulatedInboundQuantity);
   if (current && total < currentTotal && total < accumulatedInbound) throw new ValidationError("총 발주량은 현재 누적 입고량보다 작게 변경할 수 없습니다.");
   const orderRound = text(payload.orderRound ?? current?.orderRound);
-  if (orderRound && state.orders.some((item) => item !== current && text(item.productId) === productId && text(item.orderRound) === orderRound)) throw new ValidationError("동일 제품과 발주 차수가 이미 등록되어 있습니다.");
+  if (orderRound && state.orders.some((item) => item !== current && text(item.productId) === productId && text(item.shippingProductName) === shippingProductName && text(item.orderRound) === orderRound)) throw new ValidationError("동일 제품과 발주 차수가 이미 등록되어 있습니다.");
   const parts = dateParts(now);
   const orderId = current?.purchaseOrderId || generatePurchaseOrderId(state.orders, productId, now);
+  const nextStatus = [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중";
   const order = {
     ...(current || {}),
     purchaseOrderId: orderId,
     productId,
     clientName: text(payload.clientName || current?.clientName),
     productName: text(payload.productName || current?.productName),
+    ...(shippingProductName ? { shippingProductName } : {}),
     orderRound,
     startDate,
     endDate,
@@ -884,15 +920,24 @@ function createOrUpdatePurchaseOrder(action, payload, state, changes, now) {
     accumulatedInboundQuantity: accumulatedInbound,
     remainingQuantity: Math.max(total - accumulatedInbound, 0),
     inboundRate: total > 0 ? accumulatedInbound / total : 0,
-    status: [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중",
-    storedStatus: [current?.status, current?.storedStatus].includes("임의 완료") ? "임의 완료" : text(payload.status) === "취소" ? "취소" : "진행 중",
+    status: nextStatus,
+    storedStatus: nextStatus,
+    ...(current?.priorityShipping || payload.priorityShipping ? { priorityShipping: nextStatus === "취소" || nextStatus === "임의 완료" ? false : Boolean(payload.priorityShipping ?? current?.priorityShipping) } : {}),
     note: text(payload.note ?? current?.note),
-    registrant: text(payload.registrant || current?.registrant || "Admin"),
+    registrant: text(current?.registrant || payload.registrant || "Admin"),
     registeredAt: current?.registeredAt || parts.timestamp,
     updatedAt: parts.timestamp
   };
+  if (!shippingProductName) delete order.shippingProductName;
   order.status = purchaseOrderStatus(order, parts.date);
-  if (current) Object.assign(current, order); else state.orders.push(order);
+  if (current) {
+    const fields = { productId:"제품", shippingProductName:"세부 제품", orderRound:"발주명", totalOrderQuantity:"발주량",
+      startDate:"발주일", endDate:"납기일", deliveryType:"납기 조건", dailyMinimumQuantity:"일 최소 생산량", note:"비고" };
+    const changed = Object.entries(fields).filter(([key]) => String(current[key] ?? "") !== String(order[key] ?? "")).map(([,label]) => label);
+    logOrder(order, nextStatus === "취소" ? "발주 취소" : current.status === "취소" ? "발주 복구" : "발주 수정", changed.join(", "));
+    Object.assign(current, order);
+    if (!shippingProductName) delete current.shippingProductName;
+  } else state.orders.push(order);
   changes.purchaseOrders.upserts.push({ purchase_order_id: orderId, product_id: productId, data: order });
   return { purchaseOrderId: orderId };
 }
