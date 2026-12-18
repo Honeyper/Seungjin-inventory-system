@@ -138,6 +138,55 @@ async function verifyLogin(page, state) {
   })));
 }
 
+async function verifyManagementHeadings(page) {
+  const views = await page.locator('.admin-main > [data-view]').evaluateAll(nodes => nodes.map(node => node.dataset.view));
+  for (const [width, height] of [[1672, 941], [1366, 768], [1280, 720], [1100, 510], [1024, 768], [768, 1024], [720, 520], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    let reference;
+    for (const view of views) {
+      await page.evaluate(name => { location.hash = name; }, view);
+      const heading = page.locator(`[data-view="${view}"] > .management-page-heading`);
+      await heading.waitFor({ state: 'visible' });
+      const metrics = await heading.evaluate(async element => {
+        await document.fonts.ready;
+        const main = element.closest('main').getBoundingClientRect();
+        const measure = selector => {
+          const node = element.querySelector(selector);
+          const { left, top, height } = node.getBoundingClientRect();
+          const { fontSize, fontWeight, paddingLeft, borderLeftWidth } = getComputedStyle(node);
+          return [left - main.left, top - main.top, height, fontSize, fontWeight, paddingLeft, borderLeftWidth];
+        };
+        return {
+          category: measure('.eyebrow'), title: measure('h1'),
+          overflow: element.scrollWidth > element.clientWidth + 1
+        };
+      });
+      assert.equal(metrics.overflow, false, `${width} ${view} heading overflow`);
+      reference ??= metrics;
+      assert.deepEqual(metrics, reference, `${width} ${view} heading alignment`);
+    }
+    const menuOffsets = await page.locator('.side-nav-item').evaluateAll(items => items.map(item => {
+      const range = document.createRange();
+      range.selectNodeContents(item.matches('button') ? item.lastElementChild.firstChild : item.lastChild);
+      const label = range.getBoundingClientRect();
+      const icon = item.querySelector('.side-icon').getBoundingClientRect();
+      return getComputedStyle(item).flexDirection === 'column'
+        ? label.x + label.width / 2 - icon.x - icon.width / 2
+        : label.x - item.closest('.side-nav-row').getBoundingClientRect().x;
+    }));
+    assert.ok(Math.max(...menuOffsets) - Math.min(...menuOffsets) < 1, `${width} menu alignment: ${menuOffsets}`);
+    console.log(`${width}×${height} aligned ${views.length} headings`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => { location.hash = 'shipping'; });
+  for (const section of ['review', 'history', 'settlement', 'work']) {
+    const tab = page.locator(`[data-ship-section="${section}"]`);
+    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#shippingView h1').innerText(), '출고 현황');
+  }
+}
+
 async function verifyAdminViews(page) {
   const views = { inbound: 'inboundView', products: 'productView', 'purchase-orders': 'purchaseOrderView',
     inventory: 'inventoryView', shipping: 'shippingView', 'production-plan': 'productionPlanView', 'work-status': 'workStatusView' };
@@ -1876,6 +1925,12 @@ async function main() {
     await page.clock.install({ time: new Date('2026-09-18T05:20:20Z') });
     page.on('pageerror', error => errors.push(error.message));
     await verifyLogin(page, fixture);
+    if (process.argv.includes('--headings-only')) {
+      await page.goto(origin + '/admin.html#inbound');
+      await verifyManagementHeadings(page);
+      assert.deepEqual(errors, []);
+      return;
+    }
     await verifyAdminViews(page);
     if (process.argv.includes('--production-baseline-only')) {
       await verifyProductionBaseline(page,fixture);

@@ -100,6 +100,10 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-18", title:"PC 관리 화면 제목 정렬", items:[
+    "메뉴를 바꿔도 분류명과 화면 제목이 같은 크기와 위치에 표시되도록 맞췄습니다.",
+    "출고 화면에 ‘출고관리’와 ‘출고 현황’을 구분해 표시하고, 왼쪽 작업관리 메뉴의 글자를 아이콘 가운데에 맞췄습니다."
+  ] },
   { date:"2026-12-18", title:"모바일 출고 시 빈 박스 재등록 방지", items:[
     "다른 박스로 전량 옮겨 담은 원래 박스는 QR을 다시 스캔해도 출고 목록에 추가되지 않습니다.",
     "목록을 새로 불러올 때도 빈 박스는 출고대기 목록에서 제외됩니다. 일부만 옮긴 박스는 남은 수량으로 출고할 수 있습니다."

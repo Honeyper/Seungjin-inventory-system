@@ -1,8 +1,8 @@
 #shippingView [hidden], .ship-tools [hidden] {display:none !important}
-#shippingView .management-heading-trail, .ship-tabs, .ship-tools {
+.ship-tabs, .ship-tools {
   display:flex; align-items:center; flex-wrap:wrap; gap:6px;
 }
-#shippingView .ship-tabs {margin-left:14px}
+#shippingView > .shipping-heading { justify-content: flex-start; }
 .ship-tabs button, .ship-tools button, #shippingRepack button {
   border:1px solid #d8e1ee; border-radius:7px; background:#fff; color:#405371;
   padding:6px 11px; font-size:13px; font-weight:600; line-height:18px; font-family:inherit; cursor:pointer;
