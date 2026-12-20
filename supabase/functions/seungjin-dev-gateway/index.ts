@@ -1,3 +1,4 @@
+import { deleteFloorPlan, listFloorPlans, readFloorPlan, saveFloorPlan } from "./floor-plan.js";
 import { savedRegistrationRecord } from "./registration-result.js";
 import { readInventoryDelta } from "./inventory-incremental.js";
 import { compactInventoryDashboard, createJsonResponse } from "./inventory-transport.js";
@@ -1089,6 +1090,23 @@ async function handleRequest(request: Request) {
   if (action === "getProductionPlanReference") {
     const token = await createSheetSyncToken("apps_script",60 * 1000);
     return jsonResponse(request, {ok:true,data:await fetchAppsScript(action,{token})});
+  }
+
+  if (action === "listFloorPlans" || action === "getFloorPlan" || action === "saveFloorPlan" || action === "deleteFloorPlan") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 현장 도면을 이용할 수 있습니다." }, 403);
+    }
+    if (action === "listFloorPlans") {
+      return jsonResponse(request, { ok: true, data: await listFloorPlans(databaseRequest) });
+    }
+    if (action === "deleteFloorPlan") {
+      return jsonResponse(request, { ok: true, data: await deleteFloorPlan(databaseRequest, payload.planKey) });
+    }
+    const data = action === "getFloorPlan"
+      ? await readFloorPlan(databaseRequest, payload.planKey)
+      : await saveFloorPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
+    return data ? jsonResponse(request, { ok: true, data })
+      : jsonResponse(request, { ok: false, message: "다른 화면에서 현장 도면을 먼저 수정했습니다. 새로고침 후 다시 저장해주세요." }, 409);
   }
 
   if (action === "getSheetBackupNotifications") {

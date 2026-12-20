@@ -4,6 +4,8 @@
     && Boolean(config.SUPABASE_GATEWAY_URL)
     && Boolean(config.SUPABASE_PUBLISHABLE_KEY);
   const readActions = new Set([
+    "listFloorPlans",
+    "getFloorPlan",
     "getProductionPlanReference",
     "getProductionPlanStaff",
     "getAdditionalProductionSources",
@@ -18,6 +20,8 @@
     "getServerUsage"
   ]);
   const mutationActions = new Set([
+    "saveFloorPlan",
+    "deleteFloorPlan",
     "createProduct",
     "updateProduct",
     "deleteProduct",

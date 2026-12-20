@@ -100,6 +100,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 파티션·가벽 두께 조절", items:[
+    "파티션과 가벽의 짧은 변을 20mm까지 줄일 수 있습니다. 새로 배치할 때의 기본 두께는 150mm입니다."
+  ] },
   { date:"2026-12-18", title:"PC 관리 화면 제목 정렬", items:[
     "메뉴를 바꿔도 분류명과 화면 제목이 같은 크기와 위치에 표시되도록 맞췄습니다.",
     "출고 화면에 ‘출고관리’와 ‘출고 현황’을 구분해 표시하고, 왼쪽 작업관리 메뉴의 글자를 아이콘 가운데에 맞췄습니다."
@@ -4772,7 +4775,7 @@ async function refreshActiveAdminList(context, canApply) {
 
 function getCurrentView() {
   const view = location.hash.replace("#", "");
-  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status"].includes(view) ? view : "inbound";
+  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
 }
 
 function setWorkMenuExpanded(expanded) {
@@ -4796,7 +4799,7 @@ function setActiveView(view) {
     }
   });
 
-  const isWorkView = ["production-plan", "work-status"].includes(view);
+  const isWorkView = ["production-plan", "work-status", "floor-plan"].includes(view);
   workMenuButton?.classList.toggle("active", isWorkView);
   setWorkMenuExpanded(isWorkView);
 
@@ -4810,6 +4813,10 @@ function setActiveView(view) {
 
   if (view === "purchase-orders") {
     loadPurchaseOrders();
+  }
+
+  if (view === "floor-plan" && typeof window !== "undefined") {
+    window.SeungjinFloorPlan?.activate?.();
   }
 
   if (view === "production-plan" && typeof loadProductionPlanDraft === "function") {
