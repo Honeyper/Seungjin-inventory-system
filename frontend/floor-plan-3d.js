@@ -357,8 +357,9 @@
         model.flipY = item.flipX;
       }
       const xf = makeItemTransform(model);
-      const w = Math.max(80, Number(model.w) || 900);
-      const h = Math.max(80, Number(model.h) || 900);
+      const minSize = item.type === "office_partition" || item.type === "partition" ? 20 : 80;
+      const w = Math.max(minSize, Number(model.w) || 900);
+      const h = Math.max(minSize, Number(model.h) || 900);
       const z = Math.max(80, Number(item.z) || 1200);
       const isVert = h > w * 1.05;
       const itemColor = item.color || "#2563EB";
@@ -2736,7 +2737,7 @@
         const totalLen = isVert ? h : w;
         const footThick = isVert ? w : h;
         const vCenter = footThick / 2;
-        const panelT = clamp(footThick * 0.42, 48, 72);
+        const panelT = clamp(footThick * 0.42, 20, 72);
         const vPanel0 = vCenter - panelT / 2;
 
         const baseH = Math.round(partH * 0.068);
@@ -2787,7 +2788,7 @@
           const panelCount = Math.max(1, Math.round(spanLen / 910));
           const bayW = spanLen / panelCount;
           const stileW = clamp(bayW * 0.042, 24, 36);
-          const fabricT = Math.max(24, panelT * 0.78);
+          const fabricT = panelT * 0.78;
           const glassT = Math.max(12, panelT * 0.28);
           const footHalf = clamp(footThick * 1.45, 190, 235);
           const footW = clamp(bayW * 0.055, 38, 52);

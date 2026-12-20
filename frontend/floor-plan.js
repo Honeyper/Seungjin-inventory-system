@@ -3,6 +3,21 @@
   const GRID_MM = 455;
   const QUARTER_GRID_MM = GRID_MM / 4;
   const FINE_STEP_MM = 150;
+  const MIN_WALL_MM = 20;
+
+  // Dimensions are local to the asset even when it is rotated.
+  function thicknessAxis(item) {
+    if (item?.type !== "partition" && item?.type !== "office_partition") return null;
+    return Number(item.w) < Number(item.h) ? "w" : "h";
+  }
+
+  function minimumSize(item, axis) {
+    return thicknessAxis(item) === axis ? MIN_WALL_MM : FINE_STEP_MM;
+  }
+
+  function displaySize(item, axis, px, fallback) {
+    return thicknessAxis(item) === axis ? px : Math.max(fallback, px);
+  }
   const BASE_CELL_PX = 20;
   const MIN_ZOOM = 0.25;
   const MAX_ZOOM = 3;
@@ -169,8 +184,16 @@
     const hasN = dir.includes("n");
     if (!hasE && !hasW && !hasS && !hasN) return null;
 
+    const minW = minimumSize(original, "w");
+    const minH = minimumSize(original, "h");
+    // Keep the length on the selected grid. Thickness needs millimetre precision.
+    const stepW = minW === MIN_WALL_MM ? 1 : step;
+    const stepH = minH === MIN_WALL_MM ? 1 : step;
     const normAngle = degrees(original.angle);
     if (normAngle % 90 === 0) {
+      const swapped = normAngle === 90 || normAngle === 270;
+      const [minX, minY] = swapped ? [minH, minW] : [minW, minH];
+      const [stepX, stepY] = swapped ? [stepH, stepW] : [stepW, stepH];
       const origBox = footprint(original);
       const left = origBox.x;
       const right = origBox.x + origBox.w;
@@ -197,33 +220,32 @@
       let nextBottom = bottom;
 
       if (worldE) {
-        const minRight = step > FINE_STEP_MM
-          ? Math.min(floorW, Math.ceil((left + FINE_STEP_MM) / step) * step)
-          : left + FINE_STEP_MM;
-        nextRight = clamp(snapValue(right + dxMm, step), Math.max(left + FINE_STEP_MM, minRight), floorW);
+        const minRight = stepX > minX
+          ? Math.min(floorW, Math.ceil((left + minX) / stepX) * stepX)
+          : left + minX;
+        nextRight = clamp(snapValue(right + dxMm, stepX), Math.max(left + minX, minRight), floorW);
       } else if (worldW) {
-        const maxLeft = step > FINE_STEP_MM
-          ? Math.max(0, Math.floor((right - FINE_STEP_MM) / step) * step)
-          : right - FINE_STEP_MM;
-        nextLeft = clamp(snapValue(left + dxMm, step), 0, Math.min(right - FINE_STEP_MM, maxLeft));
+        const maxLeft = stepX > minX
+          ? Math.max(0, Math.floor((right - minX) / stepX) * stepX)
+          : right - minX;
+        nextLeft = clamp(snapValue(left + dxMm, stepX), 0, Math.min(right - minX, maxLeft));
       }
 
       if (worldS) {
-        const minBottom = step > FINE_STEP_MM
-          ? Math.min(floorH, Math.ceil((top + FINE_STEP_MM) / step) * step)
-          : top + FINE_STEP_MM;
-        nextBottom = clamp(snapValue(bottom + dyMm, step), Math.max(top + FINE_STEP_MM, minBottom), floorH);
+        const minBottom = stepY > minY
+          ? Math.min(floorH, Math.ceil((top + minY) / stepY) * stepY)
+          : top + minY;
+        nextBottom = clamp(snapValue(bottom + dyMm, stepY), Math.max(top + minY, minBottom), floorH);
       } else if (worldN) {
-        const maxTop = step > FINE_STEP_MM
-          ? Math.max(0, Math.floor((bottom - FINE_STEP_MM) / step) * step)
-          : bottom - FINE_STEP_MM;
-        nextTop = clamp(snapValue(top + dyMm, step), 0, Math.min(bottom - FINE_STEP_MM, maxTop));
+        const maxTop = stepY > minY
+          ? Math.max(0, Math.floor((bottom - minY) / stepY) * stepY)
+          : bottom - minY;
+        nextTop = clamp(snapValue(top + dyMm, stepY), 0, Math.min(bottom - minY, maxTop));
       }
 
       const boxW = nextRight - nextLeft;
       const boxH = nextBottom - nextTop;
-      if (boxW < FINE_STEP_MM || boxH < FINE_STEP_MM) return null;
-      const swapped = normAngle === 90 || normAngle === 270;
+      if (boxW < minX || boxH < minY) return null;
       const next = {
         ...original,
         x: nextLeft,
@@ -242,10 +264,10 @@
 
     let w = original.w;
     let h = original.h;
-    if (hasE) w = Math.max(FINE_STEP_MM, snapValue(original.w + localDx, step));
-    else if (hasW) w = Math.max(FINE_STEP_MM, snapValue(original.w - localDx, step));
-    if (hasS) h = Math.max(FINE_STEP_MM, snapValue(original.h + localDy, step));
-    else if (hasN) h = Math.max(FINE_STEP_MM, snapValue(original.h - localDy, step));
+    if (hasE) w = Math.max(minW, snapValue(original.w + localDx, stepW));
+    else if (hasW) w = Math.max(minW, snapValue(original.w - localDx, stepW));
+    if (hasS) h = Math.max(minH, snapValue(original.h + localDy, stepH));
+    else if (hasN) h = Math.max(minH, snapValue(original.h - localDy, stepH));
 
     const next = { ...original, w, h };
     const before = footprint(original);
@@ -520,8 +542,8 @@
       const pos = canvasPosition(item, cellPx);
       const x = padLeft + pos.left;
       const y = padTop + pos.top;
-      const w = Math.max(6, toPx(item.w));
-      const h = Math.max(6, toPx(item.h));
+      const w = displaySize(item, "w", toPx(item.w), 6);
+      const h = displaySize(item, "h", toPx(item.h), 6);
       const cx = x + w / 2;
       const cy = y + h / 2;
       const angle = item.angle || 0;
@@ -560,7 +582,7 @@
           ? `<line x1="${cx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" />`
           : `<line x1="${x.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" />`;
         return `<g${rotAttr}>
-          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c || "#E6DFD0")}" stroke="#64748b" stroke-width="1.3" rx="1" />
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c || "#E6DFD0")}" stroke="#64748b" stroke-width="${Math.min(1.3, w / 3, h / 3)}" rx="1" />
           ${midLine}
           ${joints}
         </g>`;
@@ -1326,8 +1348,8 @@
           x: Number(item?.x) || 0,
           y: Number(item?.y) || 0,
           angle: degrees(item?.angle),
-          w: clamp(Math.round(Number(item?.w) || 2 * GRID_MM), FINE_STEP_MM, 80000),
-          h: clamp(Math.round(Number(item?.h) || 2 * GRID_MM), FINE_STEP_MM, 80000),
+          w: clamp(Math.round(Number(item?.w) || 2 * GRID_MM), minimumSize(item, "w"), 80000),
+          h: clamp(Math.round(Number(item?.h) || 2 * GRID_MM), minimumSize(item, "h"), 80000),
           z: clamp(Math.round(Number(item?.z) || 1500), 100, 6000),
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
@@ -2357,7 +2379,7 @@
       for (const host of layout.items) {
         if (host.shape !== "room" && host.shape !== "wall") continue;
         if (!doorOpenings(host, [door]).length) continue;
-        const thickness = host.shape === "room" ? 5 : Math.max(8, mmToPx(Math.min(host.w, host.h))) + 1;
+        const thickness = host.shape === "room" ? 5 : mmToPx(Math.min(host.w, host.h)) + 1;
         width = Math.max(width, thickness);
       }
       return width;
@@ -2462,8 +2484,8 @@
         const doors = layout.items.filter((item) => item.type === "swing_door");
         const boxesHtml = layout.items.map((item) => {
           const { left, top } = canvasPosition(item, cell3d);
-          const bw = Math.max(4, (item.w / GRID_MM) * cell3d);
-          const bh = Math.max(4, (item.h / GRID_MM) * cell3d);
+          const bw = displaySize(item, "w", (item.w / GRID_MM) * cell3d, 4);
+          const bh = displaySize(item, "h", (item.h / GRID_MM) * cell3d, 4);
           const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
           const isSel = selectedIds.has(item.id);
           const partsHtml = build3dModelParts(item, bw, bh, bz, doors).join("");
@@ -2491,8 +2513,8 @@
       renderer3d = null;
       const itemsHtml = layout.items.map((item) => {
         const { left, top } = canvasPosition(item, BASE_CELL_PX);
-        const w = Math.max(8, mmToPx(item.w));
-        const h = Math.max(8, mmToPx(item.h));
+        const w = displaySize(item, "w", mmToPx(item.w), 8);
+        const h = displaySize(item, "h", mmToPx(item.h), 8);
         const rad = (item.angle || 0) * Math.PI / 180;
         // Leave the centre of small door symbols clear of touch hit targets.
         const margin = item.type === "swing_door" ? 12 : 0;
@@ -2521,6 +2543,7 @@
             tabindex="0"
             data-fp-id="${escapeHtml(item.id)}"
             data-type="${escapeHtml(item.type || "")}"
+            ${thicknessAxis(item) ? `data-thickness="${thicknessAxis(item)}"` : ""}
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             ${tapedZone ? `data-taped-zone="true" data-label-align="${zoneAlign}"` : ""}
             ${bgToggle ? `data-show-bg="${showBg ? "true" : "false"}"` : ""}
@@ -2708,7 +2731,7 @@
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
-            <input id="fpItemW" class="fp-input" type="number" min="150" max="${80 * GRID_MM}" step="1" value="${item.w}" data-fp-prop="w" />
+            <input id="fpItemW" class="fp-input" type="number" min="${minimumSize(item, 'w')}" max="${80 * GRID_MM}" step="1" value="${item.w}" data-fp-prop="w" />
             <div class="fp-step-row">
               <button type="button" data-fp-step="w:-${GRID_MM}">-1칸</button>
               <button type="button" data-fp-step="w:${GRID_MM}">+1칸</button>
@@ -2716,7 +2739,7 @@
           </div>
           <div class="fp-form-group">
             <label for="fpItemH">세로 (mm)</label>
-            <input id="fpItemH" class="fp-input" type="number" min="150" max="${80 * GRID_MM}" step="1" value="${item.h}" data-fp-prop="h" />
+            <input id="fpItemH" class="fp-input" type="number" min="${minimumSize(item, 'h')}" max="${80 * GRID_MM}" step="1" value="${item.h}" data-fp-prop="h" />
             <div class="fp-step-row">
               <button type="button" data-fp-step="h:-${GRID_MM}">-1칸</button>
               <button type="button" data-fp-step="h:${GRID_MM}">+1칸</button>
@@ -2890,7 +2913,7 @@
     }
 
     function changeSize(item, key, value) {
-      const next = { ...item, [key]: Math.max(FINE_STEP_MM, value) };
+      const next = { ...item, [key]: Math.max(minimumSize(item, key), value) };
       if (place(next, layout.cols * GRID_MM, layout.rows * GRID_MM)) {
         pushHistory();
         Object.assign(item, next);
@@ -3762,8 +3785,8 @@
             );
             if (!next) return;
             Object.assign(item, next);
-            el.style.width = `${Math.max(8, mmToPx(item.w))}px`;
-            el.style.height = `${Math.max(8, mmToPx(item.h))}px`;
+            el.style.width = `${displaySize(item, "w", mmToPx(item.w), 8)}px`;
+            el.style.height = `${displaySize(item, "h", mmToPx(item.h), 8)}px`;
             const dim = el.querySelector(".fp-item-dim");
             if (dim) dim.textContent = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
             el.title = `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`;
@@ -4017,6 +4040,7 @@
     computeWheelZoom,
     computeZoomPan,
     computeEdgeResize,
+    sanitizeLayout,
     computeDragMove,
     computeMoveDeltaMm,
     moveItemsByDelta,

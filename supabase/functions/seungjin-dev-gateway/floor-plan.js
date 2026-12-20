@@ -79,8 +79,11 @@ export function normalizeFloorPlanLayout(value) {
     const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 300) : "";
 
     const angle = (clampNumber(raw.angle ?? 0, -360, 360, "회전 각도") + 360) % 360;
-    const w = clampNumber(raw.w, 150, angle ? 80000 : floorW, "가로 길이");
-    const h = clampNumber(raw.h, 150, angle ? 80000 : floorH, "세로 길이");
+    // Only the short side of a partition can be thinner than 150 mm.
+    const wall = type === "partition" || type === "office_partition";
+    const vertical = Number(raw.w) < Number(raw.h);
+    const w = clampNumber(raw.w, wall && vertical ? 20 : 150, angle ? 80000 : floorW, "가로 길이");
+    const h = clampNumber(raw.h, wall && !vertical ? 20 : 150, angle ? 80000 : floorH, "세로 길이");
     const z = clampNumber(raw.z ?? 1500, 100, 6000, "높이");
     const rad = angle * Math.PI / 180;
     const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));

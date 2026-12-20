@@ -1700,3 +1700,59 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   assert.match(printHtml, /text-anchor="middle"[^>]*>작업완료/);
   assert.match(printHtml, /text-anchor="end"[^>]*>구획/);
 });
+
+test("가벽과 파티션의 짧은 변은 회전과 격자에 관계없이 20mm까지 조절된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { computeEdgeResize, ASSET_CATALOG, GRID_MM, QUARTER_GRID_MM } = sandbox.SeungjinFloorPlan;
+  for (const type of ["partition", "office_partition"]) {
+    const spec = ASSET_CATALOG.find(item => item.type === type);
+    assert.equal(spec.h, 150);
+    for (const angle of [0, 35, 90, 180, 270]) {
+      const rad = angle * Math.PI / 180;
+      for (const step of [GRID_MM, QUARTER_GRID_MM]) {
+        const item = { ...spec, x: 2000, y: 2000, angle };
+        for (const delta of [113, 130, 200]) {
+          const expected = Math.max(20, 150 - delta);
+          const h = computeEdgeResize(item, "s", delta * Math.sin(rad), -delta * Math.cos(rad), 12000, 12000, step);
+          assert.equal(h.h, expected);
+          assert.equal(h.w, spec.w);
+          const v = computeEdgeResize({ ...item, w: spec.h, h: spec.w }, "w", delta * Math.cos(rad), delta * Math.sin(rad), 12000, 12000, step);
+          assert.equal(v.w, expected);
+          assert.equal(v.h, spec.w);
+          assert.equal(computeEdgeResize(h, "e", 455, 0, 12000, 12000, step).h, expected);
+        }
+      }
+    }
+  }
+});
+
+test("20mm 파티션과 가벽의 저장·재열기 및 다른 설비의 150mm 제한 유지", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { sanitizeLayout, ASSET_CATALOG } = sandbox.SeungjinFloorPlan;
+  const items = [];
+  for (const type of ["office_partition", "partition", "silk_printer"]) {
+    const spec = ASSET_CATALOG.find(item => item.type === type);
+    for (const size of [1, 19, 20, 21, 149, 150]) {
+      for (const [w,h] of [[size, 2730], [2730, size]]) {
+        items.push({ ...spec, id: String(items.length), w, h, x: 455, y: 455, angle: 90 });
+      }
+    }
+  }
+  const layout = { cols: 32, rows: 22, items };
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, { layout, revision: "7fb333e5-7092-4142-9bd3-b9da586e301c" });
+  const saved = (await readFloorPlan(db)).layout;
+  for (const result of [sanitizeLayout(layout), saved, sanitizeLayout(saved)]) {
+    result.items.forEach(({ w, h }, i) => {
+      const min = items[i].type === "silk_printer" ? 150 : 20;
+      assert.equal(w, Math.max(min, items[i].w));
+      assert.equal(h, Math.max(min, items[i].h));
+    });
+  }
+});

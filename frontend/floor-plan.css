@@ -877,6 +877,22 @@
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.65);
 }
 
+/* Keep a usable hit target without inflating the wall's actual footprint. */
+.fp-item[data-thickness] {
+  border: 0;
+  box-shadow: inset 0 0 0 1px #64748b;
+}
+.fp-item[data-thickness]::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.fp-item[data-thickness="w"]::after { inset: 0 -4px; }
+.fp-item[data-thickness="h"] .fp-resize-edge.is-n { transform: translateY(-5px); }
+.fp-item[data-thickness="h"] .fp-resize-edge.is-s { transform: translateY(5px); }
+.fp-item[data-thickness="w"] .fp-resize-edge.is-w { transform: translateX(-5px); }
+.fp-item[data-thickness="w"] .fp-resize-edge.is-e { transform: translateX(5px); }
+
 .fp-item[data-shape="wall"] .fp-item-label {
   width: max-content;
 }
