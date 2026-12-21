@@ -40,7 +40,16 @@
       : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
   }
 
+  // Reuse identical materials within a frame, never accumulate shades across camera angles.
+  const shadeCache = new Map();
   function shadeColor(hex, factor, alpha = 1) {
+    let shades = shadeCache.get(hex);
+    if (!shades) {
+      shades = new Map();
+      shadeCache.set(hex, shades);
+    }
+    const cached = shades.get(factor);
+    if (cached && cached.alpha === alpha) return cached.color;
     const base = parseHex(hex);
     let out;
     if (factor >= 0) {
@@ -49,7 +58,9 @@
       // Cool architectural slate shadow tint
       out = mixRgb(base, [26, 38, 56], clamp(-factor, 0, 0.78));
     }
-    return rgbStr(out, alpha);
+    const color = rgbStr(out, alpha);
+    shades.set(factor, { alpha, color });
+    return color;
   }
 
   // Deterministic pseudo-random helper [0, 1) for realistic box/pallet variety without flickering
@@ -221,15 +232,19 @@
     if (!area || Math.abs(area) <= 0.0001) return null;
     const dx = ((b.p - a.p) * (c.y - a.y) - (c.p - a.p) * (b.y - a.y)) / area;
     const dy = ((b.x - a.x) * (c.p - a.p) - (c.x - a.x) * (b.p - a.p)) / area;
+    let minX = a.x, minY = a.y, maxX = a.x, maxY = a.y, minDepth = a.p, maxDepth = a.p;
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i];
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+      minDepth = Math.min(minDepth, p.p);
+      maxDepth = Math.max(maxDepth, p.p);
+    }
     return {
-      points,
-      dx, dy, offset: a.p - dx * a.x - dy * a.y,
-      minX: Math.min(...points.map((p) => p.x)),
-      minY: Math.min(...points.map((p) => p.y)),
-      maxX: Math.max(...points.map((p) => p.x)),
-      maxY: Math.max(...points.map((p) => p.y)),
-      minDepth: Math.min(...points.map((p) => p.p)),
-      maxDepth: Math.max(...points.map((p) => p.p))
+      points, dx, dy, offset: a.p - dx * a.x - dy * a.y,
+      minX, maxX, minY, maxY, minDepth, maxDepth
     };
   }
 
@@ -350,11 +365,116 @@
     return faces;
   }
 
+  // Long walls can span the entire viewport diagonally. Test each visible
+  // face against the smaller part's rectangle before expanding its detail.
+  function touchesLargeBox(box, part, isSubject) {
+    if (!box.large) return true;
+    if (!box.faces) box.faces = primitiveDepthFaces(box.prim, null);
+    for (const face of box.faces) {
+      if (face.maxX + 1.2 < part.left || face.maxY + 1.2 < part.top
+        || face.minX - 1.2 > part.right || face.minY - 1.2 > part.bottom) continue;
+      if (isSubject) {
+        // The subject's depth is affine. Even its farthest point in
+        // this rectangle may be closer than the entire earlier part.
+        const minP = face.offset + face.dx * (face.dx > 0 ? part.left : part.right)
+          + face.dy * (face.dy > 0 ? part.top : part.bottom);
+        if (part.near <= minP + 0.00001) continue;
+      }
+      const pts = face.points;
+      const sign = box.prim.xf?.mirrored ? -1 : 1;
+      let separated = false;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const nx = (a.y - b.y) * sign, ny = (b.x - a.x) * sign;
+        const x = nx > 0 ? part.right : part.left;
+        const y = ny > 0 ? part.bottom : part.top;
+        if (nx * (x - a.x) + ny * (y - a.y) < -1.2 * (Math.abs(nx) + Math.abs(ny))) {
+          separated = true;
+          break;
+        }
+      }
+      if (!separated) return true;
+    }
+    return false;
+  }
+
+  // A later part only needs clipping if a different, earlier opaque part
+  // can be closer in the same screen region. Keep both sides of every such
+  // pair for the exact face pass. This skips e.g. a machine's internal parts
+  // without assuming that its overall depth order is correct.
+  function markDepthCandidates(primitives, camera, width, height) {
+    const size = 32;
+    const cols = Math.ceil(width / size) + 1;
+    const rows = Math.ceil(height / size) + 1;
+    const tiles = [];
+    for (const prim of primitives) {
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+      let near = -Infinity, far = Infinity;
+      const rings = prim.kind === "cylinder" ? [prim.pA, prim.pB] : [prim.pts];
+      for (const points of rings) {
+        for (const p of points) {
+          left = Math.min(left, p.x);
+          right = Math.max(right, p.x);
+          top = Math.min(top, p.y);
+          bottom = Math.max(bottom, p.y);
+          near = Math.max(near, p.p);
+          far = Math.min(far, p.p);
+        }
+      }
+      // Include outlines, tube highlights and decals even at the viewport edge.
+      const margin = prim.kind === "tube" ? 14 : 10;
+      prim.offscreen = right < -margin || bottom < -margin || left > width + margin || top > height + margin;
+      prim.needsDepth = false;
+      if (prim.offscreen) continue;
+      const pad = 1.2 + (prim.kind === "tube" ? clamp(prim.radiusPx * 2 * camera.zoom, prim.fine ? 0.55 : 1.5, 22) / 2
+        : prim.kind === "wheel" ? 2.5 : 0);
+      const box = {
+        large: prim.kind === "box" && (right - left > 100 || bottom - top > 100),
+        prim, near, left: left - pad, right: right + pad, top: top - pad, bottom: bottom + pad,
+      };
+      const x0 = Math.max(0, Math.floor((left - pad) / size));
+      const y0 = Math.max(0, Math.floor((top - pad) / size));
+      const x1 = Math.min(cols - 1, Math.floor((right + pad) / size));
+      const y1 = Math.min(rows - 1, Math.floor((bottom + pad) / size));
+      const opaque = (prim.alpha ?? 1) >= 0.99;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const index = y * cols + x;
+          const groups = tiles[index] || (tiles[index] = []);
+          let own;
+          for (const group of groups) {
+            if (group.id === prim.itemId) own = group;
+            else if (group.near > far + 0.00001) {
+              for (const other of group.parts) {
+                if (other.near <= far + 0.00001 || other.left > box.right || other.right < box.left
+                  || other.top > box.bottom || other.bottom < box.top) continue;
+                if (prim.needsDepth && other.prim.needsDepth) continue;
+                if (!touchesLargeBox(box, other, true) || !touchesLargeBox(other, box, false)) continue;
+                prim.needsDepth = other.prim.needsDepth = true;
+              }
+            }
+          }
+          if (!opaque) continue;
+          if (!own) {
+            own = { id: prim.itemId, near, parts: [] };
+            groups.push(own);
+          }
+          own.near = Math.max(own.near, near);
+          own.parts.push(box);
+        }
+      }
+    }
+  }
+
   // Screen tiles keep depth comparisons local even in a densely populated
   // factory. Existing per-model layer order is retained within each asset.
-  function createOcclusionPass(camera, width, height) {
+  function createOcclusionPass(camera, width, height, primitives) {
+    if (primitives) markDepthCandidates(primitives, camera, width, height);
+    const empty = Object.freeze([]);
     const tiles = new Map();
+    let visit = 0;
     const tileSize = 24;
+    const stride = Math.ceil(width / tileSize) + 1;
     function tileKeys(face) {
       const keys = [];
       const x0 = Math.max(0, Math.floor((face.minX - 1.2) / tileSize));
@@ -362,21 +482,28 @@
       const x1 = Math.min(Math.ceil(width / tileSize), Math.floor((face.maxX + 1.2) / tileSize));
       const y1 = Math.min(Math.ceil(height / tileSize), Math.floor((face.maxY + 1.2) / tileSize));
       for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) keys.push(`${x},${y}`);
+        for (let x = x0; x <= x1; x++) keys.push(y * stride + x);
       }
       return keys;
     }
     function masksFor(prim) {
+      if (primitives && !prim.needsDepth) return empty;
       const masks = [];
       const faces = primitiveDepthFaces(prim, camera);
       let hiddenFaces = 0;
       for (const face of faces) {
         const keys = tileKeys(face);
-        const candidates = new Set();
+        const candidates = [];
+        visit++;
         for (const key of keys) {
           for (const [itemId, surfaces] of tiles.get(key) || []) {
             if (itemId === prim.itemId) continue;
-            for (const other of surfaces) candidates.add(other);
+            for (const other of surfaces) {
+              if (other.visit === visit || other.maxDepth <= face.minDepth + 0.00001) continue;
+              other.visit = visit;
+              if (face.maxX + 1.2 > other.minX && face.minX - 1.2 < other.maxX
+                && face.maxY + 1.2 > other.minY && face.minY - 1.2 < other.maxY) candidates.push(other);
+            }
           }
         }
         const faceMasks = [];
@@ -427,6 +554,7 @@
   }
 
   function buildSceneGeometry(layout, camera, doorOpeningsFn) {
+    shadeCache.clear();
     const primitives = [];
     const shadows = [];
     const floorPads = [];
@@ -4021,7 +4149,32 @@
     const waiting = new Set();
     let latest;
 
-    function render({ layout, view3d, zoom, selectedIds, doorOpenings }) {
+    let pendingFrame = null;
+    let pendingPan = false;
+    let panCache = null;
+    let settleTimer;
+    function cancelSettle() {
+      if (settleTimer != null) global.clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+
+    function schedule(state, panOnly = false) {
+      pendingPan = panOnly;
+      cancelSettle();
+      latest = state;
+      if (!global.requestAnimationFrame) return render(state);
+      if (pendingFrame !== null) return;
+      pendingFrame = global.requestAnimationFrame(() => {
+        pendingFrame = null;
+        if (canvasEl.isConnected) render(latest, pendingPan);
+      });
+    }
+
+    function render({ layout, view3d, zoom, selectedIds, doorOpenings }, panOnly = false) {
+      if (pendingFrame !== null) {
+        global.cancelAnimationFrame(pendingFrame);
+        pendingFrame = null;
+      }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
       for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
@@ -4030,7 +4183,10 @@
         waiting.add(material);
         loadAtlas(material).then(ok => {
           waiting.delete(material);
-          if (ok && canvasEl.isConnected) render(latest);
+          if (ok && canvasEl.isConnected) {
+            panCache = null;
+            schedule(latest);
+          }
         });
       }
       const dpr = Math.min(global.devicePixelRatio || 1, 2);
@@ -4056,11 +4212,65 @@
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, cssW, cssH);
 
-      const camera = createCamera(layout, cssW, cssH, view3d, zoom);
       canvasEl.dataset.viewYaw = `${Number(view3d?.yaw || 0).toFixed(1)}`;
       canvasEl.dataset.viewTilt = `${Number(view3d?.tilt || 54).toFixed(1)}`;
       canvasEl.dataset.zoom = `${Number(zoom || 1).toFixed(3)}`;
 
+      // A pure pan is a translation even in perspective. Keep one padded
+      // layer at device resolution, then copy pixels without resampling.
+      // Background and text stay relative to the visible viewport.
+      cancelSettle();
+      let scene, dx = 0, dy = 0;
+      const pad = 160;
+      // Limit the temporary backing store to 32 MB.
+      if (panOnly && canvasEl.ownerDocument && (cssW + pad * 2) * (cssH + pad * 2) * dpr * dpr <= 8000000) {
+        const x = view3d.x || 0, y = view3d.y || 0;
+        if (!panCache || panCache.layout !== layout || panCache.zoom !== zoom
+          || panCache.yaw !== view3d.yaw || panCache.tilt !== view3d.tilt
+          || panCache.selection !== [...(selectedIds || [])].join("\0")
+          || panCache.w !== cssW || panCache.h !== cssH || panCache.dpr !== dpr
+          || Math.abs(x - panCache.x) >= pad || Math.abs(y - panCache.y) >= pad) {
+          const layer = panCache?.layer || canvasEl.ownerDocument.createElement("canvas");
+          layer.width = Math.ceil((cssW + pad * 2) * dpr);
+          layer.height = Math.ceil((cssH + pad * 2) * dpr);
+          const surface = layer.getContext("2d");
+          if (surface) {
+            surface.scale(dpr, dpr);
+            scene = drawModels(surface, latest, cssW + pad * 2, cssH + pad * 2);
+            panCache = {
+              layer, scene, layout, zoom, yaw: view3d.yaw, tilt: view3d.tilt, x, y, w: cssW, h: cssH, dpr,
+              selection: [...(selectedIds || [])].join("\0")
+            };
+          } else panCache = null;
+        }
+        if (panCache) {
+          scene = panCache.scene;
+          const sx = Math.round((pad + panCache.x - x) * dpr);
+          const sy = Math.round((pad + panCache.y - y) * dpr);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(panCache.layer, sx, sy, targetW, targetH, 0, 0, targetW, targetH);
+          ctx.restore();
+          dx = -sx / dpr;
+          dy = -sy / dpr;
+          settleTimer = global.setTimeout(() => {
+            settleTimer = null;
+            panCache = null;
+            if (canvasEl.isConnected) render(latest);
+          }, 150);
+        }
+      }
+      if (!scene) {
+        panCache = null;
+        scene = drawModels(ctx, latest, cssW, cssH);
+      }
+      const { labelAnchors, boundsById } = scene;
+      drawLabels(ctx, labelAnchors, boundsById, selectedIds, dx, dy);
+      ctx.restore();
+    }
+
+    function drawModels(ctx, { layout, view3d, zoom, selectedIds, doorOpenings }, cssW, cssH) {
+      const camera = createCamera(layout, cssW, cssH, view3d, zoom);
       // 1. Raised architectural floor slab + grid
       drawFloorSlab(ctx, layout, camera);
 
@@ -4224,7 +4434,7 @@
 
       // 5. All 3D primitives back-to-front + track screen bounding boxes per item for hit-testing
       const boundsById = new Map();
-      const occlusionMasks = createOcclusionPass(camera, cssW, cssH);
+      const occlusionMasks = createOcclusionPass(camera, cssW, cssH, primitives);
       function expandBounds(id, pts, depth) {
         let b = boundsById.get(id);
         if (!b) {
@@ -4241,8 +4451,16 @@
       }
 
       for (const prim of primitives) {
+        if (prim.kind === "cylinder") {
+          expandBounds(prim.itemId, prim.pA, prim.sortKey);
+          expandBounds(prim.itemId, prim.pB, prim.sortKey);
+        } else {
+          expandBounds(prim.itemId, prim.pts, prim.sortKey);
+        }
+        if (prim.offscreen) continue;
         const masks = occlusionMasks(prim);
-        const clipped = masks.length && !masks.hidden;
+        if (masks.hidden) continue;
+        const clipped = masks.length;
         if (clipped) {
           ctx.save();
           // Each hole is clipped independently so overlapping occluders
@@ -4256,23 +4474,21 @@
             ctx.clip("evenodd");
           }
         }
-        if (prim.kind === "box") {
-          if (!masks.hidden) drawBoxPrimitive(ctx, prim, camera);
-          expandBounds(prim.itemId, prim.pts, prim.sortKey);
-        } else if (prim.kind === "cylinder") {
-          if (!masks.hidden) drawCylinderPrimitive(ctx, prim, camera);
-          expandBounds(prim.itemId, prim.pA, prim.sortKey);
-          expandBounds(prim.itemId, prim.pB, prim.sortKey);
-        } else if (prim.kind === "tube") {
-          if (!masks.hidden) drawTubePrimitive(ctx, prim, camera);
-          expandBounds(prim.itemId, prim.pts, prim.sortKey);
-        } else if (prim.kind === "wheel") {
-          if (!masks.hidden) drawWheelPrimitive(ctx, prim, camera);
-          expandBounds(prim.itemId, prim.pts, prim.sortKey);
-        }
+        if (prim.kind === "box") drawBoxPrimitive(ctx, prim, camera);
+        else if (prim.kind === "cylinder") drawCylinderPrimitive(ctx, prim, camera);
+        else if (prim.kind === "tube") drawTubePrimitive(ctx, prim, camera);
+        else if (prim.kind === "wheel") drawWheelPrimitive(ctx, prim, camera);
         if (clipped) ctx.restore();
       }
 
+      return { labelAnchors, boundsById };
+    }
+
+    function drawLabels(ctx, anchors, boundsById, selectedIds, dx, dy) {
+      const labelAnchors = anchors.map(a => ({
+        ...a, x: a.x + dx, y: a.y + dy,
+        floorCorners: a.floorCorners.map(p => ({ x: p.x + dx, y: p.y + dy }))
+      }));
       // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
       const visibleLabels = labelAnchors
         .filter((a) => !TAPED_ZONE_TYPES.has(a.item.type) && ((a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id)))
@@ -4284,7 +4500,7 @@
         const isSel = !!selectedIds?.has(anchor.item.id);
         if (labelAboveModel.has(anchor.item.type)) {
           const bounds = boundsById.get(anchor.item.id);
-          if (bounds && bounds.minY > 0) anchor.y = Math.max(34, bounds.minY - 6);
+          if (bounds && bounds.minY + dy > 0) anchor.y = Math.max(34, bounds.minY + dy - 6);
         }
         let drawY = anchor.y - 22;
         for (const dy of offsets) {
@@ -4303,7 +4519,8 @@
       // Save hit boxes (front-to-back) and screen rects for click selection & verification
       lastHitBoxes = labelAnchors
         .map((a) => {
-          const box = boundsById.get(a.item.id);
+          const b = boundsById.get(a.item.id);
+          const box = b && { ...b, minX: b.minX + dx, minY: b.minY + dy, maxX: b.maxX + dx, maxY: b.maxY + dy };
           return {
             id: a.item.id,
             type: a.item.type,
@@ -4327,8 +4544,6 @@
           });
         }
       }
-
-      ctx.restore();
     }
 
     function hitTest(localX, localY) {
@@ -4343,6 +4558,7 @@
 
     return {
       render,
+      schedule,
       hitTest,
       getScreenBounds: (id) => lastScreenMap.get(id) || null,
       getAllScreenBounds: () => [...lastScreenMap.values()]
