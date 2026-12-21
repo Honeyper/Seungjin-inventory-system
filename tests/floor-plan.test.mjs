@@ -491,6 +491,56 @@ test("아이소메트릭 3D 스튜디오 렌더러가 사무실·랙·출고구�
   }
 });
 
+test("작업대 길이·폭을 늘리면 고정 치수의 박스와 지지대가 늘어난다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { ASSET_CATALOG, buildWorkbenchParts, build3dModelParts, doorOpenings } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const spec = { ...ASSET_CATALOG.find((item) => item.type === "workbench"), id: "bench", x: 455, y: 455, angle: 0 };
+  const sizes = [[1820, 910], [3640, 910], [14560, 910], [910, 14560], [7280, 1820], [455, 455], [150, 150]];
+  const defaults = buildWorkbenchParts(spec).parts;
+  const cartonSizes = new Set(defaults.filter((p) => p.tape).map((p) => [p.w, p.h, p.zh].join(",")));
+  assert.equal(defaults.filter((p) => p.tape).length, 4);
+  let longCount = 0;
+  for (const [w, h] of sizes) {
+    const item = { ...spec, w, h };
+    const { parts } = buildWorkbenchParts(item);
+    const cartons = parts.filter((p) => p.tape);
+    const supports = parts.filter((p) => p.z0 === 0);
+    const shelves = parts.filter((p) => p.color === "#94a3b8" || p.color === "#cbd5e1");
+    const top = parts.filter((p) => p.color === "#cfb089");
+    assert.ok(Math.abs(top.reduce((sum, p) => sum + p.w * p.h, 0) - w * h) < 1e-6);
+    for (const part of parts) {
+      assert.ok(part.w > 0 && part.h > 0 && part.zh > 0);
+      assert.ok(part.x >= 0 && part.y >= 0 && part.x + part.w <= w + 1e-6 && part.y + part.h <= h + 1e-6);
+    }
+    for (const carton of cartons) {
+      const [length, depth] = h > w * 1.05 ? [carton.h, carton.w] : [carton.w, carton.h];
+      assert.ok(cartonSizes.has([length, depth, carton.zh].join(",")));
+      assert.ok(shelves.some((shelf) =>
+        Math.abs(shelf.z0 + shelf.zh - carton.z0) < 1e-6
+        && carton.x >= shelf.x && carton.y >= shelf.y
+        && carton.x + carton.w <= shelf.x + shelf.w + 1e-6
+        && carton.y + carton.h <= shelf.y + shelf.h + 1e-6));
+    }
+    if (w === 3640) {
+      assert.ok(cartons.length > 4 && supports.length > 4);
+    }
+    if (w === 14560) {
+      longCount = cartons.length;
+      assert.ok(longCount >= 24 && supports.length >= 16);
+    }
+    if (h === 14560) assert.equal(cartons.length, longCount);
+    if (w === 150) assert.equal(cartons.length, 0);
+    const layout = { cols: 40, rows: 40, items: [{ ...item, angle: 90, flipX: true }] };
+    const camera = createCamera(layout, 960, 640, { yaw: -40, tilt: 54 }, 1);
+    const scene = buildSceneGeometry(layout, camera, doorOpenings);
+    assert.equal(scene.primitives.filter((p) => p.itemId === "bench" && p.tape).length, cartons.length);
+    assert.equal(build3dModelParts(item, w / 25, h / 25, item.z / 25).filter((p) => p.includes('data-tone="box"')).length, cartons.length);
+  }
+});
+
 test("서버 연동 시 초기 불러오기 중에는 샘플 도면을 깜빡이지 않고 로딩 상태를 표시한다", async () => {
   assert.match(fpCss, /\.fp-loading-spinner\s*\{/);
 

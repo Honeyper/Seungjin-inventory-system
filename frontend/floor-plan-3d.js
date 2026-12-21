@@ -2538,27 +2538,17 @@
         pushCylinder(w * 0.70, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         labelZ = z * 1.12 + 200;
       } else if (item.type === "workbench") {
-        const tableH = clamp(z, 760, 1050);
-        const gantryH = tableH + 680;
-        const leg = 65;
-        pushShadowRect(0, 0, w, h, gantryH * 0.72, 0.13);
-        // 4 dark steel legs
-        [[0.04, 0.06], [0.92, 0.06], [0.04, 0.86], [0.92, 0.86]].forEach(([rx, ry]) => {
-          pushBox(w * rx, h * ry, 0, leg, leg, tableH, { color: "#475569" });
-        });
-        // Lower shelf + boxes underneath
-        pushBox(w * 0.04, h * 0.08, tableH * 0.24, w * 0.92, h * 0.84, 38, { color: "#94a3b8" });
-        pushBox(w * 0.12, h * 0.18, tableH * 0.28, w * 0.26, h * 0.54, tableH * 0.42, { color: "#caa579", topColor: "#d9b990", tape: true });
-        pushBox(w * 0.44, h * 0.22, tableH * 0.28, w * 0.24, h * 0.48, tableH * 0.36, { color: "#d4b48c", topColor: "#e2c6a2", tape: true });
-        // Warm wood tabletop
-        pushBox(0, 0, tableH, w, h, 65, { color: "#cfb089", topColor: "#dfc39f" });
-        // Overhead packing gantry uprights & top shelf with shipping cartons
-        pushBox(w * 0.05, h * 0.08, tableH + 65, leg * 0.85, leg * 0.85, 620, { color: "#475569" });
-        pushBox(w * 0.91, h * 0.08, tableH + 65, leg * 0.85, leg * 0.85, 620, { color: "#475569" });
-        pushBox(w * 0.04, h * 0.06, gantryH - 35, w * 0.92, h * 0.36, 45, { color: "#cbd5e1", topColor: "#e2e8f0" });
-        pushBox(w * 0.12, h * 0.08, gantryH + 10, w * 0.24, h * 0.30, 260, { color: "#d4b48c", topColor: "#e2c6a2", tape: true });
-        pushBox(w * 0.62, h * 0.10, gantryH + 10, w * 0.22, h * 0.28, 220, { color: "#c9a478", topColor: "#d9b990", tape: true });
-        labelZ = gantryH + 180;
+        const bench = global.SeungjinFloorPlan.buildWorkbenchParts(item);
+        pushShadowRect(0, 0, w, h, bench.gantryH * 0.72, 0.13);
+        for (const module of bench.modules) {
+          const first = primitives.length;
+          for (const part of module) {
+            pushBox(part.x, part.y, part.z0, part.w, part.h, part.zh, part);
+          }
+          const tabletop = module.find((part) => part.layer === 3);
+          finishAssembly(first, tabletop.x, tabletop.y, 0, tabletop.w, tabletop.h);
+        }
+        labelZ = bench.labelZ;
       } else if (item.type === "storage_rack") {
         // Multi-bay industrial pallet racking automatically tiled along the longer axis!
         const rackH = clamp(z, 1600, 3200);

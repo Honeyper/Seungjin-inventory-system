@@ -100,6 +100,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 작업대·포장대 크기 조절 개선", items:[
+    "작업대와 포장대를 길게 늘리면 박스와 지지대 개수가 자동으로 증가하며 박스의 실제 비율은 유지됩니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 문 반전 수정", items:[
     "문을 좌우 반전해도 벽의 개구부를 유지하며 경첩 위치만 변경됩니다. 상하 반전할 때도 문턱을 벽선에 맞춰 유지합니다."
   ] },
