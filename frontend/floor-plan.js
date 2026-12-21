@@ -2546,20 +2546,21 @@
       return `${move} perspective(1400px) scale(${zoom}) rotateX(${view3d.tilt}deg) rotateZ(${view3d.yaw}deg)`;
     }
 
-    function render3dCanvas() {
+    function render3dCanvas(defer = false, panOnly = false) {
       if (!renderer3d) return;
-      renderer3d.render({
+      const draw = defer ? renderer3d.schedule : renderer3d.render;
+      draw({
         layout,
         view3d,
         zoom,
         selectedIds,
         doorOpenings
-      });
+      }, panOnly);
     }
 
-    function updateView() {
+    function updateView(panOnly = false) {
       if (mode === "3d" && renderer3d) {
-        render3dCanvas();
+        render3dCanvas(true, panOnly);
         return;
       }
       const scene = rootEl.querySelector(".fp-board-wrap, .fp-3d-scene");
@@ -3293,7 +3294,7 @@
           views[mode].x = drag.start.x + dx / drag.scale;
           views[mode].y = drag.start.y + dy / drag.scale;
         }
-        updateView();
+        updateView(!drag.orbit);
       }
 
       function endViewDrag(event) {
@@ -3351,7 +3352,7 @@
         }
         if (dx) {
           view.x -= dx / cssScale;
-          updateView();
+          updateView(true);
         }
       }, { passive: false });
 

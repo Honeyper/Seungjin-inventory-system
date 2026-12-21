@@ -605,6 +605,85 @@ test("3D 기둥 그림자는 회전·반전 후에도 받침에서 끝까지 이
   }
 });
 
+test("3D 도면에서 겹칠 가능성이 없는 부품을 제외해도 보이는 면의 가림 영역은 유지된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry, createOcclusionPass } = sandbox.SeungjinFloorPlan3D;
+  const fp = sandbox.SeungjinFloorPlan;
+  const layout = fp.createStarterLayout();
+  layout.items.push({ id: "long", type: "partition", shape: "wall", x: 455, y: 4550, w: 13650, h: 150, z: 2700, angle: 0 });
+  for (const yaw of [25, 145, -40]) {
+    const camera = createCamera(layout, 1000, 680, { yaw, tilt: 45 }, 1.4);
+    const { primitives } = buildSceneGeometry(layout, camera, fp.doorOpenings);
+    const reference = createOcclusionPass(camera, 1000, 680);
+    const optimized = createOcclusionPass(camera, 1000, 680, primitives);
+    assert.ok(primitives.some(p => !p.offscreen && !p.needsDepth));
+    for (const part of primitives) {
+      const expected = reference(part);
+      const actual = optimized(part);
+      if (part.offscreen) continue;
+      assert.equal(!!actual.hidden, !!expected.hidden);
+      assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+    }
+  }
+});
+
+test("3D 연속 입력은 프레임당 한 번 처리하고 이동 중 원본 해상도와 선택 좌표를 유지한다", () => {
+  const frames = new Map(), timers = new Map(), copies = [];
+  let seq = 0, layers = 0, draws = 0;
+  const sandbox = {
+    devicePixelRatio: 2,
+    requestAnimationFrame(fn) { frames.set(++seq, fn); return seq; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    setTimeout(fn) { timers.set(++seq, fn); return seq; },
+    clearTimeout(id) { timers.delete(id); }
+  };
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const gradient = { addColorStop() {} };
+  const ctx = new Proxy({
+    createRadialGradient() { draws++; return gradient; },
+    createLinearGradient: () => gradient, measureText: () => ({ width: 40 }),
+    drawImage: (...args) => copies.push(args)
+  }, { get: (o, k) => o[k] ?? (() => {}) });
+  const canvas = {
+    dataset: {}, clientWidth: 800, clientHeight: 600, isConnected: true, getContext: () => ctx,
+    ownerDocument: { createElement() { layers++; return { getContext: () => ctx }; } }
+  };
+  const renderer = sandbox.SeungjinFloorPlan3D.createRenderer(canvas);
+  const item = { type: "pillar", shape: "pillar", id: "P", name: "기둥", x: 1820, y: 1820, w: 455, h: 455, z: 2800 };
+  const layout = { cols: 10, rows: 10, items: [item] };
+  const state = x => ({ layout, zoom: 1.5, view3d: { yaw: 35, tilt: 55, x, y: 0 } });
+  function flush(queue) {
+    assert.equal(queue.size, 1);
+    const [fn] = queue.values();
+    queue.clear();
+    fn();
+  }
+  renderer.render(state(0));
+  const start = renderer.getScreenBounds("P");
+  for (let x = 1; x <= 30; x++) renderer.schedule(state(x), true);
+  assert.equal(draws, 1);
+  flush(frames);
+  renderer.schedule(state(60), true);
+  flush(frames);
+  assert.equal(draws, 3);
+  assert.equal(layers, 1);
+  assert.equal(copies.length, 2);
+  assert.deepEqual(copies[1].slice(3), [1600, 1200, 0, 0, 1600, 1200]);
+  const moved = renderer.getScreenBounds("P");
+  assert.ok(Math.abs(moved.x - start.x - 60) < 0.11);
+  assert.equal(renderer.hitTest(moved.x + moved.width / 2, moved.y + moved.height / 2), "P");
+  flush(timers);
+  assert.equal(draws, 4);
+  assert.deepEqual(renderer.getScreenBounds("P"), moved);
+  renderer.schedule(state(90), true);
+  renderer.render(state(0));
+  assert.equal(frames.size, 0);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(renderer.getScreenBounds("P"), start);
+});
+
 test("긴 가벽 양쪽의 기둥을 돌려 볼 때 앞쪽 기둥과 뒤쪽 기둥을 정확히 가린다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
