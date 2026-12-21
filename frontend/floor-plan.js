@@ -850,6 +850,90 @@
       + `</div>`;
   }
 
+  // Workbench components use physical dimensions in millimetres. Long benches
+  // gain supports and additional cartons while the cartons keep their size.
+  function buildWorkbenchParts(item) {
+    const w = Math.max(80, Number(item.w) || 1820);
+    const h = Math.max(80, Number(item.h) || 910);
+    const vertical = h > w * 1.05;
+    const length = vertical ? h : w;
+    const depth = vertical ? w : h;
+    const tableH = clamp(Number(item.z) || 850, 760, 1050);
+    const gantryH = tableH + 680;
+    const leg = Math.min(65, length / 4, depth / 4);
+    const inset = Math.min(70, (length - leg) / 4);
+    const rear = Math.min(65, (depth - leg) / 4);
+    const front = depth - rear - leg;
+    const supportSpan = length - 2 * inset - leg;
+    const bays = Math.max(1, Math.ceil(supportSpan / 1750));
+    const bayLen = supportSpan / bays;
+    const modules = Array.from({ length: bays }, () => []);
+    const add = (bay, layer, u, v, z, du, dv, dz, color, topColor, tape = false) => {
+      modules[bay].push({
+        x: vertical ? v : u, y: vertical ? u : v, z0: z,
+        w: vertical ? dv : du, h: vertical ? du : dv, zh: dz,
+        color, topColor, tape, layer
+      });
+    };
+
+    const lowerZ = tableH * 0.24;
+    const lowerDepth = depth - rear * 2;
+    const upperZ = gantryH - 35;
+    const upperDepth = Math.min(330, lowerDepth);
+    for (let bay = 0; bay < bays; bay++) {
+      const start = bay === 0 ? inset : inset + leg / 2 + bay * bayLen;
+      const end = bay === bays - 1 ? length - inset : inset + leg / 2 + (bay + 1) * bayLen;
+      const topStart = bay === 0 ? 0 : start;
+      const topEnd = bay === bays - 1 ? length : end;
+      add(bay, 1, start, rear, lowerZ, end - start, lowerDepth, 38, "#94a3b8");
+      add(bay, 3, topStart, 0, tableH, topEnd - topStart, depth, 65, "#cfb089", "#dfc39f");
+      add(bay, 5, start, rear, upperZ, end - start, upperDepth, 45, "#cbd5e1", "#e2e8f0");
+    }
+
+    for (let bay = 0; bay <= bays; bay++) {
+      const u = inset + bay * bayLen;
+      const module = Math.min(bay, bays - 1);
+      add(module, 0, u, rear, 0, leg, leg, tableH, "#475569");
+      add(module, 0, u, front, 0, leg, leg, tableH, "#475569");
+      const upright = leg * 0.85;
+      add(module, 4, u + (leg - upright) / 2, rear, tableH + 65, upright, upright, 620, "#475569");
+    }
+
+    const lowerCartons = [
+      { w: 470, d: 490, h: 355, color: "#caa579", top: "#d9b990" },
+      { w: 435, d: 435, h: 305, color: "#d4b48c", top: "#e2c6a2" }
+    ];
+    const upperCartons = [
+      { w: 440, d: 270, h: 260, color: "#d4b48c", top: "#e2c6a2" },
+      { w: 400, d: 250, h: 220, color: "#c9a478", top: "#d9b990" }
+    ];
+    function fillShelf(layer, z, shelfDepth, cartons) {
+      const cartonW = Math.max(...cartons.map((carton) => carton.w));
+      const cartonD = Math.max(...cartons.map((carton) => carton.d));
+      const gapU = 150, gapV = 65, marginU = 30, marginV = 12;
+      const usableW = bayLen - leg - marginU * 2;
+      const usableD = shelfDepth - marginV * 2;
+      const columns = Math.max(0, Math.floor((usableW + gapU) / (cartonW + gapU)));
+      const rows = Math.max(0, Math.floor((usableD + gapV) / (cartonD + gapV)));
+      if (!columns || !rows) return;
+      const rowWidth = columns * cartonW + (columns - 1) * gapU;
+      const rowDepth = rows * cartonD + (rows - 1) * gapV;
+      for (let bay = 0; bay < bays; bay++) {
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < columns; col++) {
+            const carton = cartons[(bay * columns + row + col) % cartons.length];
+            const u = inset + bay * bayLen + leg + (bayLen - leg - rowWidth) / 2 + col * (cartonW + gapU);
+            const v = rear + (shelfDepth - rowDepth) / 2 + row * (cartonD + gapV);
+            add(bay, layer, u, v, z, carton.w, carton.d, carton.h, carton.color, carton.top, true);
+          }
+        }
+      }
+    }
+    fillShelf(2, lowerZ + 38, lowerDepth, lowerCartons);
+    fillShelf(6, upperZ + 45, upperDepth, upperCartons);
+    return { parts: modules.flat(), modules, gantryH, labelZ: gantryH + 360 };
+  }
+
   function build3dModelParts(item, bw, bh, bz, doors = []) {
     const c = item.color || "#2563EB";
     const isVert = bh > bw;
@@ -1047,12 +1131,12 @@
     }
 
     if (item.type === "workbench") {
-      const leg = Math.max(3, Math.min(bw, bh) * 0.14);
-      add({ x: 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
-      add({ x: bw - leg - 2, y: 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
-      add({ x: 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
-      add({ x: bw - leg - 2, y: bh - leg - 2, w: leg, h: leg, z0: 0, zh: bz * 0.82, tone: "steel" });
-      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.82, zh: bz * 0.18, color: c });
+      const model = buildWorkbenchParts(item);
+      const sx = bw / item.w, sy = bh / item.h, sz = bz / item.z;
+      for (const part of model.parts) {
+        add({ x: part.x * sx, y: part.y * sy, w: part.w * sx, h: part.h * sy,
+          z0: part.z0 * sz, zh: part.zh * sz, color: part.color, tone: part.tape ? "box" : "" });
+      }
       return parts;
     }
 
@@ -4092,6 +4176,7 @@
     footprint,
     snapDoor,
     doorOpenings,
+    buildWorkbenchParts,
     build3dModelParts,
     mount,
     activate
