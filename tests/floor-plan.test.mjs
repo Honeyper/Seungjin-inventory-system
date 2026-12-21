@@ -1976,6 +1976,44 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   assert.match(printHtml, /text-anchor="end"[^>]*>구획/);
 });
 
+test("테이프 두께는 mm 단위로 저장하고 3D·인쇄에서 네임택 크기를 변경하지 않는다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const fp = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  for (const type of ["work_waiting_zone", "work_done_zone", "hazard_zone"]) {
+    const spec = fp.ASSET_CATALOG.find(a => a.type === type);
+    const item = { ...spec, id: "test", x: 455, y: 455, w: 1014, h: 897, angle: 0, labelPosition: "top", labelSize: 50 };
+    const layout = { cols: 12, rows: 12, items: [item] };
+    const camera = createCamera(layout, 960, 640, { yaw: 35, tilt: 45 }, 2);
+    const pad = plan => buildSceneGeometry(plan, camera, fp.doorOpenings).floorPads[0];
+    const initial = pad(layout);
+    assert.ok(!Object.hasOwn(normalizeFloorPlanLayout(layout).items[0], "tapeWidthMm"));
+    for (const [width, expected] of [[1, 1], [20, 20], [50, 50], [100.7, 101], [900, 448]]) {
+      const input = { ...layout, items: [{ ...item, tapeWidthMm: width }] };
+      const saved = normalizeFloorPlanLayout(input);
+      const reloaded = fp.sanitizeLayout(saved);
+      assert.equal(saved.items[0].tapeWidthMm, expected);
+      assert.equal(fp.sanitizeLayout(input).items[0].tapeWidthMm, expected);
+      const result = pad(reloaded);
+      assert.equal(result.strips.length, 4);
+      const edge = camera.project(item.x, item.y + expected, 3);
+      assert.ok(Math.abs(result.strips[0].pts[3].y - edge.y) < 1e-6);
+      assert.equal(result.label.badgeH, initial.label.badgeH);
+      assert.equal(result.label.badgeW, initial.label.badgeW);
+      assert.equal(result.label.oy, camera.project(item.x + item.w / 2, item.y + expected / 2, 4.5).y);
+      assert.ok(fp.buildPrintDocumentHtml(reloaded).includes(`stroke-width="${(expected / 455 * 28).toFixed(3)}"`));
+    }
+    for (const raw of [0, null, -5, "invalid"]) {
+      const reset = normalizeFloorPlanLayout({ ...layout, items: [{ ...item, tapeWidthMm: raw }] });
+      assert.ok(!Object.hasOwn(reset.items[0], "tapeWidthMm"));
+    }
+    const other = normalizeFloorPlanLayout({ ...layout, items: [{ ...item, type: "custom_zone", tapeWidthMm: 25 }] });
+    assert.ok(!Object.hasOwn(other.items[0], "tapeWidthMm"));
+  }
+});
+
 test("2D 네임택은 글꼴 기준선을 고정하고 배경과 글자를 함께 축소한다", () => {
   const rules = fpCss.slice(fpCss.indexOf('.fp-item[data-taped-zone="true"] .fp-item-label {'),
     fpCss.indexOf('.fp-item[data-shape="entry"] {'));
