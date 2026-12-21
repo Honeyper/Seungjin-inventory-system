@@ -184,6 +184,27 @@
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   }
 
+  // Sweep the full footing to the narrower shaft tip on the floor plane.
+  // A single convex outline avoids gaps and double-dark corners at any yaw.
+  function pillarShadow(base, cast, camera) {
+    const points = [...base, ...cast].map(([x, y]) => ({ x, y }))
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    function halfHull(sorted) {
+      const edge = [];
+      for (const p of sorted) {
+        while (edge.length >= 2 && screenCross2D(edge[edge.length - 2], edge[edge.length - 1], p) <= 0) edge.pop();
+        edge.push(p);
+      }
+      edge.pop();
+      return edge;
+    }
+    let outline = halfHull(points).concat(halfHull(points.reverse()));
+    for (const distance of [p => p.x, p => camera.floorW - p.x, p => p.y, p => camera.floorH - p.y]) {
+      outline = clipDepthPolygon(outline, distance);
+    }
+    return outline.map(p => camera.project(p.x, p.y, 0));
+  }
+
   // A primitive's average depth is useful within a detailed model, but
   // cannot determine visibility where two independent objects overlap.
   // Perspective scale is affine across a projected plane and increases
@@ -828,7 +849,7 @@
         });
       }
 
-      function pushShadowRect(x0, y0, bw, bh, heightMm, strength = 0.13) {
+      function pushShadowRect(x0, y0, bw, bh, heightMm, strength = 0.13, shaftScale = null) {
         // Directional shadow projection on floor z = 1mm
         const shiftX = heightMm * 0.44;
         const shiftY = heightMm * 0.30;
@@ -838,6 +859,20 @@
           xf.toWorld(x0 + bw, y0 + bh, 1),
           xf.toWorld(x0, y0 + bh, 1)
         ];
+        if (shaftScale !== null) {
+          const [cx, cy] = xf.toWorld(x0 + bw / 2, y0 + bh / 2, 0);
+          const cast = base.map(([x, y]) => [
+            cx + shiftX + (x - cx) * shaftScale,
+            cy + shiftY + (y - cy) * shaftScale, 0
+          ]);
+          shadows.push({
+            outline: pillarShadow(base, cast, camera),
+            start: camera.project(cx, cy, 0),
+            end: camera.project(cx + shiftX, cy + shiftY, 0),
+            strength
+          });
+          return;
+        }
         const cast = base.map((p) => [p[0] + shiftX, p[1] + shiftY, 1]);
         shadows.push({
           basePts: base.map((p) => camera.project(p[0], p[1], p[2])),
@@ -3146,9 +3181,10 @@
         labelZ = wallH + 200;
       } else if (item.shape === "pillar") {
         const pilH = clamp(z, 2200, 3400);
-        pushShadowRect(0, 0, w, h, pilH * 0.8, 0.13);
+        const shaftScale = 0.84;
+        pushShadowRect(0, 0, w, h, pilH * 0.8, 0.15, shaftScale);
         pushBox(0, 0, 0, w, h, 140, { color: "#94a3b8" });
-        pushBox(w * 0.08, h * 0.08, 140, w * 0.84, h * 0.84, pilH - 140, { color: "#cbd5e1", topColor: "#e2e8f0" });
+        pushBox(w * 0.08, h * 0.08, 140, w * shaftScale, h * shaftScale, pilH - 140, { color: "#cbd5e1", topColor: "#e2e8f0" });
         labelZ = pilH + 220;
       } else if (TAPED_ZONE_TYPES.has(item.type)) {
         // Industrial floor-taping zone: solid colored tape (작업대기/작업완료) or black-yellow hazard tape (구획)
@@ -4031,8 +4067,21 @@
       // 2. Build all 3D models
       const { primitives, shadows, floorPads, labelAnchors } = buildSceneGeometry(layout, camera, doorOpenings);
 
-      // 3. Soft directional ground shadows (feathered two-pass studio projection)
+      // 3. Soft directional ground shadows
       for (const sh of shadows) {
+        if (sh.outline) {
+          if (sh.outline.length < 3) continue;
+          const fade = ctx.createLinearGradient(sh.start.x, sh.start.y, sh.end.x, sh.end.y);
+          fade.addColorStop(0, `rgba(25, 42, 70, ${sh.strength})`);
+          fade.addColorStop(1, `rgba(30, 50, 82, ${sh.strength * 0.24})`);
+          ctx.beginPath();
+          ctx.moveTo(sh.outline[0].x, sh.outline[0].y);
+          for (let i = 1; i < sh.outline.length; i++) ctx.lineTo(sh.outline[i].x, sh.outline[i].y);
+          ctx.closePath();
+          ctx.fillStyle = fade;
+          ctx.fill();
+          continue;
+        }
         ctx.beginPath();
         ctx.moveTo(sh.castPts[0].x, sh.castPts[0].y);
         for (let i = 1; i < 4; i++) ctx.lineTo(sh.castPts[i].x, sh.castPts[i].y);
