@@ -541,6 +541,65 @@ test("작업대 길이·폭을 늘리면 고정 치수의 박스와 지지대가
   }
 });
 
+test("겹친 3D 면은 중심점 대신 겹치는 위치의 투영 깊이로 가림 영역을 결정한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createOcclusionPass } = sandbox.SeungjinFloorPlan3D;
+  const box = (itemId, left, right, alpha = 1) => {
+    const face = [
+      { x: 20, y: 20, p: left }, { x: 120, y: 20, p: right },
+      { x: 120, y: 120, p: right }, { x: 20, y: 120, p: left }
+    ];
+    return { kind: "box", itemId, pts: [...face, ...face], alpha, xf: { mirrored: false } };
+  };
+  const camera = { zoom: 1 };
+  const opaque = createOcclusionPass(camera, 200, 200);
+  opaque(box("벽", 1.05, 0.95));
+  const masks = opaque(box("기둥", 1, 1));
+  assert.equal(masks.length, 1);
+  assert.equal(masks.hidden, false);
+  const xs = masks[0].map((p) => p.x);
+  assert.ok(Math.min(...xs) <= 20 && Math.abs(Math.max(...xs) - 70) < 0.1);
+
+  const fullyHidden = createOcclusionPass(camera, 200, 200);
+  const outer = box("벽", 1.1, 1.1);
+  outer.pts = outer.pts.map((p) => ({ ...p, x: p.x === 20 ? 10 : 130, y: p.y === 20 ? 10 : 130 }));
+  fullyHidden(outer);
+  assert.equal(fullyHidden(box("기둥", 1, 1)).hidden, true);
+
+  const transparent = createOcclusionPass(camera, 200, 200);
+  transparent(box("유리", 1.1, 1.1, 0.38));
+  assert.equal(transparent(box("기둥", 1, 1)).length, 0);
+  const sameAsset = createOcclusionPass(camera, 200, 200);
+  sameAsset(box("설비", 1.1, 1.1));
+  assert.equal(sameAsset(box("설비", 1, 1)).length, 0);
+});
+
+test("긴 가벽 양쪽의 기둥을 돌려 볼 때 앞쪽 기둥과 뒤쪽 기둥을 정확히 가린다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry, createOcclusionPass } = sandbox.SeungjinFloorPlan3D;
+  const wall = { id: "wall", type: "partition", shape: "wall", x: 2730, y: 4095, w: 12740, h: 150, z: 2400, angle: 0 };
+  const pillar = (id, x, y) => ({ id, type: "pillar", shape: "pillar", x, y, w: 455, h: 455, z: 3000, angle: 0 });
+  const layout = { cols: 39, rows: 20, items: [
+    wall, pillar("A", 3300, 4300), pillar("B", 13000, 3500),
+    pillar("C", 6500, 4700), pillar("D", 11000, 4900)
+  ] };
+  for (const [yaw, behind] of [[30, "B"], [140, "D"], [220, "A"]]) {
+    const camera = createCamera(layout, 1400, 900, { yaw, tilt: 40 }, 1.7);
+    const { primitives } = buildSceneGeometry(layout, camera, sandbox.SeungjinFloorPlan.doorOpenings);
+    const pass = createOcclusionPass(camera, 1400, 900);
+    const masksById = new Map();
+    for (const primitive of primitives) {
+      const masks = pass(primitive);
+      masksById.set(primitive.itemId, (masksById.get(primitive.itemId) || 0) + masks.length);
+    }
+    if (yaw !== 140) assert.ok(masksById.get("wall") > 0, `yaw ${yaw}: wall must reveal foreground pillar`);
+    assert.ok(masksById.get(behind) > 0, `yaw ${yaw}: pillar behind the wall must be clipped`);
+  }
+});
+
 test("서버 연동 시 초기 불러오기 중에는 샘플 도면을 깜빡이지 않고 로딩 상태를 표시한다", async () => {
   assert.match(fpCss, /\.fp-loading-spinner\s*\{/);
 
