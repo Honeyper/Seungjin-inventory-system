@@ -907,6 +907,18 @@
   transition: opacity 0.15s ease;
 }
 
+.fp-item[data-shape="door"] .fp-item-label {
+  position: absolute;
+  width: max-content;
+  max-width: 160px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ux-ink);
+}
+
+.fp-item[data-show-name="true"][data-label-mode="pill"] .fp-item-label,
+.fp-item[data-show-name="true"][data-shape="wall"] .fp-item-name,
 .fp-item[data-shape="wall"]:hover .fp-item-name,
 .fp-item[data-shape="wall"].is-sel .fp-item-name {
   opacity: 1;
@@ -1434,6 +1446,9 @@
 .fp-item[data-taped-zone] {
   --fp-grip-offset: calc(7px + 8px * var(--fp-zone-label-scale, 1));
 }
+.fp-item[data-taped-zone][data-show-name="false"] {
+  --fp-grip-offset: 0px;
+}
 .fp-item[data-taped-zone][data-label-position="top"] .is-n::after {
   top: calc(50% - var(--fp-grip-offset));
 }
@@ -1830,7 +1845,12 @@
   margin-top: 5px;
 }
 
-.fp-summary-box + .fp-layers {
+.fp-name-visibility button {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+.fp-summary-box + .fp-name-visibility {
   margin-top: 10px;
 }
 

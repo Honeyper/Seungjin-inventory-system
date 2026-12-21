@@ -103,6 +103,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 애셋별 이름 표시 설정", items:[
+    "선택한 애셋의 이름을 보이거나 숨길 수 있습니다. 여러 항목을 함께 설정할 수 있고, 저장한 설정은 2D·3D와 인쇄에 적용됩니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 속성 패널 정렬 개선", items:[
     "가로·세로 조절 버튼의 −1칸과 +1칸을 한 줄로 표시하고, 다섯 자리 좌표가 잘리지 않도록 입력칸과 버튼 간격을 조정했습니다."
   ] },

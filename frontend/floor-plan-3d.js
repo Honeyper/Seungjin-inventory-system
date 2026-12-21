@@ -1073,10 +1073,9 @@
         if (!hostedDoorIds.has(item.id)) {
           emitSwingDoorPrimitives(item, { frameLayer: 2, leafLayer: 2, useAssembly: true });
         }
-        continue;
-      }
-
-      if (item.type === "office" || item.shape === "room") {
+        // Hosted geometry belongs to the room. Keep a distinct label and hit area for the door.
+        labelY = h;
+      } else if (item.type === "office" || item.shape === "room") {
         const wallT = clamp(Math.min(w, h) * 0.042, 110, 170);
         const wallH = clamp(z, 2200, 3200);
         const openings = typeof doorOpeningsFn === "function" ? doorOpeningsFn(item, doors) : [];
@@ -3375,7 +3374,7 @@
         });
 
         // Follow the chosen edge and turn the lettering toward the camera.
-        const labelText = String(item.name || "").trim();
+        const labelText = item.showName === false ? "" : String(item.name || "").trim();
         const badgeH = clamp(defaultTapeW * 2.85, 240, 320) * sizeScale;
         const placement = position && fp.zoneLabelAnchor(position, w, h, tapeW / 2);
         const vertical = placement?.vertical === true;
@@ -4493,7 +4492,8 @@
       }));
       // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
       const visibleLabels = labelAnchors
-        .filter((a) => !TAPED_ZONE_TYPES.has(a.item.type) && ((a.item.shape !== "wall" && a.item.type !== "swing_door") || selectedIds?.has(a.item.id)))
+        .filter(({ item }) => !TAPED_ZONE_TYPES.has(item.type)
+          && (item.showName ?? (item.type !== "swing_door" && (item.shape !== "wall" || selectedIds?.has(item.id)))))
         .sort((a, b) => a.depth - b.depth);
 
       const placedPills = [];
