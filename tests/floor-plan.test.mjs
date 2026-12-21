@@ -1899,6 +1899,10 @@ test("세 테이핑 영역의 네임택 위치 5가지와 크기는 저장·재�
       const big = buildSceneGeometry(larger, camera, fp.doorOpenings).floorPads[0].label;
       assert.equal(big.badgeW, label.badgeW * 3);
       assert.equal(big.badgeH, label.badgeH * 3);
+      const reflected = { ...reloaded, items: [{ ...actual, flipX: true, flipY: true }] };
+      const reflectedTag = buildSceneGeometry(reflected, camera, fp.doorOpenings).floorPads[0].label;
+      assert.equal(reflectedTag.ox, label.ox);
+      assert.equal(reflectedTag.oy, label.oy);
       const print = fp.buildPrintDocumentHtml(reloaded);
       assert.match(print, /font-size="4.75"[^>]*>네임택/);
       assert.equal(print.includes('rotate(-90)"'), position === "left" || position === "right");

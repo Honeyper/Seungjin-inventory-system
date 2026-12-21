@@ -3228,12 +3228,15 @@
         const labelY = placement?.y ?? h - tapeW * 0.15;
         const u = vertical ? [0, -100] : [100, 0];
         const v = vertical ? [100, 0] : [0, 100];
-        const oPt = camera.project(...xf.toWorld(anchorX, labelY, 4.5));
-        const forward = camera.project(...xf.toWorld(anchorX + u[0], labelY + u[1], 4.5));
+        // The five edge choices refer to the displayed rectangle as in 2D
+        // and print, even if a symmetric taped zone has been reflected.
+        const labelXf = position ? makeItemTransform({ ...item, flipX: false, flipY: false }) : xf;
+        const oPt = camera.project(...labelXf.toWorld(anchorX, labelY, 4.5));
+        const forward = camera.project(...labelXf.toWorld(anchorX + u[0], labelY + u[1], 4.5));
         const dirSign = forward.x < oPt.x ? -1 : 1;
-        const vSign = xf.mirrored ? -dirSign : dirSign;
-        const uPt = camera.project(...xf.toWorld(anchorX + u[0] * dirSign, labelY + u[1] * dirSign, 4.5));
-        const vPt = camera.project(...xf.toWorld(anchorX + v[0] * vSign, labelY + v[1] * vSign, 4.5));
+        const vSign = labelXf.mirrored ? -dirSign : dirSign;
+        const uPt = camera.project(...labelXf.toWorld(anchorX + u[0] * dirSign, labelY + u[1] * dirSign, 4.5));
+        const vPt = camera.project(...labelXf.toWorld(anchorX + v[0] * vSign, labelY + v[1] * vSign, 4.5));
 
         floorPads.push({
           kind: "taped-zone",
