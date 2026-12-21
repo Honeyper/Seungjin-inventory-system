@@ -1430,6 +1430,23 @@
   height: min(22px, max(8px, calc(100% - 4px)));
 }
 
+/* Keep the full edge draggable, but draw its grip outside the name tag. */
+.fp-item[data-taped-zone] {
+  --fp-grip-offset: calc(7px + 8px * var(--fp-zone-label-scale, 1));
+}
+.fp-item[data-taped-zone][data-label-position="top"] .is-n::after {
+  top: calc(50% - var(--fp-grip-offset));
+}
+.fp-item[data-taped-zone]:is([data-label-position="bottom"], :not([data-label-position])) .is-s::after {
+  top: calc(50% + var(--fp-grip-offset));
+}
+.fp-item[data-taped-zone][data-label-position="left"] .is-w::after {
+  left: calc(50% - var(--fp-grip-offset));
+}
+.fp-item[data-taped-zone][data-label-position="right"] .is-e::after {
+  left: calc(50% + var(--fp-grip-offset));
+}
+
 .fp-resize-corner {
   z-index: 7;
   width: 9px;
@@ -1827,6 +1844,32 @@
 
 .fp-move-mode button:hover:not([aria-pressed="true"]):not(:disabled) {
   color: #172234;
+}
+
+.fp-layers select {
+  max-width: 60%;
+  height: 25px;
+  padding: 0 5px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 6px;
+  background: var(--ux-surface);
+  color: var(--ux-ink-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.fp-layer-buttons {
+  display: grid;
+  grid-template-columns: 1fr .8fr 1fr 1.35fr;
+  gap: 4px;
+}
+
+.fp-layer-buttons .fp-btn {
+  padding: 0 2px;
+  height: 29px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .fp-zone-position {

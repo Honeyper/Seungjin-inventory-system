@@ -2134,3 +2134,54 @@ test("20mm 파티션과 가벽의 저장·재열기 및 다른 설비의 150mm �
     });
   }
 });
+
+test("2D 겹침 순서는 선택 그룹의 상대 순서를 보존하고 잠긴 항목은 이동 대상에서 제외한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { layerItems, moveLayers } = sandbox.SeungjinFloorPlan;
+  const items = ["swing_door", "custom_zone", "hazard_zone", "pillar", "work_waiting_zone", "room"]
+    .map((type, id) => ({ type, id: String(id), locked: id === 3 }));
+  const ids = rows => rows.map(it => it.id).join("");
+  const ordered = layerItems({ items });
+  assert.equal(ids(ordered), "241350");
+  const move = (selected, action) => ids(moveLayers(ordered, new Set(selected), action));
+  assert.equal(move("413", "raise"), "234150");
+  assert.equal(move("413", "lower"), "412350");
+  assert.equal(move("413", "front"), "235041");
+  assert.equal(move("413", "back"), "412350");
+  assert.equal(move("3", "front"), ids(ordered));
+  assert.equal(move("0", "raise"), ids(ordered));
+  assert.equal(move("2", "lower"), ids(ordered));
+  assert.equal(ids(ordered), "241350");
+  assert.equal(ids(items), "012345");
+});
+
+test("겹침 순서 저장·재열기·인쇄 시 삭제된 ID와 중복을 제거하고 새 항목을 맨 앞에 놓는다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { sanitizeLayout, buildPrintDocumentHtml } = sandbox.SeungjinFloorPlan;
+  const items = ["hazard_zone", "custom_zone", "work_done_zone"].map((type, i) => ({
+    id: String(i), name: ["A", "보관", "완료"][i], type, shape: "zone", x: 0, y: 0, w: 1300, h: 1800
+  }));
+  const legacy = { cols: 20, rows: 20, items };
+  for (const clean of [normalizeFloorPlanLayout, sanitizeLayout]) {
+    assert.equal(clean(legacy).layerOrder, undefined);
+    assert.equal(clean({ ...legacy, layerOrder: "bad" }).layerOrder, undefined);
+    assert.equal(clean({ ...legacy, items: [], layerOrder: ["0"] }).layerOrder, undefined);
+  }
+  const layout = { ...legacy, layerOrder: ["1", "deleted", "1", "0"] };
+  let row;
+  const db = async (_, init) => {
+    if (init?.body) row = JSON.parse(init.body);
+    return [row];
+  };
+  await saveFloorPlan(db, { layout, revision: "7fb333e5-7092-4142-9bd3-b9da586e301c" });
+  const saved = (await readFloorPlan(db)).layout;
+  for (const result of [sanitizeLayout(layout), saved, sanitizeLayout(saved)]) {
+    assert.equal(result.layerOrder.join(","), "1,0,2");
+    assert.equal(result.items.map(it => it.id).join(","), "0,1,2");
+    const svg = buildPrintDocumentHtml(result);
+    const positions = ["보관", "A", "완료"].map(label => svg.indexOf(">" + label + "</text>"));
+    assert.ok(positions[0] >= 0 && positions[0] < positions[1] && positions[1] < positions[2]);
+  }
+});

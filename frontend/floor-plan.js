@@ -560,6 +560,43 @@
     return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
   }
 
+  // Back to front. Keep the model array unchanged: it is also used for
+  // door hosting, snapping and the 3D renderer's physical depth ordering.
+  const LAYER_ACTIONS = { back: "맨 뒤로", lower: "뒤로", raise: "앞으로", front: "맨 앞으로" };
+
+  function layerItems(layout) {
+    if (!layout.layerOrder?.length) {
+      const rank = item => isTapedZone(item) ? 0 : item.type === "swing_door" ? 2 : 1;
+      return [...layout.items].sort((a, b) => rank(a) - rank(b));
+    }
+    const remaining = new Map(layout.items.map(it => [it.id, it]));
+    const ordered = [];
+    for (const id of layout.layerOrder) {
+      if (!remaining.has(id)) continue;
+      ordered.push(remaining.get(id));
+      remaining.delete(id);
+    }
+    return ordered.concat([...remaining.values()]);
+  }
+
+  function moveLayers(ordered, selectedIds, action) {
+    const moving = it => selectedIds.has(it.id) && !it.locked;
+    const result = [...ordered];
+    if (action === "front" || action === "back") {
+      const picked = result.filter(moving);
+      const rest = result.filter(it => !moving(it));
+      return action === "front" ? rest.concat(picked) : picked.concat(rest);
+    }
+    if (action !== "raise" && action !== "lower") return result;
+    const step = action === "raise" ? 1 : -1;
+    for (let i = step > 0 ? result.length - 2 : 1; i >= 0 && i < result.length; i -= step) {
+      if (moving(result[i]) && !moving(result[i + step])) {
+        [result[i], result[i + step]] = [result[i + step], result[i]];
+      }
+    }
+    return result;
+  }
+
   function buildPrintDocumentHtml(layoutData, meta = {}) {
     const safe = sanitizeLayout(layoutData);
     const metrics = computeFloorMetrics(safe.cols, safe.rows);
@@ -578,8 +615,8 @@
     const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 
     const toPx = (mm) => (mm / GRID_MM) * cellPx;
-    // Draw door openings over the walls regardless of asset insertion order.
-    const printItems = [
+    // Legacy plans print doors last. Explicit stacking overrides that default.
+    const printItems = safe.layerOrder ? layerItems(safe) : [
       ...safe.items.filter((item) => item.type !== "swing_door"),
       ...safe.items.filter((item) => item.type === "swing_door")
     ];
@@ -1509,7 +1546,7 @@
     const floorW = cols * GRID_MM;
     const floorH = rows * GRID_MM;
     const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
-    return {
+    const plan = {
       cols,
       rows,
       items: rawItems.map((item, index) => {
@@ -1540,6 +1577,10 @@
         return next;
       })
     };
+    if (plan.items.length && Array.isArray(parsed?.layerOrder) && parsed.layerOrder.length) {
+      plan.layerOrder = layerItems({ ...plan, layerOrder: parsed.layerOrder }).map(it => it.id);
+    }
+    return plan;
   }
 
   function createStarterLayout() {
@@ -2681,7 +2722,10 @@
       }
 
       renderer3d = null;
-      const itemsHtml = layout.items.map((item, index) => {
+      // Equal z-index makes DOM paint order authoritative even while an
+      // item is selected. Keep locks, guides and other controls above it.
+      const manual = !!layout.layerOrder?.length;
+      const itemsHtml = (manual ? layerItems(layout) : layout.items).map((item, index) => {
         const { left, top } = canvasPosition(item, BASE_CELL_PX);
         const w = displaySize(item, "w", mmToPx(item.w), 8);
         const h = displaySize(item, "h", mmToPx(item.h), 8);
@@ -2729,7 +2773,7 @@
             title="${escapeHtml(item.name)} (${dimLabel}mm)"
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.flipX ? ", 좌우 반전" : ""}${item.flipY ? ", 상하 반전" : ""}${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}${tapeMm ? `--fp-tape-width:${mmToPx(tapeMm)}px;` : ""}"
+            style="${manual ? "z-index:3;" : ""}left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}${tapeMm ? `--fp-tape-width:${mmToPx(tapeMm)}px;` : ""}"
           >
             ${item.type === "swing_door" ? `
               <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -2780,6 +2824,44 @@
       `;
     }
 
+    function layerControls(picked) {
+      if (mode !== "2d" || !picked.length) return "";
+      const ordered = layerItems(layout);
+      const single = picked.length === 1 ? picked[0] : null;
+      const box = single && footprint(single);
+      const overlaps = single ? ordered.filter(it => {
+        const b = footprint(it);
+        return box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y;
+      }).reverse() : [];
+      const buttons = Object.entries(LAYER_ACTIONS).map(([action, label]) => {
+        const changed = moveLayers(ordered, selectedIds, action).some((it, i) => it !== ordered[i]);
+        return `<button type="button" class="fp-btn" data-fp-layer="${action}" ${changed ? "" : "disabled"}>${label}</button>`;
+      }).join("");
+      return `<div class="fp-form-group fp-layers">
+        <div class="fp-move-head">
+          <label>겹침 순서</label>
+          ${overlaps.length > 1 ? `<select data-fp-overlap aria-label="겹친 애셋 선택">
+            <option value="">겹친 항목 ${overlaps.length}개</option>
+            ${overlaps.map((it, i) => `<option value="${escapeHtml(it.id)}">${i + 1}. ${escapeHtml(it.name)}${it === single ? " (선택됨)" : ""}</option>`).join("")}
+          </select>` : ""}
+        </div>
+        <div class="fp-layer-buttons" role="group" aria-label="겹침 순서">${buttons}</div>
+      </div>`;
+    }
+
+    function changeLayer(action) {
+      if (mode !== "2d" || !Object.hasOwn(LAYER_ACTIONS, action)) return;
+      const ordered = layerItems(layout);
+      const next = moveLayers(ordered, selectedIds, action);
+      if (next.every((it, i) => it === ordered[i])) return;
+      pushHistory();
+      layout.layerOrder = next.map(it => it.id);
+      markDirty();
+      renderAll();
+      const moved = selectedItems().filter(it => !it.locked);
+      setStatus(`${moved.length === 1 ? moved[0].name : moved.length + "개 항목"} · ${LAYER_ACTIONS[action]} 이동`);
+    }
+
     function renderInspector() {
       const panel = rootEl.querySelector("[data-fp-inspector]");
       if (!panel) return;
@@ -2813,6 +2895,7 @@
             <div>선택된 항목: <strong>${picked.length}개</strong>${lockedCount ? ` (잠금 ${lockedCount}개)` : ""}</div>
             <div>이동 가능: <strong>${unlockedCount}개</strong> · 드래그/방향키로 함께 이동</div>
           </div>
+          ${layerControls(picked)}
           <form class="fp-form-group fp-move-group" data-fp-move-form>
             <div class="fp-move-head">
               <label for="fpMoveDx">위치 이동</label>
@@ -2886,9 +2969,9 @@
             <div>배치된 항목: <strong>${layout.items.length}개</strong></div>
             <div>서버 저장: <strong>${escapeHtml(syncLabel)}</strong></div>
           </div>
-          <p class="fp-cat-label">배치 목록</p>
+          <p class="fp-cat-label">배치 목록${layout.layerOrder?.length ? " · 맨 앞부터" : ""}</p>
           <ul class="fp-item-list">
-            ${layout.items.map((it) => `
+            ${(layout.layerOrder?.length ? layerItems(layout).reverse() : layout.items).map((it) => `
               <li>
                 <button type="button" data-fp-select-list="${escapeHtml(it.id)}">
                   <span>${it.locked ? lockIcon(true) : ""}${escapeHtml(it.name)}</span>
@@ -2910,6 +2993,7 @@
           <label for="fpItemName">이름 / 호기</label>
           <input id="fpItemName" class="fp-input" type="text" value="${escapeHtml(item.name)}" data-fp-prop="name" />
         </div>
+        ${layerControls(picked)}
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
@@ -3706,6 +3790,12 @@
           return;
         }
 
+        const layerButton = event.target.closest("[data-fp-layer]");
+        if (layerButton) {
+          changeLayer(layerButton.dataset.fpLayer);
+          return;
+        }
+
         const itemAct = event.target.closest("[data-fp-item-action]");
         if (itemAct) {
           const act = itemAct.dataset.fpItemAction;
@@ -3760,6 +3850,12 @@
       });
 
       rootEl.addEventListener("change", (event) => {
+        const overlap = event.target.closest("[data-fp-overlap]");
+        if (overlap && overlap.value) {
+          setSelection([overlap.value]);
+          renderAll();
+          return;
+        }
         const planSelect = event.target.closest("[data-fp-plan-select]");
         if (planSelect) {
           const nextKey = planSelect.value;
@@ -4284,6 +4380,8 @@
     computeZoomPan,
     computeEdgeResize,
     sanitizeLayout,
+    layerItems,
+    moveLayers,
     computeDragMove,
     computeMoveDeltaMm,
     moveItemsByDelta,
