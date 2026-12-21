@@ -103,6 +103,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 3D 앞뒤 표시 수정", items:[
+    "가벽·기둥·작업대 등 겹치는 애셋의 면별 깊이를 계산하여 회전 시 뒤에 있는 물체가 앞쪽을 잘못 가리는 현상을 개선했습니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 작업대·포장대 크기 조절 개선", items:[
     "작업대와 포장대를 길게 늘리면 박스와 지지대 개수가 자동으로 증가하며 박스의 실제 비율은 유지됩니다."
   ] },

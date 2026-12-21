@@ -184,6 +184,209 @@
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   }
 
+  // A primitive's average depth is useful within a detailed model, but
+  // cannot determine visibility where two independent objects overlap.
+  // Perspective scale is affine across a projected plane and increases
+  // toward the camera, so compare it at the actual overlapping pixels.
+  function depthFace(points) {
+    const a = points[0];
+    let b, c, area;
+    for (let i = 1; i < points.length - 1; i++) {
+      b = points[i];
+      c = points[i + 1];
+      area = screenCross2D(a, b, c);
+      if (Math.abs(area) > 0.0001) break;
+    }
+    if (!area || Math.abs(area) <= 0.0001) return null;
+    const dx = ((b.p - a.p) * (c.y - a.y) - (c.p - a.p) * (b.y - a.y)) / area;
+    const dy = ((b.x - a.x) * (c.p - a.p) - (c.x - a.x) * (b.p - a.p)) / area;
+    return {
+      points,
+      dx, dy, offset: a.p - dx * a.x - dy * a.y,
+      minX: Math.min(...points.map((p) => p.x)),
+      minY: Math.min(...points.map((p) => p.y)),
+      maxX: Math.max(...points.map((p) => p.x)),
+      maxY: Math.max(...points.map((p) => p.y)),
+      minDepth: Math.min(...points.map((p) => p.p)),
+      maxDepth: Math.max(...points.map((p) => p.p))
+    };
+  }
+
+  function clipDepthPolygon(points, distance) {
+    if (!points.length) return points;
+    const result = [];
+    let a = points[points.length - 1];
+    let da = distance(a);
+    for (const b of points) {
+      const db = distance(b);
+      if ((da >= 0) !== (db >= 0)) {
+        const t = da / (da - db);
+        result.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+      if (db >= 0) result.push(b);
+      a = b;
+      da = db;
+    }
+    return result;
+  }
+
+  function signedPolygonArea(points) {
+    return points.reduce((sum, p, i) => {
+      const next = points[(i + 1) % points.length];
+      return sum + p.x * next.y - p.y * next.x;
+    }, 0) / 2;
+  }
+
+  function faceOcclusion(subject, occluder) {
+    const padding = 1.2; // include the SVG-like ink outline around each face
+    if (occluder.maxDepth <= subject.minDepth + 0.00001
+      || subject.maxX + padding <= occluder.minX || subject.minX - padding >= occluder.maxX
+      || subject.maxY + padding <= occluder.minY || subject.minY - padding >= occluder.maxY) return [];
+
+    // Widen the subject by its outline, then restrict the cutout to
+    // the genuine foreground polygon. Otherwise hidden edges ghost through.
+    let polygon = subject.paddedPoints;
+    if (!polygon) {
+      polygon = [
+        { x: subject.minX - padding, y: subject.minY - padding },
+        { x: subject.maxX + padding, y: subject.minY - padding },
+        { x: subject.maxX + padding, y: subject.maxY + padding },
+        { x: subject.minX - padding, y: subject.maxY + padding }
+      ];
+      const points = subject.points;
+      const direction = Math.sign(signedPolygonArea(points));
+      for (let i = 0; i < points.length && polygon.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        const margin = padding * Math.hypot(b.x - a.x, b.y - a.y);
+        polygon = clipDepthPolygon(polygon, (p) => direction * screenCross2D(a, b, p) + margin);
+      }
+      subject.paddedPoints = polygon;
+      subject.paddedArea = Math.abs(signedPolygonArea(polygon));
+    }
+    const points = occluder.points;
+    const orientation = Math.sign(signedPolygonArea(points));
+    for (let i = 0; i < points.length && polygon.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      polygon = clipDepthPolygon(polygon, (p) => orientation * screenCross2D(a, b, p));
+    }
+    return clipDepthPolygon(polygon, (p) =>
+      (occluder.dx - subject.dx) * p.x + (occluder.dy - subject.dy) * p.y
+      + occluder.offset - subject.offset - 0.00001);
+  }
+
+  function primitiveDepthFaces(prim, camera) {
+    if (prim.kind === "box") {
+      const faces = prim.textures?.bottom ? FILM_FACES : BOX_FACES;
+      return faces.map((face) => face.idx.map((i) => prim.pts[i]))
+        .filter((points) => screenCross2D(...points) * (prim.xf?.mirrored ? -1 : 1) > 0)
+        .map(depthFace).filter(Boolean);
+    }
+    if (prim.kind === "cylinder") {
+      const points = [...prim.pA, ...prim.pB];
+      const center = {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+        p: points.reduce((sum, p) => sum + p.p, 0) / points.length
+      };
+      const faces = [prim.pA, prim.pB];
+      for (let i = 0; i < prim.pA.length; i++) {
+        const j = (i + 1) % prim.pA.length;
+        faces.push([prim.pA[i], prim.pA[j], prim.pB[j], prim.pB[i]]);
+      }
+      return faces.map(depthFace).filter((face) => face
+        && face.dx * center.x + face.dy * center.y + face.offset > center.p);
+    }
+    // Approximate only the visible strokes of hoses and handwheels; their
+    // empty interior must never hide a wall or a nearby machine.
+    const faces = [];
+    const radius = prim.kind === "tube"
+      ? clamp(prim.radiusPx * 2 * camera.zoom, prim.fine ? 0.55 : 1.5, 22) / 2
+      : clamp(prim.rimPx * camera.zoom, 1.4, 5) / 2;
+    const segment = (a, b, r = radius) => {
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!length) return;
+      const nx = -(b.y - a.y) * r / length, ny = (b.x - a.x) * r / length;
+      const face = depthFace([
+        { x: a.x + nx, y: a.y + ny, p: a.p },
+        { x: b.x + nx, y: b.y + ny, p: b.p },
+        { x: b.x - nx, y: b.y - ny, p: b.p },
+        { x: a.x - nx, y: a.y - ny, p: a.p }
+      ]);
+      if (face) faces.push(face);
+    };
+    if (prim.kind === "wheel" && prim.fill) {
+      const face = depthFace(prim.pts);
+      if (face) faces.push(face);
+    }
+    for (let i = 1; i < prim.pts.length; i++) segment(prim.pts[i - 1], prim.pts[i]);
+    if (prim.kind === "wheel") {
+      segment(prim.pts.at(-1), prim.pts[0]);
+      for (let spoke = 0; spoke < prim.spokes; spoke++) {
+        const index = Math.floor(spoke / prim.spokes * (prim.pts.length - 1));
+        segment(prim.center, prim.pts[index], clamp(prim.rimPx * 0.65 * camera.zoom, 1, 3) / 2);
+      }
+    }
+    return faces;
+  }
+
+  // Screen tiles keep depth comparisons local even in a densely populated
+  // factory. Existing per-model layer order is retained within each asset.
+  function createOcclusionPass(camera, width, height) {
+    const tiles = new Map();
+    const tileSize = 24;
+    function tileKeys(face) {
+      const keys = [];
+      const x0 = Math.max(0, Math.floor((face.minX - 1.2) / tileSize));
+      const y0 = Math.max(0, Math.floor((face.minY - 1.2) / tileSize));
+      const x1 = Math.min(Math.ceil(width / tileSize), Math.floor((face.maxX + 1.2) / tileSize));
+      const y1 = Math.min(Math.ceil(height / tileSize), Math.floor((face.maxY + 1.2) / tileSize));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) keys.push(`${x},${y}`);
+      }
+      return keys;
+    }
+    function masksFor(prim) {
+      const masks = [];
+      const faces = primitiveDepthFaces(prim, camera);
+      let hiddenFaces = 0;
+      for (const face of faces) {
+        const keys = tileKeys(face);
+        const candidates = new Set();
+        for (const key of keys) {
+          for (const [itemId, surfaces] of tiles.get(key) || []) {
+            if (itemId === prim.itemId) continue;
+            for (const other of surfaces) candidates.add(other);
+          }
+        }
+        const faceMasks = [];
+        for (const other of candidates) {
+          const mask = faceOcclusion(face, other);
+          const area = mask.length >= 3 ? Math.abs(signedPolygonArea(mask)) : 0;
+          if (area < 0.005) continue;
+          if (area >= face.paddedArea - 0.0001) {
+            hiddenFaces++;
+            faceMasks.length = 0;
+            faceMasks.push(mask);
+            break;
+          }
+          faceMasks.push(mask);
+        }
+        masks.push(...faceMasks);
+        if ((prim.alpha ?? 1) >= 0.99) {
+          for (const key of keys) {
+            if (!tiles.has(key)) tiles.set(key, new Map());
+            const tile = tiles.get(key);
+            if (!tile.has(prim.itemId)) tile.set(prim.itemId, []);
+            tile.get(prim.itemId).push(face);
+          }
+        }
+      }
+      masks.hidden = faces.length > 0 && hiddenFaces === faces.length;
+      return masks;
+    }
+    return masksFor;
+  }
+
   const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
   const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
   const ZONE_BG_TAG_RE = /\s*\[\[bg:(show|hide)\]\]\s*/i;
@@ -3960,6 +4163,7 @@
 
       // 5. All 3D primitives back-to-front + track screen bounding boxes per item for hit-testing
       const boundsById = new Map();
+      const occlusionMasks = createOcclusionPass(camera, cssW, cssH);
       function expandBounds(id, pts, depth) {
         let b = boundsById.get(id);
         if (!b) {
@@ -3976,20 +4180,36 @@
       }
 
       for (const prim of primitives) {
+        const masks = occlusionMasks(prim);
+        const clipped = masks.length && !masks.hidden;
+        if (clipped) {
+          ctx.save();
+          // Each hole is clipped independently so overlapping occluders
+          // cannot accidentally reveal a previously hidden surface.
+          for (const polygon of masks) {
+            ctx.beginPath();
+            ctx.rect(-2, -2, cssW + 4, cssH + 4);
+            ctx.moveTo(polygon[0].x, polygon[0].y);
+            for (let i = 1; i < polygon.length; i++) ctx.lineTo(polygon[i].x, polygon[i].y);
+            ctx.closePath();
+            ctx.clip("evenodd");
+          }
+        }
         if (prim.kind === "box") {
-          drawBoxPrimitive(ctx, prim, camera);
+          if (!masks.hidden) drawBoxPrimitive(ctx, prim, camera);
           expandBounds(prim.itemId, prim.pts, prim.sortKey);
         } else if (prim.kind === "cylinder") {
-          drawCylinderPrimitive(ctx, prim, camera);
+          if (!masks.hidden) drawCylinderPrimitive(ctx, prim, camera);
           expandBounds(prim.itemId, prim.pA, prim.sortKey);
           expandBounds(prim.itemId, prim.pB, prim.sortKey);
         } else if (prim.kind === "tube") {
-          drawTubePrimitive(ctx, prim, camera);
+          if (!masks.hidden) drawTubePrimitive(ctx, prim, camera);
           expandBounds(prim.itemId, prim.pts, prim.sortKey);
         } else if (prim.kind === "wheel") {
-          drawWheelPrimitive(ctx, prim, camera);
+          if (!masks.hidden) drawWheelPrimitive(ctx, prim, camera);
           expandBounds(prim.itemId, prim.pts, prim.sortKey);
         }
+        if (clipped) ctx.restore();
       }
 
       // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
@@ -4071,6 +4291,7 @@
   global.SeungjinFloorPlan3D = {
     createCamera,
     buildSceneGeometry,
+    createOcclusionPass,
     createRenderer
   };
 })(typeof window !== "undefined" ? window : globalThis);
