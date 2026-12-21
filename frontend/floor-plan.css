@@ -1775,19 +1775,31 @@
 
 .fp-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Leave space for five-digit dimensions and coordinates beside the spinner. */
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(60px, .85fr);
   gap: 6px;
 }
 
+.fp-grid-3 .fp-input {
+  min-width: 0;
+  padding-inline: 6px;
+}
+
 .fp-step-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   margin-top: 4px;
 }
 
 .fp-step-row button {
-  flex: 1;
-  height: 24px;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  white-space: nowrap;
+  line-height: 1;
   border: 0;
   border-radius: 6px;
   background: var(--ux-surface-2);
@@ -1811,6 +1823,15 @@
 
 .fp-move-head label {
   margin: 0;
+}
+
+.fp-move-head + .fp-layer-buttons,
+.fp-move-head + .fp-move-row {
+  margin-top: 5px;
+}
+
+.fp-summary-box + .fp-layers {
+  margin-top: 10px;
 }
 
 .fp-move-mode {
@@ -1884,9 +1905,19 @@
 
 .fp-zone-size {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 60px;
   align-items: center;
   gap: 6px;
+}
+
+.fp-zone-position + label,
+.fp-zone-size + label {
+  margin-top: 8px;
+}
+
+.fp-zone-size .fp-btn {
+  height: 34px;
+  padding-inline: 4px;
 }
 
 .fp-move-row {
@@ -1944,6 +1975,11 @@
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--ux-line);
+}
+
+.fp-inspector-actions .fp-btn {
+  padding-inline: 5px;
+  white-space: nowrap;
 }
 
 .fp-summary-box {
