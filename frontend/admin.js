@@ -100,6 +100,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 애셋 겹침 순서 조절", items:[
+    "2D 평면에서 애셋을 앞뒤로 옮기거나 겹친 항목을 골라 선택할 수 있습니다. 저장한 순서는 인쇄에도 적용됩니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 테이프 두께 설정", items:[
     "작업대기·작업완료·구획의 테이프 두께를 mm 단위로 조절하거나 자동으로 되돌릴 수 있습니다. 2D·3D·인쇄에 함께 적용됩니다."
   ] },

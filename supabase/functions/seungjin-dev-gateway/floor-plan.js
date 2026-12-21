@@ -124,7 +124,16 @@ export function normalizeFloorPlanLayout(value) {
     };
   });
 
-  return name ? { name, cols, rows, items } : { cols, rows, items };
+  const layout = name ? { name, cols, rows, items } : { cols, rows, items };
+  if (items.length && Array.isArray(value.layerOrder) && value.layerOrder.length) {
+    const order = [];
+    for (const id of value.layerOrder) {
+      if (seenIds.delete(id)) order.push(id);
+    }
+    // Ignore deleted/duplicate IDs and place new items above existing ones.
+    layout.layerOrder = order.concat([...seenIds]);
+  }
+  return layout;
 }
 
 export async function listFloorPlans(databaseRequest) {
