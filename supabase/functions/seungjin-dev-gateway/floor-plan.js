@@ -81,6 +81,7 @@ export function normalizeFloorPlanLayout(value) {
     const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 300) : "";
     const tapedZone = TAPED_ZONE_TYPES.has(type);
     const labelSize = Number(raw.labelSize);
+    const tapeWidthMm = Number(raw.tapeWidthMm);
 
     const angle = (clampNumber(raw.angle ?? 0, -360, 360, "회전 각도") + 360) % 360;
     // Only the short side of a partition can be thinner than 150 mm.
@@ -112,6 +113,8 @@ export function normalizeFloorPlanLayout(value) {
       color,
       shape,
       note,
+      ...(tapedZone && Number.isFinite(tapeWidthMm) && tapeWidthMm > 0
+        ? { tapeWidthMm: Math.max(1, Math.min(Math.floor((Math.min(w, h) - 1) / 2), Math.round(tapeWidthMm))) } : {}),
       ...(tapedZone && ZONE_LABEL_POSITIONS.has(raw.labelPosition) ? { labelPosition: raw.labelPosition } : {}),
       ...(tapedZone && Number.isFinite(labelSize) && labelSize > 0
         ? { labelSize: Math.max(25, Math.min(200, Math.round(labelSize))) } : {}),

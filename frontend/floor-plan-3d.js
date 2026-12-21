@@ -3318,9 +3318,11 @@
         // Industrial floor-taping zone: solid colored tape (작업대기/작업완료) or black-yellow hazard tape (구획)
         // with a perspective-projected floor label on the selected edge or center.
         const isHazard = item.type === "hazard_zone";
-        const tapeW = clamp(Math.min(w, h) * 0.085, 70, 110);
-        const align = readZoneLabelAlign(item);
         const fp = global.SeungjinFloorPlan;
+        const defaultTapeW = clamp(Math.min(w, h) * 0.085, 70, 110);
+        const tapeMm = fp.getTapeWidth(item);
+        const tapeW = tapeMm ?? defaultTapeW;
+        const align = readZoneLabelAlign(item);
         const position = fp.explicitZoneLabelPosition(item);
         const sizeScale = fp.getZoneLabelSize(item) / 100;
         const projQuad = (x0, y0, qw, qh, zMm = 3) => [
@@ -3374,12 +3376,12 @@
 
         // Follow the chosen edge and turn the lettering toward the camera.
         const labelText = String(item.name || "").trim();
-        const badgeH = clamp(tapeW * 2.85, 240, 320) * sizeScale;
+        const badgeH = clamp(defaultTapeW * 2.85, 240, 320) * sizeScale;
         const placement = position && fp.zoneLabelAnchor(position, w, h, tapeW / 2);
         const vertical = placement?.vertical === true;
         const span = vertical ? h : w;
         const estTextW = Math.max(540, labelText.length * 200 + 230);
-        const maxBadgeW = Math.max(320, span - tapeW * 1.4);
+        const maxBadgeW = Math.max(320, span - defaultTapeW * 1.4);
         const badgeW = Math.min(estTextW, maxBadgeW) * sizeScale;
         const minX = tapeW + badgeW / 2 + 16;
         const maxX = Math.max(minX, w - tapeW - badgeW / 2 - 16);
@@ -3389,7 +3391,7 @@
             ? maxX
             : w / 2;
         const anchorX = placement?.x ?? legacyX;
-        const labelY = placement?.y ?? h - tapeW * 0.15;
+        const labelY = placement?.y ?? h - tapeW * (tapeMm ? 0.5 : 0.15);
         const u = vertical ? [0, -100] : [100, 0];
         const v = vertical ? [100, 0] : [0, 100];
         // The five edge choices refer to the displayed rectangle as in 2D

@@ -82,6 +82,18 @@
     return clamp(Number.isFinite(size) && size > 0 ? Math.round(size) : 100, ZONE_LABEL_MIN_SIZE, ZONE_LABEL_MAX_SIZE);
   }
 
+  // Leave at least 1 mm between opposite strips. Missing width keeps the
+  // original view-specific defaults on plans created before this control.
+  function maxTapeWidth(item) {
+    return Math.max(1, Math.floor((Math.min(item.w, item.h) - 1) / 2));
+  }
+
+  function getTapeWidth(item) {
+    const mm = Number(item?.tapeWidthMm);
+    return isTapedZone(item) && Number.isFinite(mm) && mm > 0
+      ? clamp(Math.round(mm), 1, maxTapeWidth(item)) : undefined;
+  }
+
   function zoneLabelAnchor(position, w, h, inset) {
     return {
       x: position === "left" ? inset : position === "right" ? w - inset : w / 2,
@@ -640,7 +652,8 @@
         const position = explicitZoneLabelPosition(item);
         const scale = getZoneLabelSize(item) / 100;
         const showBg = getZoneShowBg(item);
-        const tapeStrokeW = clamp(Math.min(w, h) * 0.08, 4.5, 7);
+        const tapeMm = getTapeWidth(item);
+        const tapeStrokeW = tapeMm ? toPx(tapeMm) : clamp(Math.min(w, h) * 0.08, 4.5, 7);
         const fill = !showBg ? "none" : (isHazard ? "rgba(250, 204, 21, 0.14)" : hexToRgba(c, 0.10));
         const strokeAttr = isHazard ? 'url(#fpHazardTape)' : escapeHtml(c);
         const anchorMap = { left: "start", center: "middle", right: "end" };
@@ -659,7 +672,7 @@
         </g>` : `<rect x="${pillX.toFixed(1)}" y="${(labelY - badgeH / 2).toFixed(1)}" width="${textLen.toFixed(1)}" height="${badgeH.toFixed(1)}" rx="${3 * scale}" fill="${pillFill}" stroke="${pillStroke}" stroke-width="${scale}" />
           <text x="${textX.toFixed(1)}" y="${labelY.toFixed(1)}" dominant-baseline="central" text-anchor="${anchorMap[align]}" font-size="${9.5 * scale}" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>`;
         return `<g${rotAttr}>
-          <rect x="${(x + tapeStrokeW / 2).toFixed(1)}" y="${(y + tapeStrokeW / 2).toFixed(1)}" width="${Math.max(4, w - tapeStrokeW).toFixed(1)}" height="${Math.max(4, h - tapeStrokeW).toFixed(1)}" rx="2" fill="${fill}" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(1)}" />
+          <rect x="${(x + tapeStrokeW / 2).toFixed(1)}" y="${(y + tapeStrokeW / 2).toFixed(1)}" width="${Math.max(4, w - tapeStrokeW).toFixed(1)}" height="${Math.max(4, h - tapeStrokeW).toFixed(1)}" rx="2" fill="${fill}" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(tapeMm ? 3 : 1)}" />
           ${nameTag}
         </g>`;
       }
@@ -1521,6 +1534,8 @@
           labelSize: isTapedZone(item?.type) ? getZoneLabelSize(item) : undefined,
           showBg: hasBgToggle(item) ? getZoneShowBg(item) : undefined
         };
+        const tapeMm = getTapeWidth({ ...next, tapeWidthMm: item?.tapeWidthMm });
+        if (tapeMm) next.tapeWidthMm = tapeMm;
         if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
         return next;
       })
@@ -2666,7 +2681,7 @@
       }
 
       renderer3d = null;
-      const itemsHtml = layout.items.map((item) => {
+      const itemsHtml = layout.items.map((item, index) => {
         const { left, top } = canvasPosition(item, BASE_CELL_PX);
         const w = displaySize(item, "w", mmToPx(item.w), 8);
         const h = displaySize(item, "h", mmToPx(item.h), 8);
@@ -2689,7 +2704,10 @@
           ? `<span class="fp-flip-badge" aria-hidden="true" title="${item.flipX && item.flipY ? "좌우·상하 반전" : item.flipX ? "좌우 반전" : "상하 반전"}">${item.flipX ? "↔" : ""}${item.flipY ? "↕" : ""}</span>`
           : "";
         const zoneAlign = tapedZone ? getZoneLabelAlign(item) : "";
-        const zonePosition = tapedZone ? explicitZoneLabelPosition(item) : undefined;
+        const tapeMm = getTapeWidth(item);
+        const zonePosition = tapedZone ? explicitZoneLabelPosition(item)
+          ?? (tapeMm && zoneAlign === "center" ? "bottom" : undefined) : undefined;
+        const hazard = item.type === "hazard_zone";
         const bgToggle = hasBgToggle(item);
         const showBg = bgToggle ? getZoneShowBg(item) : true;
         return `
@@ -2703,6 +2721,7 @@
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             ${tapedZone ? `data-taped-zone="true" data-label-align="${zoneAlign}"` : ""}
             ${zonePosition ? `data-label-position="${zonePosition}"` : ""}
+            ${tapeMm ? 'data-custom-tape' : ""}
             ${bgToggle ? `data-show-bg="${showBg ? "true" : "false"}"` : ""}
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
@@ -2710,7 +2729,7 @@
             title="${escapeHtml(item.name)} (${dimLabel}mm)"
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.flipX ? ", 좌우 반전" : ""}${item.flipY ? ", 상하 반전" : ""}${item.locked ? ", 잠김" : ""}"
-            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}"
+            style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}${tapeMm ? `--fp-tape-width:${mmToPx(tapeMm)}px;` : ""}"
           >
             ${item.type === "swing_door" ? `
               <svg class="fp-door" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -2718,6 +2737,12 @@
                 <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>` : `
+              ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
+                ${hazard ? `<defs><pattern id="fp-tape-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="12" height="12" fill="#18181b"/><rect width="6" height="12" fill="#facc15"/>
+                </pattern></defs>` : ""}
+                <rect width="100%" height="100%" fill="none" stroke="${hazard ? `url(#fp-tape-${index})` : "var(--c)"}" />
+              </svg>` : ""}
               <span class="fp-item-label"${!tapedZone && lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
                 <span class="fp-item-name">${escapeHtml(item.name)}</span>
                 <span class="fp-item-dim"${!tapedZone && lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
@@ -2948,6 +2973,11 @@
             <input id="fpZoneLabelSize" class="fp-input" type="number" min="${ZONE_LABEL_MIN_SIZE}" max="${ZONE_LABEL_MAX_SIZE}" step="5" value="${getZoneLabelSize(item)}" data-fp-prop="labelSize" />
             <button type="button" class="fp-btn" data-fp-zone-size-reset>100%</button>
           </div>
+          <label for="fpTapeWidth">테이프 두께 (mm)</label>
+          <div class="fp-zone-size">
+            <input id="fpTapeWidth" class="fp-input" type="number" min="1" max="${maxTapeWidth(item)}" step="1" placeholder="자동" value="${getTapeWidth(item) ?? ""}" data-fp-prop="tapeWidthMm" />
+            <button type="button" class="fp-btn" data-fp-tape-reset>자동</button>
+          </div>
         </div>` : ""}
         ${hasBgToggle(item) ? `
         <div class="fp-form-group">
@@ -3076,11 +3106,25 @@
       setStatus(targets.length === 1 ? `${targets[0].name} · ${label}` : `선택 항목 ${targets.length}개 ${label}`);
     }
 
+    function setTapeWidth(item, value) {
+      if (!item || item.locked || !isTapedZone(item)) return;
+      const width = value === "" ? undefined : clamp(Math.round(Number(value) || 0), 1, maxTapeWidth(item));
+      if (width !== getTapeWidth(item)) {
+        pushHistory();
+        if (width === undefined) delete item.tapeWidthMm;
+        else item.tapeWidthMm = width;
+        markDirty();
+      }
+      renderAll();
+      setStatus(`${item.name} 테이프 두께 · ${width ? width + " mm" : "자동"}`);
+    }
+
     function changeSize(item, key, value) {
       const next = { ...item, [key]: Math.max(minimumSize(item, key), value) };
       if (place(next, layout.cols * GRID_MM, layout.rows * GRID_MM)) {
         pushHistory();
         Object.assign(item, next);
+        if (item.tapeWidthMm) item.tapeWidthMm = getTapeWidth(item);
         markDirty();
       } else {
         setStatus("애셋이 도면보다 큽니다. 치수나 회전 각도를 조정하세요.");
@@ -3505,6 +3549,11 @@
           return;
         }
 
+        if (event.target.closest("[data-fp-tape-reset]")) {
+          setTapeWidth(selectedItem(), "");
+          return;
+        }
+
         if (event.target.closest("[data-fp-zone-size-reset]")) {
           const item = selectedItem();
           if (!item || item.locked || !isTapedZone(item) || getZoneLabelSize(item) === 100) return;
@@ -3778,6 +3827,7 @@
           const num = Math.round(Number(propInput.value) || 0);
           if (key === "angle") return rotateSelected(num);
           if (key === "w" || key === "h") return changeSize(item, key, num);
+          if (key === "tapeWidthMm") return setTapeWidth(item, propInput.value);
           if (key === "labelSize") {
             if (!isTapedZone(item)) return;
             const size = clamp(num, ZONE_LABEL_MIN_SIZE, ZONE_LABEL_MAX_SIZE);
@@ -3971,6 +4021,10 @@
             Object.assign(item, next);
             el.style.width = `${displaySize(item, "w", mmToPx(item.w), 8)}px`;
             el.style.height = `${displaySize(item, "h", mmToPx(item.h), 8)}px`;
+            if (original.tapeWidthMm) {
+              item.tapeWidthMm = Math.min(original.tapeWidthMm, maxTapeWidth(item));
+              el.style.setProperty("--fp-tape-width", `${mmToPx(item.tapeWidthMm)}px`);
+            }
             const dim = el.querySelector(".fp-item-dim");
             if (dim) dim.textContent = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
             el.title = `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`;
@@ -4213,6 +4267,7 @@
     explicitZoneLabelPosition,
     getZoneLabelPosition,
     getZoneLabelSize,
+    getTapeWidth,
     zoneLabelAnchor,
     getZoneShowBg,
     cleanZoneNote,
