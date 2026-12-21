@@ -1976,6 +1976,17 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   assert.match(printHtml, /text-anchor="end"[^>]*>구획/);
 });
 
+test("2D 네임택은 글꼴 기준선을 고정하고 배경과 글자를 함께 축소한다", () => {
+  const rules = fpCss.slice(fpCss.indexOf('.fp-item[data-taped-zone="true"] .fp-item-label {'),
+    fpCss.indexOf('.fp-item[data-shape="entry"] {'));
+  const name = rules.match(/\.fp-item-name\s*\{([^}]+)\}/)?.[1] || "";
+  assert.match(name, /font-size:\s*40px;/);
+  assert.doesNotMatch(name, /--fp-zone-label-scale/);
+  assert.match(rules, /--tag-scale:\s*calc\(var\(--fp-zone-label-scale, 1\) \/ 4\)/);
+  assert.match(rules, /transform:\s*translate\(-50%, -50%\) scale\(var\(--tag-scale\)\)/);
+  assert.equal(rules.match(/rotate\(-90deg\) scale\(var\(--tag-scale\)\)/g)?.length, 2);
+});
+
 test("세 테이핑 영역의 네임택 위치 5가지와 크기는 저장·재열기·3D·인쇄에 반영된다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);

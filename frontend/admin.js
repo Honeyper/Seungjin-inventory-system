@@ -100,6 +100,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 네임택 글자 정렬 수정", items:[
+    "2D 도면에서 작업대기·작업완료·구획 네임택을 줄여도 글자가 배경의 위아래 가운데에 오도록 수정했습니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 3D 조작 성능 개선", items:[
     "모델과 그림자의 해상도를 유지하면서 화면 이동 시 그려 둔 장면을 재사용하고 회전·확대 시 불필요한 가림 계산을 줄였습니다."
   ] },
