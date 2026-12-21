@@ -5,6 +5,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const PLAN_KEY_PATTERN = /^[a-z0-9_-]{1,40}$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 const ALLOWED_SHAPES = new Set(["machine", "room", "wall", "pillar", "zone", "entry"]);
+const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+const ZONE_LABEL_POSITIONS = new Set(["top", "bottom", "left", "right", "center"]);
 
 function normalizePlanKey(value) {
   const key = typeof value === "string" && value.trim() ? value.trim() : "main";
@@ -77,6 +79,8 @@ export function normalizeFloorPlanLayout(value) {
       ? raw.color.trim()
       : "#2563EB";
     const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 300) : "";
+    const tapedZone = TAPED_ZONE_TYPES.has(type);
+    const labelSize = Number(raw.labelSize);
 
     const angle = (clampNumber(raw.angle ?? 0, -360, 360, "회전 각도") + 360) % 360;
     // Only the short side of a partition can be thinner than 150 mm.
@@ -108,6 +112,9 @@ export function normalizeFloorPlanLayout(value) {
       color,
       shape,
       note,
+      ...(tapedZone && ZONE_LABEL_POSITIONS.has(raw.labelPosition) ? { labelPosition: raw.labelPosition } : {}),
+      ...(tapedZone && Number.isFinite(labelSize) && labelSize > 0
+        ? { labelSize: Math.max(25, Math.min(200, Math.round(labelSize))) } : {}),
       locked: raw.locked === true,
       flipX: raw.flipX === true,
       flipY: raw.flipY === true

@@ -30,6 +30,9 @@
   const BG_TOGGLE_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone", "shipping_zone", "custom_zone"]);
   const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
   const ZONE_BG_TAG_RE = /\s*\[\[bg:(show|hide)\]\]\s*/i;
+  const ZONE_LABEL_POSITIONS = { top: "상단", bottom: "하단", left: "좌측", right: "우측", center: "센터" };
+  const ZONE_LABEL_MIN_SIZE = 25;
+  const ZONE_LABEL_MAX_SIZE = 200;
 
   function isTapedZone(itemOrType) {
     const type = typeof itemOrType === "string" ? itemOrType : itemOrType?.type;
@@ -60,6 +63,31 @@
     const match = ZONE_ALIGN_TAG_RE.exec(String(item?.note || ""));
     if (match) return match[1].toLowerCase();
     return "center";
+  }
+
+  function explicitZoneLabelPosition(item) {
+    const position = item?.labelPosition;
+    return Object.hasOwn(ZONE_LABEL_POSITIONS, position) ? position : undefined;
+  }
+
+  function getZoneLabelPosition(item) {
+    const explicit = explicitZoneLabelPosition(item);
+    if (explicit) return explicit;
+    const legacy = getZoneLabelAlign(item);
+    return legacy === "left" ? "bottom-left" : legacy === "right" ? "bottom-right" : "bottom";
+  }
+
+  function getZoneLabelSize(item) {
+    const size = Number(item?.labelSize);
+    return clamp(Number.isFinite(size) && size > 0 ? Math.round(size) : 100, ZONE_LABEL_MIN_SIZE, ZONE_LABEL_MAX_SIZE);
+  }
+
+  function zoneLabelAnchor(position, w, h, inset) {
+    return {
+      x: position === "left" ? inset : position === "right" ? w - inset : w / 2,
+      y: position === "top" ? inset : position === "bottom" ? h - inset : h / 2,
+      vertical: position === "left" || position === "right"
+    };
   }
 
   function cleanZoneNote(note) {
@@ -609,6 +637,8 @@
       if (isTapedZone(item)) {
         const isHazard = item.type === "hazard_zone";
         const align = getZoneLabelAlign(item);
+        const position = explicitZoneLabelPosition(item);
+        const scale = getZoneLabelSize(item) / 100;
         const showBg = getZoneShowBg(item);
         const tapeStrokeW = clamp(Math.min(w, h) * 0.08, 4.5, 7);
         const fill = !showBg ? "none" : (isHazard ? "rgba(250, 204, 21, 0.14)" : hexToRgba(c, 0.10));
@@ -616,15 +646,21 @@
         const anchorMap = { left: "start", center: "middle", right: "end" };
         const textX = align === "left" ? x + tapeStrokeW + 6 : align === "right" ? x + w - tapeStrokeW - 6 : cx;
         const labelY = y + h - tapeStrokeW / 2;
-        const textLen = Math.max(26, item.name.length * 8.5 + 12);
+        const textLen = Math.max(26, item.name.length * 8.5 + 12) * scale;
         const pillX = align === "left" ? textX - 4 : align === "right" ? textX - textLen + 4 : textX - textLen / 2;
         const pillFill = isHazard ? "#18181b" : escapeHtml(c);
         const pillStroke = isHazard ? "#facc15" : "#ffffff";
         const pillText = isHazard ? "#facc15" : "#ffffff";
+        const badgeH = 16 * scale;
+        const anchor = position && zoneLabelAnchor(position, w, h, tapeStrokeW / 2);
+        const nameTag = anchor ? `<g transform="translate(${(x + anchor.x).toFixed(1)} ${(y + anchor.y).toFixed(1)})${anchor.vertical ? " rotate(-90)" : ""}">
+          <rect x="${(-textLen / 2).toFixed(1)}" y="${(-badgeH / 2).toFixed(1)}" width="${textLen.toFixed(1)}" height="${badgeH.toFixed(1)}" rx="${3 * scale}" fill="${pillFill}" stroke="${pillStroke}" stroke-width="${scale}" />
+          <text x="0" y="0" dominant-baseline="central" text-anchor="middle" font-size="${9.5 * scale}" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>
+        </g>` : `<rect x="${pillX.toFixed(1)}" y="${(labelY - badgeH / 2).toFixed(1)}" width="${textLen.toFixed(1)}" height="${badgeH.toFixed(1)}" rx="${3 * scale}" fill="${pillFill}" stroke="${pillStroke}" stroke-width="${scale}" />
+          <text x="${textX.toFixed(1)}" y="${labelY.toFixed(1)}" dominant-baseline="central" text-anchor="${anchorMap[align]}" font-size="${9.5 * scale}" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>`;
         return `<g${rotAttr}>
           <rect x="${(x + tapeStrokeW / 2).toFixed(1)}" y="${(y + tapeStrokeW / 2).toFixed(1)}" width="${Math.max(4, w - tapeStrokeW).toFixed(1)}" height="${Math.max(4, h - tapeStrokeW).toFixed(1)}" rx="2" fill="${fill}" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(1)}" />
-          <rect x="${pillX.toFixed(1)}" y="${(labelY - 8).toFixed(1)}" width="${textLen.toFixed(1)}" height="16" rx="3" fill="${pillFill}" stroke="${pillStroke}" stroke-width="1" />
-          <text x="${textX.toFixed(1)}" y="${labelY.toFixed(1)}" dominant-baseline="central" text-anchor="${anchorMap[align]}" font-size="9.5" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>
+          ${nameTag}
         </g>`;
       }
 
@@ -1481,6 +1517,8 @@
           flipX: item?.flipX === true,
           flipY: item?.flipY === true,
           labelAlign: isTapedZone(item?.type) ? getZoneLabelAlign(item) : undefined,
+          labelPosition: isTapedZone(item?.type) ? explicitZoneLabelPosition(item) : undefined,
+          labelSize: isTapedZone(item?.type) ? getZoneLabelSize(item) : undefined,
           showBg: hasBgToggle(item) ? getZoneShowBg(item) : undefined
         };
         if (!place(next, floorW, floorH)) throw new Error("도면 크기를 초과하는 애셋이 있습니다.");
@@ -2638,18 +2676,19 @@
         const lockY = top + h / 2 + (w / 2 + margin) * Math.sin(rad) - (h / 2 + margin) * Math.cos(rad);
         const isSel = selectedIds.has(item.id);
         const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
-        const lbl = item.type === "swing_door" ? null : computeItemLabelLayout(item, BASE_CELL_PX);
+        const tapedZone = isTapedZone(item);
+        const lbl = item.type === "swing_door" || tapedZone ? null : computeItemLabelLayout(item, BASE_CELL_PX);
         const labelClasses = lbl
           ? `${lbl.compact ? " is-label-compact" : ""}${lbl.wrap ? " is-label-wrap" : ""}`
           : "";
-        const labelVars = lbl
+        const labelVars = tapedZone ? `--fp-zone-label-scale:${getZoneLabelSize(item) / 100};` : lbl
           ? `--fp-avail-h:${Math.round(lbl.availH)}px;--lbl-name-size:${lbl.nameSize}px;--lbl-dim-size:${lbl.dimSize}px;`
           : "";
         const flipBadge = item.type !== "swing_door" && (item.flipX || item.flipY)
           ? `<span class="fp-flip-badge" aria-hidden="true" title="${item.flipX && item.flipY ? "좌우·상하 반전" : item.flipX ? "좌우 반전" : "상하 반전"}">${item.flipX ? "↔" : ""}${item.flipY ? "↕" : ""}</span>`
           : "";
-        const tapedZone = isTapedZone(item);
         const zoneAlign = tapedZone ? getZoneLabelAlign(item) : "";
+        const zonePosition = tapedZone ? explicitZoneLabelPosition(item) : undefined;
         const bgToggle = hasBgToggle(item);
         const showBg = bgToggle ? getZoneShowBg(item) : true;
         return `
@@ -2662,6 +2701,7 @@
             ${thicknessAxis(item) ? `data-thickness="${thicknessAxis(item)}"` : ""}
             data-shape="${item.type === "swing_door" ? "door" : escapeHtml(item.shape || "machine")}"
             ${tapedZone ? `data-taped-zone="true" data-label-align="${zoneAlign}"` : ""}
+            ${zonePosition ? `data-label-position="${zonePosition}"` : ""}
             ${bgToggle ? `data-show-bg="${showBg ? "true" : "false"}"` : ""}
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
@@ -2897,13 +2937,15 @@
         </form>
         ${isTapedZone(item) ? `
         <div class="fp-form-group">
-          <div class="fp-move-head">
-            <label>테이핑 이름 위치</label>
-            <div class="fp-move-mode" role="group" aria-label="테이핑 이름 위치">
-              <button type="button" data-fp-zone-align="left" aria-pressed="${getZoneLabelAlign(item) === "left"}">좌측끝</button>
-              <button type="button" data-fp-zone-align="center" aria-pressed="${getZoneLabelAlign(item) === "center"}">중간</button>
-              <button type="button" data-fp-zone-align="right" aria-pressed="${getZoneLabelAlign(item) === "right"}">우측끝</button>
-            </div>
+          <label>네임택 위치</label>
+          <div class="fp-move-mode fp-zone-position" role="group" aria-label="네임택 위치">
+            ${Object.entries(ZONE_LABEL_POSITIONS).map(([position, label]) => `
+              <button type="button" data-fp-zone-position="${position}" aria-pressed="${getZoneLabelPosition(item) === position || (position === "bottom" && getZoneLabelPosition(item).startsWith("bottom-"))}">${label}</button>`).join("")}
+          </div>
+          <label for="fpZoneLabelSize">네임택 크기 (%)</label>
+          <div class="fp-zone-size">
+            <input id="fpZoneLabelSize" class="fp-input" type="number" min="${ZONE_LABEL_MIN_SIZE}" max="${ZONE_LABEL_MAX_SIZE}" step="5" value="${getZoneLabelSize(item)}" data-fp-prop="labelSize" />
+            <button type="button" class="fp-btn" data-fp-zone-size-reset>100%</button>
           </div>
         </div>` : ""}
         ${hasBgToggle(item) ? `
@@ -3448,20 +3490,28 @@
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
-        const zoneAlignBtn = event.target.closest("[data-fp-zone-align]");
-        if (zoneAlignBtn) {
+        const zonePositionBtn = event.target.closest("[data-fp-zone-position]");
+        if (zonePositionBtn) {
           const item = selectedItem();
           if (!item || item.locked || !isTapedZone(item)) return;
-          const nextAlign = zoneAlignBtn.dataset.fpZoneAlign;
-          if (!["left", "center", "right"].includes(nextAlign)) return;
-          if (getZoneLabelAlign(item) === nextAlign) return;
+          const position = zonePositionBtn.dataset.fpZonePosition;
+          if (!Object.hasOwn(ZONE_LABEL_POSITIONS, position) || explicitZoneLabelPosition(item) === position) return;
           pushHistory();
-          item.labelAlign = nextAlign;
-          item.note = encodeZoneNote(item.note, nextAlign, getZoneShowBg(item), item);
+          item.labelPosition = position;
           markDirty();
           renderAll();
-          const labels = { left: "좌측끝", center: "중간", right: "우측끝" };
-          setStatus(`${item.name} 테이핑 이름 위치를 '${labels[nextAlign]}'으로 변경했습니다.`);
+          setStatus(`${item.name} 네임택 위치 · ${ZONE_LABEL_POSITIONS[position]}`);
+          return;
+        }
+
+        if (event.target.closest("[data-fp-zone-size-reset]")) {
+          const item = selectedItem();
+          if (!item || item.locked || !isTapedZone(item) || getZoneLabelSize(item) === 100) return;
+          pushHistory();
+          item.labelSize = 100;
+          markDirty();
+          renderAll();
+          setStatus(`${item.name} 네임택 크기 · 100%`);
           return;
         }
 
@@ -3727,6 +3777,18 @@
           const num = Math.round(Number(propInput.value) || 0);
           if (key === "angle") return rotateSelected(num);
           if (key === "w" || key === "h") return changeSize(item, key, num);
+          if (key === "labelSize") {
+            if (!isTapedZone(item)) return;
+            const size = clamp(num, ZONE_LABEL_MIN_SIZE, ZONE_LABEL_MAX_SIZE);
+            if (size !== getZoneLabelSize(item)) {
+              pushHistory();
+              item.labelSize = size;
+              markDirty();
+            }
+            renderAll();
+            setStatus(`${item.name} 네임택 크기 · ${size}%`);
+            return;
+          }
           pushHistory();
           if (key === "name") item.name = propInput.value.trim();
           else if (key === "note") item.note = hasBgToggle(item) ? encodeZoneNote(propInput.value.trim(), isTapedZone(item) ? getZoneLabelAlign(item) : "center", getZoneShowBg(item), item) : propInput.value.trim();
@@ -4147,6 +4209,10 @@
     isTapedZone,
     hasBgToggle,
     getZoneLabelAlign,
+    explicitZoneLabelPosition,
+    getZoneLabelPosition,
+    getZoneLabelSize,
+    zoneLabelAnchor,
     getZoneShowBg,
     cleanZoneNote,
     encodeZoneNote,

@@ -3152,10 +3152,13 @@
         labelZ = pilH + 220;
       } else if (TAPED_ZONE_TYPES.has(item.type)) {
         // Industrial floor-taping zone: solid colored tape (작업대기/작업완료) or black-yellow hazard tape (구획)
-        // with perspective-projected floor label at left / center / right of the front tape strip.
+        // with a perspective-projected floor label on the selected edge or center.
         const isHazard = item.type === "hazard_zone";
         const tapeW = clamp(Math.min(w, h) * 0.085, 70, 110);
         const align = readZoneLabelAlign(item);
+        const fp = global.SeungjinFloorPlan;
+        const position = fp.explicitZoneLabelPosition(item);
+        const sizeScale = fp.getZoneLabelSize(item) / 100;
         const projQuad = (x0, y0, qw, qh, zMm = 3) => [
           xf.toWorld(x0, y0, zMm),
           xf.toWorld(x0 + qw, y0, zMm),
@@ -3205,28 +3208,32 @@
           return { pts, hazardStripes };
         });
 
-        // Compute perspective floor label basis along the bottom tape strip (auto-flips 180deg if camera orbits behind)
+        // Follow the chosen edge and turn the lettering toward the camera.
         const labelText = String(item.name || "").trim();
-        const badgeH = clamp(tapeW * 2.85, 240, 320);
-        const labelY = h - tapeW * 0.15;
-        const pL = camera.project(...xf.toWorld(tapeW, labelY, 4));
-        const pR = camera.project(...xf.toWorld(w - tapeW, labelY, 4));
-        const flipReading = pR.x < pL.x;
+        const badgeH = clamp(tapeW * 2.85, 240, 320) * sizeScale;
+        const placement = position && fp.zoneLabelAnchor(position, w, h, tapeW / 2);
+        const vertical = placement?.vertical === true;
+        const span = vertical ? h : w;
         const estTextW = Math.max(540, labelText.length * 200 + 230);
-        const maxBadgeW = Math.max(320, w - tapeW * 1.4);
-        const badgeW = Math.min(estTextW, maxBadgeW);
+        const maxBadgeW = Math.max(320, span - tapeW * 1.4);
+        const badgeW = Math.min(estTextW, maxBadgeW) * sizeScale;
         const minX = tapeW + badgeW / 2 + 16;
         const maxX = Math.max(minX, w - tapeW - badgeW / 2 - 16);
-        const anchorX = align === "left"
+        const legacyX = align === "left"
           ? minX
           : align === "right"
             ? maxX
             : w / 2;
-
-        const dirSign = flipReading ? -1 : 1;
+        const anchorX = placement?.x ?? legacyX;
+        const labelY = placement?.y ?? h - tapeW * 0.15;
+        const u = vertical ? [0, -100] : [100, 0];
+        const v = vertical ? [100, 0] : [0, 100];
         const oPt = camera.project(...xf.toWorld(anchorX, labelY, 4.5));
-        const uPt = camera.project(...xf.toWorld(anchorX + 100 * dirSign, labelY, 4.5));
-        const vPt = camera.project(...xf.toWorld(anchorX, labelY + 100 * dirSign, 4.5));
+        const forward = camera.project(...xf.toWorld(anchorX + u[0], labelY + u[1], 4.5));
+        const dirSign = forward.x < oPt.x ? -1 : 1;
+        const vSign = xf.mirrored ? -dirSign : dirSign;
+        const uPt = camera.project(...xf.toWorld(anchorX + u[0] * dirSign, labelY + u[1] * dirSign, 4.5));
+        const vPt = camera.project(...xf.toWorld(anchorX + v[0] * vSign, labelY + v[1] * vSign, 4.5));
 
         floorPads.push({
           kind: "taped-zone",
@@ -3240,6 +3247,8 @@
           label: labelText ? {
             text: labelText,
             align,
+            position: fp.getZoneLabelPosition(item),
+            sizeScale,
             badgeW,
             badgeH,
             ox: oPt.x,
@@ -4088,7 +4097,7 @@
             ctx.restore();
           }
 
-          // Perspective floor-mounted tape name plate (left / center / right)
+          // Perspective floor-mounted tape name plate
           if (pad.label) {
             const lb = pad.label;
             const scaleLen = Math.hypot(lb.ux, lb.uy);
@@ -4114,7 +4123,7 @@
               ctx.fillStyle = pad.isHazard ? "#18181b" : shadeColor(pad.tapeColor, -0.1);
               ctx.fill();
               ctx.strokeStyle = pad.isHazard ? "#facc15" : "rgba(255, 255, 255, 0.88)";
-              ctx.lineWidth = Math.max(12, bh * 0.075);
+              ctx.lineWidth = Math.max(12 * lb.sizeScale, bh * 0.075);
               ctx.stroke();
 
               ctx.fillStyle = pad.isHazard ? "#facc15" : "#ffffff";
@@ -4122,7 +4131,7 @@
               ctx.font = `800 ${fontSize}px "Pretendard Variable", Pretendard, -apple-system, sans-serif`;
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
-              ctx.fillText(lb.text, 0, bh * 0.03, bw - 56);
+              ctx.fillText(lb.text, 0, bh * 0.03, Math.max(1, bw - 56 * lb.sizeScale));
               ctx.restore();
             }
           }
