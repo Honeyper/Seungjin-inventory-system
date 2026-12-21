@@ -103,6 +103,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 테이핑 네임택 위치·크기 설정", items:[
+    "작업대기·작업완료·구획의 네임택을 상단, 하단, 좌측, 우측, 센터에 배치하고 크기를 25~200%로 조절할 수 있습니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 3D 앞뒤 표시 수정", items:[
     "가벽·기둥·작업대 등 겹치는 애셋의 면별 깊이를 계산하여 회전 시 뒤에 있는 물체가 앞쪽을 잘못 가리는 현상을 개선했습니다."
   ] },

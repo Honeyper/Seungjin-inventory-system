@@ -1867,6 +1867,60 @@ test("작업대기·작업완료·구획 영역 애셋은 3D 바닥 테이핑(�
   assert.match(printHtml, /text-anchor="end"[^>]*>구획/);
 });
 
+test("세 테이핑 영역의 네임택 위치 5가지와 크기는 저장·재열기·3D·인쇄에 반영된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const fp = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const names = ["work_waiting_zone", "work_done_zone", "hazard_zone"];
+  const positions = ["top", "bottom", "left", "right", "center"];
+  const memo = "메".repeat(300);
+  for (const type of names) {
+    const spec = fp.ASSET_CATALOG.find((item) => item.type === type);
+    for (const position of positions) {
+      const item = { ...spec, id: "tape", name: "네임택", x: 455, y: 455, w: 1820, h: 910,
+        angle: 0, note: memo, labelPosition: position, labelSize: 50 };
+      const saved = normalizeFloorPlanLayout({ cols: 20, rows: 20, items: [item] });
+      const reloaded = fp.sanitizeLayout(saved);
+      const actual = reloaded.items[0];
+      assert.equal(fp.getZoneLabelPosition(actual), position);
+      assert.equal(fp.getZoneLabelSize(actual), 50);
+      assert.equal(actual.note, memo);
+      const camera = createCamera(reloaded, 960, 640, { yaw: -40, tilt: 54 }, 1);
+      const label = buildSceneGeometry(reloaded, camera, fp.doorOpenings).floorPads[0].label;
+      assert.equal(label.position, position);
+      assert.equal(label.sizeScale, 0.5);
+      const inset = Math.max(70, Math.min(110, item.h * 0.085)) / 2;
+      const anchor = fp.zoneLabelAnchor(position, item.w, item.h, inset);
+      const expected = camera.project(item.x + anchor.x, item.y + anchor.y, 4.5);
+      assert.ok(Math.abs(label.ox - expected.x) < 0.0001 && Math.abs(label.oy - expected.y) < 0.0001);
+      const larger = { ...reloaded, items: [{ ...actual, labelSize: 150 }] };
+      const big = buildSceneGeometry(larger, camera, fp.doorOpenings).floorPads[0].label;
+      assert.equal(big.badgeW, label.badgeW * 3);
+      assert.equal(big.badgeH, label.badgeH * 3);
+      const reflected = { ...reloaded, items: [{ ...actual, flipX: true, flipY: true }] };
+      const reflectedTag = buildSceneGeometry(reflected, camera, fp.doorOpenings).floorPads[0].label;
+      assert.equal(reflectedTag.ox, label.ox);
+      assert.equal(reflectedTag.oy, label.oy);
+      const print = fp.buildPrintDocumentHtml(reloaded);
+      assert.match(print, /font-size="4.75"[^>]*>네임택/);
+      assert.equal(print.includes('rotate(-90)"'), position === "left" || position === "right");
+    }
+  }
+  const legacy = fp.sanitizeLayout({ cols: 8, rows: 8, items: [
+    { id: "old", type: "work_waiting_zone", name: "기존", x: 0, y: 0, w: 910, h: 455, note: "보관 [[align:right]]" }
+  ] }).items[0];
+  assert.equal(fp.getZoneLabelPosition(legacy), "bottom-right");
+  assert.equal(legacy.labelPosition, undefined);
+  assert.equal(fp.getZoneLabelSize(legacy), 100);
+  const invalid = normalizeFloorPlanLayout({ cols: 8, rows: 8, items: [
+    { ...legacy, labelPosition: "invalid", labelSize: 999 }
+  ] }).items[0];
+  assert.equal(invalid.labelPosition, undefined);
+  assert.equal(invalid.labelSize, 200);
+});
+
 test("가벽과 파티션의 짧은 변은 회전과 격자에 관계없이 20mm까지 조절된다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
