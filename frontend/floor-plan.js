@@ -633,6 +633,12 @@
       const c = item.color || "#2563EB";
       const dimLabel = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
 
+      // Structural symbols and tiny assets have no printed name by default.
+      // Keep explicit labels outside the symbol transform so flips never mirror text.
+      const symbolName = item.showName === true
+        ? `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" dominant-baseline="central" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a" stroke="white" stroke-width="2" paint-order="stroke">${escapeHtml(item.name)}</text>`
+        : "";
+
       if (item.type === "swing_door") {
         const s = w / 100;
         const sy = h / 100;
@@ -646,7 +652,7 @@
           <line x1="${x.toFixed(1)}" y1="${(y + h).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#ffffff" stroke-width="${threshold}" />
           <path d="M ${x.toFixed(1)} ${(y + h).toFixed(1)} A ${(100 * s).toFixed(1)} ${(100 * sy).toFixed(1)} 0 0 1 ${(x + w).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${escapeHtml(c)}" stroke-width="1.4" stroke-dasharray="3 2" />
           <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="2.2" />
-        </g>`;
+        </g>${symbolName}`;
       }
 
       if (item.type === "office_partition") {
@@ -668,11 +674,11 @@
           <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c || "#E6DFD0")}" stroke="#64748b" stroke-width="${Math.min(1.3, w / 3, h / 3)}" rx="1" />
           ${midLine}
           ${joints}
-        </g>`;
+        </g>${symbolName}`;
       }
 
       if (item.shape === "wall") {
-        return `<g${rotAttr}><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c)}" rx="1" /></g>`;
+        return `<g${rotAttr}><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${escapeHtml(c)}" rx="1" /></g>${symbolName}`;
       }
 
       if (item.shape === "pillar") {
@@ -680,7 +686,7 @@
           <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${hexToRgba(c, 0.22)}" stroke="${escapeHtml(c)}" stroke-width="1.8" />
           <line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
           <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
-        </g>`;
+        </g>${symbolName}`;
       }
 
       if (isTapedZone(item)) {
@@ -710,7 +716,7 @@
           <text x="${textX.toFixed(1)}" y="${labelY.toFixed(1)}" dominant-baseline="central" text-anchor="${anchorMap[align]}" font-size="${9.5 * scale}" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>`;
         return `<g${rotAttr}>
           <rect x="${(x + tapeStrokeW / 2).toFixed(1)}" y="${(y + tapeStrokeW / 2).toFixed(1)}" width="${Math.max(4, w - tapeStrokeW).toFixed(1)}" height="${Math.max(4, h - tapeStrokeW).toFixed(1)}" rx="2" fill="${fill}" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(tapeMm ? 3 : 1)}" />
-          ${nameTag}
+          ${item.showName === false ? "" : nameTag}
         </g>`;
       }
 
@@ -750,8 +756,8 @@
 
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
-        ${labelSvg}
-      </g>`;
+        ${item.showName === false ? "" : labelSvg}
+      </g>${lbl.mode === "pill" ? symbolName : ""}`;
     }).join("");
 
     return `<!doctype html>
@@ -1563,6 +1569,7 @@
           color: String(item?.color || "#2563EB"),
           shape: String(item?.shape || "machine"),
           note: String(item?.note || ""),
+          ...(typeof item?.showName === "boolean" ? { showName: item.showName } : {}),
           locked: item?.locked === true,
           flipX: item?.flipX === true,
           flipY: item?.flipY === true,
@@ -2700,7 +2707,7 @@
           const bz = Math.max(4, Math.round((item.z / GRID_MM) * cell3d * 0.76));
           const isSel = selectedIds.has(item.id);
           const partsHtml = build3dModelParts(item, bw, bh, bz, doors).join("");
-          const showLabel = (item.shape !== "wall" && item.type !== "swing_door") || isSel;
+          const showLabel = item.showName ?? ((item.shape !== "wall" && item.type !== "swing_door") || isSel);
           const labelZ = bz + 8;
           return `
             <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;--angle:${item.angle || 0}deg;transform:rotateZ(var(--angle));">
@@ -2770,7 +2777,8 @@
             ${item.flipX ? 'data-flip-x="true"' : ""}
             ${item.flipY ? 'data-flip-y="true"' : ""}
             ${lbl ? `data-label-mode="${lbl.mode}"` : ""}
-            title="${escapeHtml(item.name)} (${dimLabel}mm)"
+            ${item.showName === undefined ? "" : `data-show-name="${item.showName}"`}
+            ${item.showName === false ? "" : `title="${escapeHtml(item.name)} (${dimLabel}mm)"`}
             aria-pressed="${isSel}"
             aria-label="${escapeHtml(item.name)}, ${dimLabel}mm, X ${item.x}mm Y ${item.y}mm, ${item.angle || 0}°${item.flipX ? ", 좌우 반전" : ""}${item.flipY ? ", 상하 반전" : ""}${item.locked ? ", 잠김" : ""}"
             style="${manual ? "z-index:3;" : ""}left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--angle:${item.angle || 0}deg;--fx:${item.flipX ? -1 : 1};--fy:${item.flipY ? -1 : 1};${labelVars}${tapeMm ? `--fp-tape-width:${mmToPx(tapeMm)}px;` : ""}"
@@ -2780,17 +2788,18 @@
                 <path d="M0 100H100" stroke="white" stroke-width="${thresholdWidth(item)}" vector-effect="non-scaling-stroke"/>
                 <path d="M0 100A100 100 0 0 1 100 0" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-              </svg>` : `
+              </svg>
+              ${item.showName === true ? `<span class="fp-item-label"><span class="fp-item-name">${escapeHtml(item.name)}</span></span>` : ""}` : `
               ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
                 ${hazard ? `<defs><pattern id="fp-tape-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="12" height="12" fill="#18181b"/><rect width="6" height="12" fill="#facc15"/>
                 </pattern></defs>` : ""}
                 <rect width="100%" height="100%" fill="none" stroke="${hazard ? `url(#fp-tape-${index})` : "var(--c)"}" />
               </svg>` : ""}
-              <span class="fp-item-label"${!tapedZone && lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
+              ${item.showName === false ? "" : `<span class="fp-item-label"${!tapedZone && lbl.widthPx ? ` style="width:${lbl.widthPx}px"` : ""}>
                 <span class="fp-item-name">${escapeHtml(item.name)}</span>
                 <span class="fp-item-dim"${!tapedZone && lbl.showDim ? "" : " hidden"}>${dimLabel}</span>
-              </span>
+              </span>`}
               ${flipBadge}`}
             ${item.locked ? "" : `
               <span class="fp-rotate-handle" data-fp-rotate title="드래그로 회전 · Shift로 15°씩 회전" style="--offset:${Math.max(0, 25 - w)}px">
@@ -2822,6 +2831,20 @@
           </div>
         </div>
       `;
+    }
+
+    function nameControls(picked) {
+      const editable = picked.filter(it => !it.locked);
+      const targets = editable.length ? editable : picked;
+      const modes = [["auto", "기본", undefined], ["show", "보이기", true], ["hide", "숨기기", false]];
+      return `<div class="fp-form-group fp-move-head fp-name-visibility">
+        <label>이름 표시</label>
+        <div class="fp-move-mode" role="group" aria-label="이름 표시">
+          ${modes.map(([mode, text, value]) => `<button type="button" data-fp-name-mode="${mode}"
+            aria-pressed="${targets.every(it => it.showName === value)}" ${editable.length ? "" : "disabled"}
+            ${mode === "auto" ? 'title="애셋 종류와 크기에 따른 기본 표시로 복원"' : ""}>${text}</button>`).join("")}
+        </div>
+      </div>`;
     }
 
     function layerControls(picked) {
@@ -2895,6 +2918,7 @@
             <div>선택된 항목: <strong>${picked.length}개</strong>${lockedCount ? ` (잠금 ${lockedCount}개)` : ""}</div>
             <div>이동 가능: <strong>${unlockedCount}개</strong> · 드래그/방향키로 함께 이동</div>
           </div>
+          ${nameControls(picked)}
           ${layerControls(picked)}
           <form class="fp-form-group fp-move-group" data-fp-move-form>
             <div class="fp-move-head">
@@ -2993,6 +3017,7 @@
           <label for="fpItemName">이름 / 호기</label>
           <input id="fpItemName" class="fp-input" type="text" value="${escapeHtml(item.name)}" data-fp-prop="name" />
         </div>
+        ${nameControls(picked)}
         ${layerControls(picked)}
         <div class="fp-grid-3">
           <div class="fp-form-group">
@@ -3619,6 +3644,23 @@
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
+        const nameButton = event.target.closest("[data-fp-name-mode]");
+        if (nameButton) {
+          const mode = nameButton.dataset.fpNameMode;
+          const value = mode === "auto" ? undefined : mode === "show";
+          const targets = selectedItems().filter(it => !it.locked && it.showName !== value);
+          if (!targets.length) return;
+          pushHistory();
+          for (const it of targets) {
+            if (value === undefined) delete it.showName;
+            else it.showName = value;
+          }
+          markDirty();
+          renderAll();
+          setStatus(`${targets.length}개 항목 · 이름 표시 ${nameButton.textContent.trim()} · 저장을 누르면 반영됩니다.`);
+          return;
+        }
+
         const zonePositionBtn = event.target.closest("[data-fp-zone-position]");
         if (zonePositionBtn) {
           const item = selectedItem();
@@ -4123,7 +4165,7 @@
             }
             const dim = el.querySelector(".fp-item-dim");
             if (dim) dim.textContent = `${item.w.toLocaleString()}×${item.h.toLocaleString()}`;
-            el.title = `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`;
+            if (item.showName !== false) el.title = `${item.name} (${item.w.toLocaleString()}×${item.h.toLocaleString()}mm)`;
             const wIn = rootEl.querySelector("#fpItemW");
             const hIn = rootEl.querySelector("#fpItemH");
             const xIn = rootEl.querySelector("#fpItemX");

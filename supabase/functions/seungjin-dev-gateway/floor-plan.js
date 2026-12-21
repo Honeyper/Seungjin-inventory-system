@@ -118,6 +118,7 @@ export function normalizeFloorPlanLayout(value) {
       ...(tapedZone && ZONE_LABEL_POSITIONS.has(raw.labelPosition) ? { labelPosition: raw.labelPosition } : {}),
       ...(tapedZone && Number.isFinite(labelSize) && labelSize > 0
         ? { labelSize: Math.max(25, Math.min(200, Math.round(labelSize))) } : {}),
+      ...(typeof raw.showName === "boolean" ? { showName: raw.showName } : {}),
       locked: raw.locked === true,
       flipX: raw.flipX === true,
       flipY: raw.flipY === true

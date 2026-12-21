@@ -1875,7 +1875,8 @@ test("3D 도어(swing_door)는 문틀·손잡이를 갖추고 사무실 벽·외
 
   for (const yaw of [-140, -40, 40, 140]) {
     const cam = createCamera(layout, 960, 640, { yaw, tilt: 54 }, 1.2);
-    const { primitives, shadows } = buildSceneGeometry(layout, cam, doorOpenings);
+    const { primitives, shadows, labelAnchors } = buildSceneGeometry(layout, cam, doorOpenings);
+    assert.equal(labelAnchors.filter(a => a.item.id === doorInward.id).length, 1, "벽에 붙은 문에도 별도의 이름 위치가 필요합니다");
     for (const sh of shadows) {
       assert.equal(sh.basePts?.length, 4);
       assert.equal(sh.castPts?.length, 4);
@@ -2183,5 +2184,57 @@ test("겹침 순서 저장·재열기·인쇄 시 삭제된 ID와 중복을 제�
     const svg = buildPrintDocumentHtml(result);
     const positions = ["보관", "A", "완료"].map(label => svg.indexOf(">" + label + "</text>"));
     assert.ok(positions[0] >= 0 && positions[0] < positions[1] && positions[1] < positions[2]);
+  }
+});
+
+test("모든 애셋의 이름 표시 설정은 저장·재열기와 인쇄에 반영되고 기존 이름은 보존된다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const { ASSET_CATALOG, sanitizeLayout, buildPrintDocumentHtml } = sandbox.SeungjinFloorPlan;
+  const items = ASSET_CATALOG.map((spec, i) => ({
+    ...spec, id: String(i), name: "이름-" + spec.type, x: 0, y: 0, angle: 0
+  }));
+  const legacy = { cols: 48, rows: 32, items };
+  for (const clean of [sanitizeLayout, normalizeFloorPlanLayout]) {
+    assert.ok(clean(legacy).items.every(it => !("showName" in it)));
+    assert.ok(clean({ ...legacy, items: items.map(it => ({ ...it, showName: "false" })) })
+      .items.every(it => !("showName" in it)));
+  }
+  assert.doesNotMatch(buildPrintDocumentHtml(legacy), />이름-swing_door</);
+  let row;
+  const db = async (_, init) => {
+    if (init?.body) row = JSON.parse(init.body);
+    return [row];
+  };
+  for (const showName of [false, true]) {
+    const layout = { ...legacy, items: items.map(it => ({ ...it, showName })) };
+    await saveFloorPlan(db, { layout, revision: "7fb333e5-7092-4142-9bd3-b9da586e301c" });
+    const loaded = sanitizeLayout((await readFloorPlan(db)).layout);
+    const svg = buildPrintDocumentHtml(loaded);
+    assert.equal(loaded.items.length, items.length);
+    loaded.items.forEach((it, i) => {
+      assert.equal(it.showName, showName);
+      assert.equal(it.name, items[i].name);
+      assert.equal(svg.includes(">" + it.name + "<"), showName, it.type);
+    });
+  }
+});
+
+test("3D 네임택을 숨겨도 테이프와 선택 영역은 유지된다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { ASSET_CATALOG, doorOpenings } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const items = ASSET_CATALOG.filter(it => ["work_waiting_zone", "work_done_zone", "hazard_zone"].includes(it.type))
+    .map((it, i) => ({ ...it, id: String(i), x: 100, y: i * 2000, angle: 0, showName: false, tapeWidthMm: 50 }));
+  const plan = { cols: 25, rows: 18, items };
+  const camera = createCamera(plan, 960, 640, { yaw: -40, tilt: 54 }, 1.1);
+  const { floorPads, labelAnchors } = buildSceneGeometry(plan, camera, doorOpenings);
+  assert.equal(floorPads.length, 3);
+  for (const pad of floorPads) {
+    assert.equal(pad.label, null);
+    assert.equal(pad.strips.length, 4);
+    assert.ok(labelAnchors.some(a => a.item.id === pad.itemId));
   }
 });
