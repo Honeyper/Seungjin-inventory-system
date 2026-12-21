@@ -538,7 +538,12 @@
     const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 
     const toPx = (mm) => (mm / GRID_MM) * cellPx;
-    const svgItems = safe.items.map((item) => {
+    // Draw door openings over the walls regardless of asset insertion order.
+    const printItems = [
+      ...safe.items.filter((item) => item.type !== "swing_door"),
+      ...safe.items.filter((item) => item.type === "swing_door")
+    ];
+    const svgItems = printItems.map((item) => {
       const pos = canvasPosition(item, cellPx);
       const x = padLeft + pos.left;
       const y = padTop + pos.top;
@@ -556,11 +561,12 @@
         const sy = h / 100;
         const fx = item.flipX ? -1 : 1;
         const fy = item.flipY ? -1 : 1;
+        const threshold = doorThresholdWidth(item, safe.items, toPx);
         const doorTransform = (angle || fx < 0 || fy < 0)
           ? ` transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})${angle ? ` rotate(${angle})` : ""}${fx < 0 || fy < 0 ? ` scale(${fx} ${fy})` : ""} translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})"`
           : "";
         return `<g${doorTransform}>
-          <line x1="${x.toFixed(1)}" y1="${(y + h).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#ffffff" stroke-width="5" />
+          <line x1="${x.toFixed(1)}" y1="${(y + h).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="#ffffff" stroke-width="${threshold}" />
           <path d="M ${x.toFixed(1)} ${(y + h).toFixed(1)} A ${(100 * s).toFixed(1)} ${(100 * sy).toFixed(1)} 0 0 1 ${(x + w).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${escapeHtml(c)}" stroke-width="1.4" stroke-dasharray="3 2" />
           <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="2.2" />
         </g>`;
@@ -1240,8 +1246,31 @@
     return place(result, floorW, floorH) ? result : null;
   }
 
-  function flipped(item, axis = "x") {
+  function flipped(item, axis = "x", hosts = [], floorW = Infinity, floorH = Infinity) {
     if (!item) return null;
+    if (item.type === "swing_door") {
+      let door = item;
+      const isAttached = (candidate) => hosts.some((host) => doorOpenings(host, [candidate]).length);
+      // A previously mirrored door may have its threshold on the opposite
+      // edge of the footprint. Repair it when the user flips it again.
+      if (door.flipX && !isAttached(door)) {
+        const repaired = { ...door, angle: degrees(door.angle + 180) };
+        if (isAttached(repaired)) door = repaired;
+      }
+      // The door's local X axis follows its wall. Flipping it changes
+      // the hinge end of the opening without moving the threshold.
+      if (axis !== "y") return { ...door, flipX: !door.flipX };
+      const next = { ...door, flipY: !door.flipY };
+      if (!isAttached(door)) return next;
+      // Reverse the swing around the threshold, keeping that edge in place.
+      const rad = door.angle * Math.PI / 180;
+      const direction = door.flipY ? -1 : 1;
+      next.x = Math.round(door.x - Math.sin(rad) * door.h * direction);
+      next.y = Math.round(door.y + Math.cos(rad) * door.h * direction);
+      const box = footprint(next);
+      if (box.x < 0 || box.y < 0 || box.x + box.w > floorW || box.y + box.h > floorH) return null;
+      return next;
+    }
     const nextAngle = degrees(-(Number(item.angle) || 0));
     if (axis === "y") {
       return { ...item, angle: nextAngle, flipX: item.flipX === true, flipY: item.flipY !== true };
@@ -1297,7 +1326,7 @@
         if (distance > door.h / 2 + 240 || distance >= score) continue;
         const flip = host.shape === "wall" && inward < 0;
         const depth = (flip ? -1 : 1) * door.h / 2;
-        const angle = degrees(line.angle + (flip ? 180 : 0));
+        const angle = degrees(line.angle + (flip !== (door.flipY === true) ? 180 : 0));
         const box = footprint({ ...door, angle });
         const left = Math.round(x + tx * offset + ty * depth - box.w / 2);
         const top = Math.round(y + ty * offset - tx * depth - box.h / 2);
@@ -1329,6 +1358,16 @@
       }
     }
     return cuts;
+  }
+
+  function doorThresholdWidth(door, hosts, toPx) {
+    let width = 0;
+    for (const host of hosts) {
+      if (!doorOpenings(host, [door]).length) continue;
+      const thickness = host.shape === "room" ? 5 : toPx(Math.min(host.w, host.h)) + 1;
+      width = Math.max(width, thickness);
+    }
+    return width;
   }
 
   function sanitizeLayout(parsed) {
@@ -2375,14 +2414,7 @@
     }
 
     function thresholdWidth(door) {
-      let width = 0;
-      for (const host of layout.items) {
-        if (host.shape !== "room" && host.shape !== "wall") continue;
-        if (!doorOpenings(host, [door]).length) continue;
-        const thickness = host.shape === "room" ? 5 : mmToPx(Math.min(host.w, host.h)) + 1;
-        width = Math.max(width, thickness);
-      }
-      return width;
+      return doorThresholdWidth(door, layout.items, mmToPx);
     }
 
     function viewTransform() {
@@ -2901,11 +2933,16 @@
         if (selectedIds.size) setStatus("선택한 항목이 잠겨 있습니다. 잠금을 해제한 뒤 반전하세요.");
         return;
       }
+      const changes = targets.map((item) => ({
+        item,
+        next: flipped(item, axis, layout.items, layout.cols * GRID_MM, layout.rows * GRID_MM)
+      }));
+      if (changes.some(({ next }) => !next)) {
+        setStatus("문이 도면 밖으로 열립니다. 도면 안에서 반전할 수 있는 위치로 옮겨주세요.");
+        return;
+      }
       pushHistory();
-      targets.forEach((it) => {
-        const next = flipped(it, axis);
-        if (next) Object.assign(it, next);
-      });
+      changes.forEach(({ item, next }) => Object.assign(item, next));
       markDirty();
       renderAll();
       const label = axis === "y" ? "상하 반전" : "좌우 반전";

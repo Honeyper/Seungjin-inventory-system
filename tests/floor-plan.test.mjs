@@ -1317,6 +1317,63 @@ test("애셋 좌우·상하 반전이 2D·3D 변환·인쇄 SVG·서버 저장�
   assert.match(fpCss, /\.fp-door\s*\{[\s\S]*?scaleX\(var\(--fx, 1\)\) scaleY\(var\(--fy, 1\)\)/);
 });
 
+test("방의 네 벽과 회전한 가벽에서 문을 반전해도 같은 개구부와 문틀을 유지한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { flipped, snapDoor, doorOpenings, buildPrintDocumentHtml, footprint } = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const room = { id: "room", name: "휴게실", type: "office", shape: "room", x: 3000, y: 3000, w: 4500, h: 3600, z: 2400, angle: 0 };
+  const wall = { id: "wall", name: "가벽", type: "partition", shape: "wall", x: 3000, y: 3000, w: 2730, h: 20, z: 2400, angle: 35 };
+  const box = footprint(wall);
+  const spec = { id: "door", name: "문", type: "swing_door", shape: "entry", w: 900, h: 900, z: 2100, angle: 0, flipX: false, flipY: false };
+  const cases = [
+    [room, 4800, 6600], [room, 4800, 3000],
+    [room, 3000, 4800], [room, 7500, 4800],
+    [wall, wall.x + box.w / 2, wall.y + box.h / 2]
+  ];
+  for (const [host, cx, cy] of cases) {
+    const door = { ...spec, ...snapDoor(spec, [host], cx, cy, 13650, 10010) };
+    const opening = doorOpenings(host, [door]);
+    assert.equal(opening.length, 1);
+    const horizontal = flipped(door, "x", [host], 13650, 10010);
+    assert.equal(horizontal.angle, door.angle);
+    assert.equal(horizontal.x, door.x);
+    assert.equal(horizontal.y, door.y);
+    assert.equal(horizontal.flipX, true);
+    assert.deepEqual(doorOpenings(host, [horizontal]), opening);
+    assert.deepEqual({ ...flipped(horizontal, "x", [host]) }, door);
+
+    const vertical = flipped(horizontal, "y", [host], 13650, 10010);
+    assert.equal(vertical.flipY, true);
+    const [cut] = doorOpenings(host, [vertical]);
+    assert.equal(cut.side, opening[0].side);
+    assert.ok(Math.abs(cut.from - opening[0].from) < 0.001);
+    assert.ok(Math.abs(cut.to - opening[0].to) < 0.001);
+    assert.deepEqual({ ...flipped(vertical, "y", [host]) }, { ...horizontal });
+    const moved = { ...vertical, ...snapDoor(vertical, [host], cx, cy, 13650, 10010) };
+    assert.equal(doorOpenings(host, [moved]).length, 1);
+
+    const layout = { cols: 30, rows: 22, items: [horizontal, host] };
+    const saved = normalizeFloorPlanLayout(layout);
+    assert.deepEqual(doorOpenings(saved.items[1], [saved.items[0]]), opening);
+    const print = buildPrintDocumentHtml(saved);
+    assert.match(print, /scale\(-1 1\)/);
+    const camera = createCamera(saved, 960, 640, { yaw: -40, tilt: 54 }, 1);
+    const scene = buildSceneGeometry(saved, camera, doorOpenings);
+    const leaf = scene.primitives.find((p) => p.itemId === "door" && p.color === "#d4b48c");
+    assert.ok(leaf);
+    assert.equal(leaf.xf.sx, -1);
+
+    if (door.angle === 90 || door.angle === 270) {
+      const oldMirror = { ...door, angle: (360 - door.angle) % 360, flipX: true };
+      assert.equal(doorOpenings(host, [oldMirror]).length, 0);
+      const repaired = flipped(oldMirror, "x", [host]);
+      assert.deepEqual(doorOpenings(host, [repaired]), opening);
+    }
+  }
+});
+
 test("파티션(office_partition) 애셋은 높이 1800mm의 상단 유리·하단 베이지 패브릭·양면 스태빌라이저 발판 구조로 2D·3D·인쇄·서버에 반영된다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);

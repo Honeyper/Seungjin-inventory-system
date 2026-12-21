@@ -100,6 +100,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-21", title:"현장 도면 문 반전 수정", items:[
+    "문을 좌우 반전해도 벽의 개구부를 유지하며 경첩 위치만 변경됩니다. 상하 반전할 때도 문턱을 벽선에 맞춰 유지합니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 파티션·가벽 두께 조절", items:[
     "파티션과 가벽의 짧은 변을 20mm까지 줄일 수 있습니다. 새로 배치할 때의 기본 두께는 150mm입니다."
   ] },
