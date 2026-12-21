@@ -575,6 +575,36 @@ test("겹친 3D 면은 중심점 대신 겹치는 위치의 투영 깊이로 가
   assert.equal(sameAsset(box("설비", 1, 1)).length, 0);
 });
 
+test("3D 기둥 그림자는 회전·반전 후에도 받침에서 끝까지 이어지고 바닥 경계를 넘지 않는다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const pillar = { id: "P", type: "pillar", shape: "pillar", x: 1300, y: 1500, w: 455, h: 455, z: 3000 };
+  const layout = { cols: 12, rows: 12, items: [pillar] };
+  const contains = (poly, p) => poly.every((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-6;
+  });
+  for (const [yaw, tilt, angle, flipX] of [[25, 40, 0, false], [145, 70, 45, true], [220, 30, 90, false]]) {
+    Object.assign(pillar, { angle, flipX, x: 1300, y: 1500 });
+    const camera = createCamera(layout, 1200, 800, { yaw, tilt }, 2.7);
+    const { shadows } = buildSceneGeometry(layout, camera);
+    assert.equal(shadows.length, 1);
+    const { outline, start, end } = shadows[0];
+    assert.ok(outline.length >= 4);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      assert.ok(contains(outline, { x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y) }));
+    }
+    const { floorW, floorH, project } = camera;
+    const floor = [project(0, 0, 0), project(floorW, 0, 0), project(floorW, floorH, 0), project(0, floorH, 0)];
+    Object.assign(pillar, { x: floorW - 700, y: floorH - 700 });
+    const [edge] = buildSceneGeometry(layout, camera).shadows;
+    assert.ok(!contains(floor, edge.end));
+    assert.ok(edge.outline.length >= 3 && edge.outline.every(p => contains(floor, p)));
+  }
+});
+
 test("긴 가벽 양쪽의 기둥을 돌려 볼 때 앞쪽 기둥과 뒤쪽 기둥을 정확히 가린다", () => {
   const sandbox = {};
   vm.runInNewContext(fpJs, sandbox);
