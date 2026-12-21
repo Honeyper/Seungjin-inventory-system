@@ -986,21 +986,28 @@
   background: transparent;
 }
 
+/* Lay out Korean glyphs at a stable size so tiny line boxes never round
+   the text baseline independently of its badge. Scale both as one. */
 .fp-item[data-taped-zone="true"] .fp-item-label {
-  transform: none;
+  --tag-scale: calc(var(--fp-zone-label-scale, 1) / 4);
+  transform-origin: center bottom;
+  transform: scale(var(--tag-scale));
   flex-direction: row;
   margin-bottom: -10px;
 }
 
+.fp-item[data-taped-zone="true"][data-label-align="left"] .fp-item-label { transform-origin: left bottom; }
+.fp-item[data-taped-zone="true"][data-label-align="right"] .fp-item-label { transform-origin: right bottom; }
+
 .fp-item[data-taped-zone="true"] .fp-item-name {
-  padding: calc(1px * var(--fp-zone-label-scale, 1)) calc(7px * var(--fp-zone-label-scale, 1));
-  border-radius: calc(4px * var(--fp-zone-label-scale, 1));
+  padding: 4px 28px;
+  border-radius: 16px;
   background: var(--c, #ea580c);
   color: #ffffff;
-  font-size: calc(10px * var(--fp-zone-label-scale, 1));
+  font-size: 40px;
   font-weight: 700;
   line-height: 1.4;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(15, 23, 42, 0.16);
 }
 
 .fp-item[data-taped-zone="true"][data-label-position] .fp-item-label {
@@ -1009,24 +1016,25 @@
   margin: 0;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform-origin: center;
+  transform: translate(-50%, -50%) scale(var(--tag-scale));
 }
 
 .fp-item[data-taped-zone="true"][data-label-position="top"] .fp-item-label { top: -2px; }
 .fp-item[data-taped-zone="true"][data-label-position="bottom"] .fp-item-label { top: calc(100% + 2px); }
 .fp-item[data-taped-zone="true"][data-label-position="left"] .fp-item-label {
   left: -2px;
-  transform: translate(-50%, -50%) rotate(-90deg);
+  transform: translate(-50%, -50%) rotate(-90deg) scale(var(--tag-scale));
 }
 .fp-item[data-taped-zone="true"][data-label-position="right"] .fp-item-label {
   left: calc(100% + 2px);
-  transform: translate(-50%, -50%) rotate(-90deg);
+  transform: translate(-50%, -50%) rotate(-90deg) scale(var(--tag-scale));
 }
 
 .fp-item[data-type="hazard_zone"] .fp-item-name {
   background: #18181b;
   color: #facc15;
-  box-shadow: 0 0 0 1px #facc15, 0 2px 6px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 0 0 4px #facc15, 0 8px 24px rgba(15, 23, 42, 0.22);
 }
 
 .fp-item[data-shape="entry"] {
