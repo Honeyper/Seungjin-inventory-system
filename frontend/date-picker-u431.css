@@ -1,0 +1,449 @@
+/* Lucian UX/UI Prompt #431 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#431 */
+.u431 {
+  color-scheme: light;
+  --ux-page: #f6f9fc;
+  --ux-surface: var(--white, #ffffff);
+  --ux-surface-2: #f4f7fb;
+  --ux-surface-3: #e7eef6;
+  --ux-ink: var(--ink, #172234);
+  --ux-ink-2: #526075;
+  --ux-ink-3: #8391a5;
+  --ux-line: rgba(15, 34, 64, 0.08);
+  --ux-line-2: rgba(15, 34, 64, 0.14);
+  --ux-accent: var(--accent, #2563eb);
+  --ux-accent-2: #2f8fe0;
+  --ux-accent-soft: rgba(37, 99, 235, 0.12);
+  --ux-accent-ink: #ffffff;
+  --ux-mint: #119c72;
+  --ux-warn: #d6731e;
+  --ux-danger: #d93a55;
+  --ux-shadow: rgba(15, 42, 98, 0.1);
+  --ux-shadow-strong: rgba(15, 42, 98, 0.22);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .u431 {
+    color-scheme: dark;
+    --ux-page: #07080d;
+    --ux-surface: #13141c;
+    --ux-surface-2: #1a1b25;
+    --ux-surface-3: #252632;
+    --ux-ink: #f4f0e8;
+    --ux-ink-2: rgba(244, 240, 232, 0.68);
+    --ux-ink-3: rgba(244, 240, 232, 0.42);
+    --ux-line: rgba(255, 255, 255, 0.08);
+    --ux-line-2: rgba(255, 255, 255, 0.16);
+    --ux-accent: #7db4ff;
+    --ux-accent-2: #b7a4ff;
+    --ux-accent-soft: rgba(125, 180, 255, 0.16);
+    --ux-accent-ink: #0b0c12;
+    --ux-mint: #7ee8c0;
+    --ux-warn: #ffb26b;
+    --ux-danger: #ff7d8c;
+    --ux-shadow: rgba(0, 0, 0, 0.45);
+    --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  }
+}
+
+:root[data-theme="dark"] .u431 {
+  color-scheme: dark;
+  --ux-page: #07080d;
+  --ux-surface: #13141c;
+  --ux-surface-2: #1a1b25;
+  --ux-surface-3: #252632;
+  --ux-ink: #f4f0e8;
+  --ux-ink-2: rgba(244, 240, 232, 0.68);
+  --ux-ink-3: rgba(244, 240, 232, 0.42);
+  --ux-line: rgba(255, 255, 255, 0.08);
+  --ux-line-2: rgba(255, 255, 255, 0.16);
+  --ux-accent: #7db4ff;
+  --ux-accent-2: #b7a4ff;
+  --ux-accent-soft: rgba(125, 180, 255, 0.16);
+  --ux-accent-ink: #0b0c12;
+  --ux-mint: #7ee8c0;
+  --ux-warn: #ffb26b;
+  --ux-danger: #ff7d8c;
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+}
+
+/* Scoped base */
+.u431,
+.u431 *,
+.u431 *::before,
+.u431 *::after {
+  box-sizing: border-box;
+}
+
+.u431 {
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    sans-serif;
+  color: var(--ux-ink);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.u431) :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.u431) button {
+  cursor: pointer;
+}
+
+.u431 [hidden] {
+  display: none !important;
+}
+
+/* Dialog host (used by movement-plan / viewer calendars) */
+dialog.u431-dialog {
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+dialog.u431-dialog::backdrop {
+  background: rgba(15, 34, 64, 0.2);
+  backdrop-filter: blur(2px);
+}
+
+dialog.u431-dialog[open] .u431-c {
+  animation: u431-pop 0.24s var(--ux-spring);
+}
+
+/* Floating popover host (used for all <input type="date"> fields) */
+.u431-popover {
+  position: fixed;
+  z-index: 99999;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  transform-origin: top left;
+  transition:
+    opacity 0.16s var(--ux-ease),
+    transform 0.24s var(--ux-spring);
+  pointer-events: none;
+}
+
+.u431-popover.is-above {
+  transform: translateY(4px) scale(0.97);
+  transform-origin: bottom left;
+}
+
+.u431-popover.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+@keyframes u431-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+/* Core #431 calendar card */
+.u431 .u431-c {
+  width: 292px;
+  max-width: calc(100vw - 24px);
+  padding: 12px 12px 10px;
+  border-radius: 20px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line-2),
+    0 20px 44px -22px var(--ux-shadow-strong);
+}
+
+:root[data-theme="dark"] .u431 .u431-c {
+  background: var(--ux-surface-2);
+}
+
+.u431 .u431-hd {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 2px 0 8px;
+}
+
+.u431 .u431-hd b {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink);
+}
+
+.u431 .u431-nav {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ux-ink-2);
+  transform: scale(var(--k, 1));
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    opacity 0.15s,
+    transform 0.4s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+.u431 .u431-nav:hover:not(:disabled) {
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+}
+
+:root[data-theme="dark"] .u431 .u431-nav:hover:not(:disabled) {
+  background: var(--ux-surface-3);
+}
+
+.u431 .u431-nav:active:not(:disabled) {
+  --k: 0.86;
+  transition: transform 0.1s var(--ux-ease);
+}
+
+.u431 .u431-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.u431 .u431-nav svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.u431 .u431-wk,
+.u431 .u431-g {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.u431 .u431-wk {
+  margin-top: 4px;
+}
+
+.u431 .u431-wk span {
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ux-ink-3);
+}
+
+.u431 .u431-gw {
+  position: relative;
+  overflow: hidden;
+}
+
+.u431 .u431-g {
+  position: relative;
+  grid-template-rows: repeat(6, 32px);
+}
+
+.u431 .u431-g.is-l {
+  animation: u431-l 0.42s cubic-bezier(0.25, 1, 0.4, 1);
+}
+
+.u431 .u431-g.is-r {
+  animation: u431-r 0.42s cubic-bezier(0.25, 1, 0.4, 1);
+}
+
+@keyframes u431-l {
+  from {
+    opacity: 0;
+    transform: translateX(44px);
+  }
+}
+
+@keyframes u431-r {
+  from {
+    opacity: 0;
+    transform: translateX(-44px);
+  }
+}
+
+.u431 .u431-sel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ux-accent);
+  box-shadow: 0 6px 14px -6px var(--ux-accent);
+  transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(var(--ss, 0));
+  transition: transform 0.5s cubic-bezier(0.3, 1.45, 0.5, 1);
+  pointer-events: none;
+}
+
+.u431 .u431-sel.is-jump {
+  transition: none;
+}
+
+.u431 .u431-d {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink);
+  transition:
+    color 0.2s var(--ux-ease),
+    background-color 0.15s;
+}
+
+.u431 .u431-d:hover:not(:disabled):not([aria-selected="true"]) {
+  background: color-mix(in srgb, var(--ux-ink) 7%, transparent);
+}
+
+.u431 .u431-d:disabled {
+  color: var(--ux-ink-3);
+  opacity: 0.42;
+  cursor: default;
+}
+
+.u431 .u431-d[aria-selected="true"] {
+  color: var(--ux-accent-ink);
+  font-weight: 700;
+  transition: color 0.2s var(--ux-ease) 0.12s;
+}
+
+.u431 .u431-d[aria-current="date"] {
+  font-weight: 700;
+  color: var(--ux-accent);
+}
+
+.u431 .u431-d[aria-current="date"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.u431 .u431-d[aria-current="date"][aria-selected="true"] {
+  color: var(--ux-accent-ink);
+}
+
+.u431 .u431-d:focus-visible,
+.u431 .u431-nav:focus-visible,
+.u431 .u431-act:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 1px;
+}
+
+/* Compact white-mood utility footer (오늘 / 지우기 / 닫기) */
+.u431 .u431-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ux-line);
+}
+
+.u431 .u431-ft-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.u431 .u431-act {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.u431 .u431-act:hover {
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+}
+
+.u431 .u431-act.is-today {
+  color: var(--ux-accent);
+}
+
+.u431 .u431-act.is-today:hover {
+  background: var(--ux-accent-soft);
+}
+
+.u431 .u431-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u431,
+  .u431 *,
+  .u431 *::before,
+  .u431 *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

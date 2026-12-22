@@ -19,6 +19,22 @@ body {
   min-height: 100%;
 }
 
+@media (orientation: landscape) and (any-pointer: coarse) and (min-width: 720px) and (max-width: 1360px) {
+  .admin-root {
+    font-size: 93.75%;
+  }
+
+  .admin-root .admin-body {
+    --tablet-admin-scale: 0.75;
+    zoom: var(--tablet-admin-scale);
+  }
+
+  .admin-root .admin-shell {
+    height: calc(100dvh / var(--tablet-admin-scale));
+    min-height: 0;
+  }
+}
+
 body {
   margin: 0;
   color: var(--ink);
@@ -1523,8 +1539,8 @@ small, em {
   display: grid;
   grid-template-columns: 13.2rem minmax(0, 1fr);
   grid-template-rows: 5.7rem minmax(0, 1fr);
-  height: 100vh;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
 }
 
 .admin-topbar {
@@ -2007,13 +2023,25 @@ small, em {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   border-right: 1px solid #dfe6ef;
   background: rgba(255, 255, 255, 0.86);
+}
+
+.admin-sidebar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .side-nav {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 0.18rem;
   padding: 1.4rem 0 0.85rem;
 }
@@ -12583,6 +12611,49 @@ small, em {
   }
 }
 
+@media (orientation: landscape) and (min-width: 720px) and (max-width: 1100px) {
+  .admin-body {
+    overflow: hidden;
+  }
+
+  .admin-shell {
+    grid-template-columns: 6.25rem minmax(0, 1fr);
+    grid-template-rows: 3.85rem minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .admin-sidebar {
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .side-nav {
+    display: flex;
+    overflow: visible;
+    padding: 0.3rem 0;
+  }
+
+  .side-nav-row {
+    min-height: 2.75rem;
+    padding: 0;
+  }
+
+  .side-nav-item {
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    min-height: 2.75rem;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    font-size: 0.74rem;
+  }
+
+  .admin-main {
+    padding: 0.9rem 0.85rem;
+  }
+}
+
 /* DEV PC redesign — selected clean white layout */
 @media (min-width: 1101px) {
   .admin-body {
@@ -14410,6 +14481,34 @@ small, em {
   white-space: nowrap;
 }
 
+.inbound-edit-product-name > strong {
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.inbound-detail-product-change {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid #cbdaf1;
+  border-radius: 0.45rem;
+  color: #164baf;
+  background: #fff;
+  font-size: 1rem;
+}
+
+.inbound-detail-product-change[hidden] {
+  display: none;
+}
+
+.inbound-detail-product-change:hover:not(:disabled) {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
 .detail-overview-copy p {
   display: flex;
   align-items: center;
@@ -14837,6 +14936,129 @@ small, em {
 .production-plan-heading .production-plan-description {
   display: none;
 }
+
+.production-auto-plan-dialog {
+  --auto-plan-inset: clamp(1rem, 3vw, 2.1rem);
+  width: min(65rem, calc(100vw - 2rem));
+  max-height: calc((100dvh - 2rem) / var(--tablet-admin-scale, 1));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.production-auto-plan-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.production-auto-plan-dialog .modal-header {
+  flex-shrink: 0;
+  padding-inline: var(--auto-plan-inset);
+}
+
+.production-auto-plan-dialog::backdrop { background: rgba(10, 25, 49, 0.48); }
+.production-auto-plan-dialog button:disabled { opacity: 0.55; cursor: default; }
+
+.production-auto-plan-body {
+  min-height: 0;
+  padding: 1.25rem var(--auto-plan-inset) 1.5rem;
+  overflow: auto;
+}
+.production-auto-plan-body p { margin: 0 0 1rem; color: var(--muted); }
+
+#inboundProductChangeDialog {
+  width: min(36rem, calc(100vw - 2rem));
+}
+
+#inboundProductChangeForm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#inboundProductChangeStatus:not(:empty) {
+  margin: 0.75rem 0 0;
+}
+
+.production-auto-plan-clients {
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+
+#productionAutoPlanClientList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.55rem;
+  max-height: 12rem;
+  margin-top: 0.65rem;
+  overflow: auto;
+}
+
+#productionAutoPlanClientList label,
+.production-auto-plan-all {
+  display: flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+#productionAutoPlanClientList label {
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.35rem;
+  background: #f6f8fb;
+}
+
+#productionAutoPlanClientList label > span { min-width: 0; overflow-wrap: anywhere; }
+
+.production-auto-plan-client-count {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.production-auto-plan-client-count span,
+.production-plan-inbound-pending {
+  display: block;
+  color: #8a510f;
+}
+
+.production-plan-inbound-pending {
+  margin-top: 0.2rem;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.production-auto-plan-dialog .modal-actions {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 1rem var(--auto-plan-inset) 1.2rem;
+  border-top: 1px solid #e5ebf2;
+  background: #fff;
+}
+
+.production-auto-plan-dialog .modal-actions button {
+  min-width: clamp(4.6rem, 15vw, 8.6rem);
+  padding-inline: 0.8rem;
+  white-space: nowrap;
+}
+.production-auto-plan-dialog .modal-actions form { margin: 0; }
+#productionAutoPlanPreview { margin-top: 1rem; }
+.production-auto-plan-dialog details { margin-block: 0.55rem; }
+.production-auto-plan-dialog summary { cursor: pointer; font-weight: 600; }
+.production-auto-plan-dialog table { width: 100%; border-collapse: collapse; margin-block: 0.45rem; }
+.production-auto-plan-dialog th,
+.production-auto-plan-dialog td { padding: 0.4rem; text-align: left; border-bottom: 1px solid var(--line); }
+.production-auto-plan-dialog th { background: #f4f7fb; word-break: keep-all; }
+.production-auto-plan-dialog td:nth-child(2) { overflow-wrap: anywhere; }
+.production-auto-plan-dialog td:nth-child(4) { word-break: keep-all; }
+.production-auto-plan-dialog td:first-child,
+.production-auto-plan-dialog td:nth-child(3),
+.production-auto-plan-dialog td:nth-child(5) { white-space: nowrap; }
 
 @media print {
   @page production-plan {
@@ -15657,4 +15879,198 @@ small, em {
   .plan-staff-toolbar {padding:1rem 1rem 0;}
   .plan-staff-list {padding:.25rem 1rem 1rem;}
   .plan-staff-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+/* Common-container variant orders, priority badge, process overrides, and shipping order reassignment */
+.po-common-origin,
+.plan-common-origin {
+  display: block;
+  margin-top: 2px;
+  color: #66758b;
+  font-size: 0.76rem;
+  font-weight: 400;
+}
+
+.po-priority-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.po-common-stock-label {
+  color: #4b6182;
+  font-size: 0.72rem;
+}
+
+.po-common-stock-ok {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e8f7ee;
+  color: #15803d;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.po-common-stock-short {
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.common-shipping-detail-allocations {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed #dce4f0;
+}
+
+.common-shipping-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: #334867;
+}
+
+.common-shipping-order-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.common-shipping-reassign-btn {
+  padding: 3px 9px;
+  border: 1px solid #cbd7e8;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e3a6d;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.common-shipping-reassign-btn:hover {
+  background: #f1f5fb;
+  border-color: #93b0db;
+}
+
+.common-container-override-box {
+  margin-top: 12px;
+  border: 1px solid #dce4f0;
+  border-radius: 10px;
+  background: #f8fafd;
+  overflow: hidden;
+}
+
+.common-container-override-box > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #1c3154;
+}
+
+.common-container-override-box > summary small {
+  color: #66758b;
+  font-weight: 400;
+}
+
+.common-container-override-box > summary em {
+  color: #2563eb;
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.common-container-override-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid #e4ebf4;
+  background: #fff;
+  display: grid;
+  gap: 10px;
+}
+
+.common-container-override-picker {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.common-container-override-picker select {
+  flex: 1;
+  min-width: 0;
+}
+
+.common-container-override-list {
+  display: grid;
+  gap: 10px;
+}
+
+.common-container-override-empty {
+  margin: 0;
+  color: #66758b;
+  font-size: 0.8rem;
+}
+
+.common-container-override-card {
+  border: 1px solid #dce4f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafcff;
+  display: grid;
+  gap: 8px;
+}
+
+.common-container-override-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.common-container-override-remove {
+  padding: 2px 8px;
+  border: 1px solid #f0c9c9;
+  border-radius: 5px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.common-container-override-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.product-variant-override-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
 }

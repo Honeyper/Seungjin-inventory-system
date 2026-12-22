@@ -1,0 +1,933 @@
+/* Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432 */
+.u432 {
+  color-scheme: light;
+  --ux-page: #f6f9fc;
+  --ux-surface: var(--white, #ffffff);
+  --ux-surface-2: #f4f7fb;
+  --ux-surface-3: #e7eef6;
+  --ux-ink: var(--ink, #172234);
+  --ux-ink-2: #526075;
+  --ux-ink-3: #8391a5;
+  --ux-line: rgba(15, 34, 64, 0.08);
+  --ux-line-2: rgba(15, 34, 64, 0.16);
+  --ux-accent: var(--accent, #2563eb);
+  --ux-accent-soft: rgba(37, 99, 235, 0.1);
+  --ux-accent-ink: #ffffff;
+  --ux-mint: #119c72;
+  --ux-danger: #d93a55;
+  --ux-shadow: rgba(15, 42, 98, 0.1);
+  --ux-shadow-strong: rgba(15, 42, 98, 0.2);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .u432 {
+    color-scheme: dark;
+    --ux-page: #07080d;
+    --ux-surface: #13141c;
+    --ux-surface-2: #1a1b25;
+    --ux-surface-3: #252632;
+    --ux-ink: #f4f0e8;
+    --ux-ink-2: rgba(244, 240, 232, 0.68);
+    --ux-ink-3: rgba(244, 240, 232, 0.42);
+    --ux-line: rgba(255, 255, 255, 0.08);
+    --ux-line-2: rgba(255, 255, 255, 0.16);
+    --ux-accent: #7db4ff;
+    --ux-accent-soft: rgba(125, 180, 255, 0.15);
+    --ux-accent-ink: #0b0c12;
+    --ux-mint: #7ee8c0;
+    --ux-danger: #ff7d8c;
+    --ux-shadow: rgba(0, 0, 0, 0.45);
+    --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  }
+}
+
+:root[data-theme="dark"] .u432 {
+  color-scheme: dark;
+  --ux-page: #07080d;
+  --ux-surface: #13141c;
+  --ux-surface-2: #1a1b25;
+  --ux-surface-3: #252632;
+  --ux-ink: #f4f0e8;
+  --ux-ink-2: rgba(244, 240, 232, 0.68);
+  --ux-ink-3: rgba(244, 240, 232, 0.42);
+  --ux-line: rgba(255, 255, 255, 0.08);
+  --ux-line-2: rgba(255, 255, 255, 0.16);
+  --ux-accent: #7db4ff;
+  --ux-accent-soft: rgba(125, 180, 255, 0.15);
+  --ux-accent-ink: #0b0c12;
+  --ux-mint: #7ee8c0;
+  --ux-danger: #ff7d8c;
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+}
+
+.u432,
+.u432 *,
+.u432 *::before,
+.u432 *::after {
+  box-sizing: border-box;
+}
+
+.u432 {
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    sans-serif;
+  color: var(--ux-ink);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.u432 [hidden] {
+  display: none !important;
+}
+
+/* Core #432 white dropzone button/surface */
+.u432.u432-dz {
+  position: relative;
+  width: 100%;
+  min-height: 156px;
+  padding: 18px 16px;
+  border: 0;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ux-ink) 2%, var(--ux-surface));
+  color: var(--ux-ink);
+  cursor: pointer;
+  overflow: hidden;
+  transform: scale(var(--k, 1));
+  transition:
+    background-color 0.25s var(--ux-ease),
+    transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.u432.u432-dz.is-compact {
+  min-height: 132px;
+  padding: 14px 12px;
+  border-radius: 16px;
+}
+
+.u432.u432-dz::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px dashed var(--ux-line-2);
+  pointer-events: none;
+  transition: border-color 0.25s var(--ux-ease);
+}
+
+.u432.u432-dz:hover::before {
+  border-color: color-mix(in srgb, var(--ux-ink) 32%, transparent);
+}
+
+.u432.u432-dz.is-drag,
+.u432.u432-dz.is-dragging {
+  --k: 1.02;
+  background: var(--ux-accent-soft);
+}
+
+.u432.u432-dz.is-drag::before,
+.u432.u432-dz.is-dragging::before {
+  border-style: solid;
+  border-color: var(--ux-accent);
+}
+
+.u432.u432-dz:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 3px;
+}
+
+/* Preserve compact row alignment & thumbnail preview inside inbound upload tiles */
+.u432.u432-dz.upload-tile {
+  min-height: 4.35rem !important;
+  height: 4.35rem !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 6px 10px !important;
+  box-shadow: none;
+}
+
+.u432.u432-dz.upload-tile .u432-ar {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 3px;
+  border-radius: 8px;
+}
+
+.u432.u432-dz.upload-tile .u432-ar svg {
+  width: 14px;
+  height: 14px;
+}
+
+.u432.u432-dz.upload-tile .u432-idle {
+  width: 100%;
+  min-width: 0;
+}
+
+.u432.u432-dz.upload-tile .u432-idle b {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.u432.u432-dz.upload-tile .u432-idle small {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u432.u432-dz.upload-tile .u432-up {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.u432.u432-dz.upload-tile .u432-st {
+  width: 40px;
+  height: 40px;
+}
+
+.u432.u432-dz.upload-tile .u432-ring {
+  width: 40px;
+  height: 40px;
+}
+
+.u432.u432-dz.upload-tile .u432-doc {
+  width: 20px;
+  height: 25px;
+}
+
+.u432.u432-dz.upload-tile .u432-ok {
+  width: 16px;
+  height: 16px;
+  right: 2px;
+  bottom: 2px;
+}
+
+.u432.u432-dz.upload-tile .u432-ok svg {
+  width: 10px;
+  height: 10px;
+}
+
+.u432.u432-dz.upload-tile .u432-nm {
+  margin-top: 0;
+  font-size: 11px;
+  max-width: 96px;
+}
+
+/* Keep inbound quantity fields aligned on one clean baseline beside #432 upload tiles */
+@media (min-width: 1101px) {
+  .quantity-grid {
+    align-items: end;
+  }
+
+  .quantity-grid > .form-field {
+    align-self: end;
+  }
+
+  .quantity-grid > .form-field > .unit-input,
+  .quantity-grid > .form-field > .multi-select {
+    margin-top: 0.3rem !important;
+    margin-bottom: 0 !important;
+  }
+
+  .quantity-grid > .quantity-file-actions {
+    align-self: end;
+  }
+}
+
+.u432.u432-dz.upload-tile.has-preview {
+  background: var(--ux-surface);
+}
+
+.u432.u432-dz.upload-tile.has-preview:not(.is-up) .u432-idle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.u432.u432-dz.upload-tile.is-up::after {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.u432.u432-dz.upload-tile.is-up > img {
+  opacity: 0.14;
+  transition: opacity 0.2s var(--ux-ease);
+}
+
+/* Idle + Upload layers */
+.u432 .u432-idle,
+.u432 .u432-up {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.u432 .u432-idle {
+  transition:
+    opacity 0.25s var(--ux-ease),
+    transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.u432.is-up .u432-idle {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+}
+
+.u432 .u432-ar {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 10px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 10px 22px -12px var(--ux-shadow-strong);
+  color: var(--ux-ink-2);
+  animation: u432-bob 2.6s ease-in-out infinite;
+  transition:
+    color 0.2s,
+    transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.u432.is-compact .u432-ar {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 8px;
+  border-radius: 13px;
+}
+
+.u432.u432-dz .u432-ar svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes u432-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.u432.is-drag .u432-ar,
+.u432.is-dragging .u432-ar {
+  color: var(--ux-accent);
+  animation: none;
+  transform: translateY(-7px) scale(1.08);
+}
+
+.u432 .u432-idle b {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  color: var(--ux-ink);
+}
+
+.u432 .u432-idle b + b {
+  display: none;
+  color: var(--ux-accent);
+}
+
+.u432.is-drag .u432-idle b:first-of-type,
+.u432.is-dragging .u432-idle b:first-of-type {
+  display: none;
+}
+
+.u432.is-drag .u432-idle b + b,
+.u432.is-dragging .u432-idle b + b {
+  display: block;
+}
+
+.u432 .u432-idle small {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ux-ink-3);
+}
+
+.u432 .u432-br {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 650;
+  color: var(--ux-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--ux-accent) 42%, transparent);
+}
+
+/* Upload animation stage (dropping doc + progress ring + mint check) */
+.u432 .u432-up {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.u432.is-up .u432-up {
+  opacity: 1;
+}
+
+.u432.is-out .u432-up {
+  opacity: 0;
+  transform: translateY(10px) scale(0.94);
+  transition:
+    opacity 0.3s var(--ux-ease),
+    transform 0.35s var(--ux-ease);
+}
+
+.u432 .u432-st {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+
+.u432.is-compact .u432-st {
+  width: 84px;
+  height: 84px;
+}
+
+.u432.u432-dz .u432-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.u432 .u432-ring circle {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.u432 .u432-ring .tk {
+  stroke: var(--ux-line);
+}
+
+.u432 .u432-ring .pg {
+  stroke: var(--ux-accent);
+  stroke-dasharray: 289;
+  stroke-dashoffset: 289;
+  transition: stroke 0.3s var(--ux-ease);
+}
+
+.u432.is-done .u432-ring .pg {
+  stroke: var(--ux-mint);
+}
+
+.u432.is-err .u432-ring .pg {
+  stroke: var(--ux-danger);
+}
+
+.u432.u432-dz .u432-doc {
+  width: 44px;
+  height: 54px;
+  overflow: visible;
+}
+
+.u432.u432-dz.is-compact .u432-doc {
+  width: 38px;
+  height: 48px;
+}
+
+.u432.is-up .u432-doc {
+  animation: u432-drop 0.75s cubic-bezier(0.3, 1.2, 0.5, 1) both;
+}
+
+@keyframes u432-drop {
+  0% {
+    transform: translateY(-120px) rotate(-14deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(4px) rotate(2deg) scale(1.06, 0.9);
+    opacity: 1;
+  }
+  65% {
+    transform: translateY(-3px) scale(0.98, 1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.u432 .u432-doc .pp {
+  fill: var(--ux-surface);
+  stroke: var(--ux-line-2);
+  stroke-width: 1.4;
+}
+
+.u432 .u432-doc .fd {
+  fill: var(--ux-surface-3);
+}
+
+.u432 .u432-doc .ln {
+  fill: var(--ux-line-2);
+}
+
+.u432 .u432-doc .tg {
+  fill: var(--c, #2563eb);
+}
+
+.u432 .u432-doc text {
+  font: 800 8.5px / 1 system-ui, sans-serif;
+  fill: #ffffff;
+  letter-spacing: 0.02em;
+}
+
+.u432 .u432-ok {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ux-mint);
+  color: var(--ux-surface);
+  box-shadow:
+    0 0 0 3px var(--ux-surface),
+    0 6px 14px -6px var(--ux-mint);
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.u432.u432-dz .u432-ok svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.u432.is-done .u432-ok {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.15s,
+    transform 0.55s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+.u432 .u432-nm {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  max-width: 230px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ux-ink);
+}
+
+.u432 .u432-nm small {
+  font-weight: 500;
+  color: var(--ux-ink-3);
+}
+
+.u432.is-err .u432-nm small {
+  color: var(--ux-danger);
+}
+
+.u432 .u432-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Specific integration polish for existing containers */
+.product-image-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+  padding: 14px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.product-image-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.product-image-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.product-image-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.product-image-title {
+  color: var(--navy-dark, #082a62);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.product-image-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.product-image-field:not(:has(.product-image-preview.has-image)) .product-image-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.product-image-order-hint {
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.product-image-header-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.product-image-caption {
+  color: #718198;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.35;
+}
+
+.product-image-field .u432-product-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.product-image-field .product-image-remove-button {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.product-image-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.product-image-field:not(:has(.product-image-preview.has-image)) .product-image-preview {
+  display: none;
+}
+
+.product-image-field:has(.product-image-preview.has-image) .product-image-body {
+  grid-template-columns: minmax(0, 1fr) 216px;
+}
+
+.product-image-field .product-image-preview.has-image {
+  display: block;
+  min-height: 124px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.product-image-field .product-image-preview-list {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 10px;
+  padding: 10px;
+}
+
+.product-image-field .u432-product-dz {
+  min-height: 118px;
+  height: 100%;
+  margin-top: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.product-image-field:has(.product-image-preview.has-image) .u432-product-dz {
+  min-height: 124px;
+  padding: 14px 12px;
+}
+
+@media (max-width: 760px) {
+  .product-image-header-side {
+    margin-left: 0;
+  }
+
+  .product-image-field:has(.product-image-preview.has-image) .product-image-body {
+    grid-template-columns: 1fr;
+  }
+
+  .product-image-field:has(.product-image-preview.has-image) .u432-product-dz {
+    min-height: 104px;
+  }
+}
+
+/* Shipping modal defect photo panel — clean single-card vertical rhythm */
+.shipping-photo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.shipping-photo-panel .shipping-photo-heading {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.shipping-photo-panel .shipping-photo-heading span {
+  color: var(--navy-dark, #082a62);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shipping-photo-panel .shipping-photo-heading small {
+  color: #718198;
+  font-size: 11.5px;
+}
+
+.shipping-photo-panel .shipping-photo-button.u432-dz {
+  min-height: 108px;
+  border: 0;
+  margin-top: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+/* Inbound edit modal attachment cards (거래명세서 · 불량사진) — symmetric aligned layout */
+.inbound-attachment-grid {
+  gap: 12px;
+  align-items: stretch;
+}
+
+.attachment-card.attachment-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dce5f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.attachment-edit-card .attachment-card-header {
+  margin-bottom: 0;
+  min-height: 22px;
+}
+
+.attachment-edit-card .attachment-card-header strong {
+  color: var(--navy-dark, #082a62);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.attachment-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f4f7fb;
+  color: #718198;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.attachment-status-badge.is-filled {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.attachment-edit-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  align-items: stretch;
+  min-height: 96px;
+}
+
+.attachment-edit-card.has-existing .attachment-edit-body {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.attachment-edit-existing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.attachment-edit-existing .attachment-image-list {
+  margin: 0;
+  gap: 6px;
+}
+
+.attachment-edit-existing .attachment-image-list button {
+  flex: 0 0 80px;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+}
+
+.attachment-edit-existing .attachment-link-list {
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 116px;
+  max-height: 84px;
+  overflow: auto;
+  gap: 5px;
+}
+
+.attachment-edit-existing .attachment-link-list a {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz {
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+  border: 0;
+  margin-top: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-ar {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-ar svg {
+  width: 17px;
+  height: 17px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-idle b {
+  font-size: 12.5px;
+}
+
+.attachment-edit-card .attachment-upload-button.u432-dz .u432-idle small {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.attachment-edit-card .attachment-file-name {
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 11.5px;
+  color: #718198;
+}
+
+@media (max-width: 760px) {
+  .attachment-edit-card.has-existing .attachment-edit-body {
+    grid-template-columns: 1fr;
+  }
+
+  .attachment-edit-existing {
+    justify-content: flex-start;
+  }
+
+  .attachment-edit-existing .attachment-link-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u432,
+  .u432 *,
+  .u432 *::before,
+  .u432 *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

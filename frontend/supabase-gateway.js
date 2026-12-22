@@ -4,22 +4,32 @@
     && Boolean(config.SUPABASE_GATEWAY_URL)
     && Boolean(config.SUPABASE_PUBLISHABLE_KEY);
   const readActions = new Set([
-    "listFloorPlans",
-    "getFloorPlan",
     "getProductionPlanReference",
     "getProductionPlanStaff",
+    "getMovementPlan",
+    "listFloorPlans",
+    "getFloorPlan",
     "getAdditionalProductionSources",
     "getProducts",
     "getPurchaseOrders",
     "getTodayInbounds",
+    "getInboundOrderSplit",
+    "getShippedBoxOrderLinks",
+    "getInboundProductCorrection",
     "getInventoryVersion",
+    "getInventoryBoxByQr",
+    "getMobilePendingShipping",
+    "getMobileInventory",
     "getInboundBoxQrs",
     "getCommonContainerShipping",
     "getInventoryDashboard",
+    "getInventoryChunk",
     "getSheetBackupNotifications",
-    "getServerUsage"
+    "getServerUsage",
+    "getD1Quota"
   ]);
   const mutationActions = new Set([
+    "saveMovementPlan",
     "saveFloorPlan",
     "deleteFloorPlan",
     "createProduct",
@@ -31,12 +41,18 @@
     "createInbound",
     "registerAdditionalProduction",
     "updateInbound",
+    "changeInboundProduct",
+    "splitInboundOrders",
     "deleteInbound",
+    "cancelInboundBox",
     "saveShippingInspection",
     "cancelDiscardedBoxes",
     "classifyRemainingInventory",
     "adjustRemainingInventory",
     "updateShippingStatus",
+    "reassignCommonContainerShippingOrder",
+    "linkShippedBoxesToOrder",
+    "saveMobileShipping",
     "adjustMissingInventory",
     "updateInventoryBoxMove",
     "returnTransferredInventory",
@@ -52,13 +68,18 @@
     deletePurchaseOrder: ["getPurchaseOrders"],
     createInbound: ["getProducts", "getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
     updateInbound: ["getProducts", "getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
+    changeInboundProduct: ["getProducts", "getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
+    splitInboundOrders: ["getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
     deleteInbound: ["getProducts", "getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
+    cancelInboundBox: ["getProducts", "getPurchaseOrders", "getTodayInbounds", "getInventoryDashboard"],
     saveShippingInspection: ["getProducts", "getInventoryDashboard"],
     cancelDiscardedBoxes: ["getProducts", "getInventoryDashboard"],
     classifyRemainingInventory: ["getProducts", "getInventoryDashboard"],
     adjustRemainingInventory: ["getProducts", "getInventoryDashboard"],
     adjustMissingInventory: ["getProducts", "getInventoryDashboard"],
-    updateShippingStatus: ["getProducts", "getInventoryDashboard"],
+    updateShippingStatus: ["getProducts", "getPurchaseOrders", "getInventoryDashboard"],
+    reassignCommonContainerShippingOrder: ["getPurchaseOrders", "getInventoryDashboard"],
+    linkShippedBoxesToOrder: ["getPurchaseOrders", "getInventoryDashboard"],
     updateInventoryBoxMove: ["getInventoryDashboard"],
     returnTransferredInventory: ["getProducts", "getInventoryDashboard"],
     returnTakenOutInventory: ["getProducts", "getInventoryDashboard"]
@@ -124,11 +145,13 @@
   }
 
   function canRead(action) {
-    return enabled && readActions.has(action);
+    return enabled && readActions.has(action)
+      && (action !== "getD1Quota" || config.D1_QUOTA_ENABLED === true);
   }
 
   function canMutate(action) {
-    return enabled && config.SUPABASE_CANONICAL_WRITES === true && mutationActions.has(action);
+    return enabled && config.SUPABASE_CANONICAL_WRITES === true && mutationActions.has(action)
+      && (action !== "saveMobileShipping" || config.MOBILE_SHIPPING_FLOW === true);
   }
 
   function expandInventoryResponse(data) {
@@ -168,8 +191,37 @@
     const key = JSON.stringify([session.supabaseSessionToken, action, readPayload]);
     let pendingRead = pendingReads.get(key);
     if (!pendingRead) {
-      pendingRead = callGateway(action, readPayload, session.supabaseSessionToken)
-        .then((result) => compactInventory ? expandInventoryResponse(result.data) : result.data);
+      pendingRead = (async()=>{
+        for(let attempt=0;attempt<3;attempt++){
+          try{
+            const result=await callGateway(action,readPayload,session.supabaseSessionToken);
+            if(result.data?.format!=="inventory-chunks-v1")return compactInventory?expandInventoryResponse(result.data):result.data;
+            const manifest=result.data;
+            const totalPages = manifest.pages.length;
+            let completedPages = 0;
+            window.SeungjinActivityU075?.reportProgress?.(action, 0.25);
+            const chunks=new Array(totalPages);let cursor=0;
+            await Promise.all(Array.from({length:Math.min(12,totalPages)},async()=>{
+              while(cursor<totalPages){const index=cursor++;const page=manifest.pages[index];
+                const response=await callGateway("getInventoryChunk",{...page,expectedVersion:manifest.stateVersion,productIds:manifest.productIds},session.supabaseSessionToken);
+                chunks[index]=response.data.fragment;
+                completedPages += 1;
+                window.SeungjinActivityU075?.reportProgress?.(action, 0.25 + (completedPages / Math.max(1, totalPages)) * 0.67);
+              }
+            }));
+            window.SeungjinActivityU075?.reportProgress?.(action, 0.94);
+            const version=await callGateway("getInventoryVersion",{},session.supabaseSessionToken);
+            if(Number(version.data.stateVersion)!==Number(manifest.stateVersion))throw new GatewayError("재고가 변경되어 다시 불러옵니다.",409);
+            const serialized=chunks.join("");
+            const entries=serialized?JSON.parse("["+serialized.slice(1)+"]"):[];
+            const rows=entries.map(entry=>expandInventoryResponse({format:"inventory-box-table-v1",rows:[entry.row],boxTable:entry.boxTable}).rows[0]);
+            const patch={rows,stateVersion:manifest.stateVersion,qrStatusVersion:manifest.qrStatusVersion,qrInbounds:manifest.qrInbounds};
+            if(manifest.inventoryDelta)return {...patch,inventoryDelta:manifest.inventoryDelta};
+            if(!window.SeungjinInventoryIncremental)throw new GatewayError("재고 화면을 새로 열어주세요.");
+            return window.SeungjinInventoryIncremental.merge({rows:[],stateVersion:0,locationBoxStats:[],locationQuantityStats:[]},{...patch,inventoryDelta:{fromVersion:0,productIds:[]}});
+          }catch(error){if(error.status!==409||attempt===2)throw error;}
+        }
+      })();
       pendingReads.set(key, pendingRead);
     }
     try {

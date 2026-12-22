@@ -5,7 +5,9 @@ import test from "node:test";
 
 const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
-const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status"];
+const styles = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
+const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"];
+const workRoutes = ["production-plan", "movement-plan", "work-status", "floor-plan"];
 
 function navigation() {
   const pages = routes.map((view) => ({ dataset: { view }, hidden: true }));
@@ -15,6 +17,7 @@ function navigation() {
     setAttribute(name, value) { this[name] = value; },
     removeAttribute(name) { delete this[name]; },
   }));
+  const listRequests = { products: 0, inbounds: 0 };
   const context = vm.createContext({
     workMenuButton: { classList: { toggle(name, value) { this[name] = value; } }, setAttribute(name, value) { this[name] = value; } },
     workSubmenu: { hidden: true },
@@ -22,8 +25,15 @@ function navigation() {
     closeRowActionMenu() {}, closeInboundRowActionMenu() {},
     document: { querySelector: () => ({ scrollTo() {} }) },
     state: {},
+    ensureProductsLoaded() { listRequests.products++; },
+    loadTodayInbounds() { listRequests.inbounds++; },
+    scheduleTableProductNameFit() {},
+    movementPlan: { activate() {}, deactivate() {} },
     loadInventoryDashboard() { throw new Error("Work pages must not load inventory"); },
-    loadPurchaseOrders() { throw new Error("Work pages must not load orders"); },
+    loadPurchaseOrders() {
+      if (context.location.hash !== "#purchase-orders") throw new Error("Unexpected purchase order read");
+      context.state.purchaseOrdersLoaded = true;
+    },
   });
   const routeStart = source.indexOf("function getCurrentView()");
   vm.runInContext(source.slice(routeStart, source.indexOf("\n}\n", routeStart) + 3), context);
@@ -31,21 +41,21 @@ function navigation() {
   const menuStart = source.indexOf("function setWorkMenuExpanded(expanded)");
   vm.runInContext(source.slice(menuStart, source.indexOf("\n}\n", menuStart) + 3), context);
   vm.runInContext(source.slice(start, source.indexOf("\n}\n", start) + 3), context);
-  return { context, pages, links };
+  return { context, pages, links, listRequests };
 }
 
-test("작업 메뉴는 활성화되고 생산계획과 작업현황은 별도 페이지로 연결된다", () => {
+test("작업 메뉴는 생산계획, 입출고 계획, 작업현황을 별도 페이지로 연결한다", () => {
   assert.match(html, /id="workMenuButton" type="button" aria-expanded="false" aria-controls="workSubmenu"/);
   assert.match(html, /<span>작업관리 /);
   assert.match(html, /id="workSubmenu" hidden/);
   assert.doesNotMatch(html, /work-page-nav/);
-  for (const route of ["production-plan", "work-status"]) {
+  for (const route of workRoutes) {
     assert.match(html, new RegExp(`data-view="${route}" hidden`));
     assert.match(html, new RegExp(`href="#${route}" data-view-link="${route}"`));
   }
 });
 
-test("직접 주소와 새로고침에서 두 작업 경로를 유지하고 알 수 없는 경로는 입고로 보낸다", () => {
+test("직접 주소와 새로고침에서 작업 경로를 유지하고 알 수 없는 경로는 입고로 보낸다", () => {
   const { context } = navigation();
   for (const route of routes) {
     context.location.hash = `#${route}`;
@@ -57,7 +67,7 @@ test("직접 주소와 새로고침에서 두 작업 경로를 유지하고 알 
 
 test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재 페이지 표시를 유지한다", () => {
   const { context, pages, links } = navigation();
-  for (const route of ["production-plan", "work-status", "production-plan", "products"]) {
+  for (const route of [...workRoutes, "products"]) {
     context.setActiveView(route);
     assert.equal(context.workMenuButton.classList.active, route !== "products");
     assert.equal(context.workSubmenu.hidden, route === "products");
@@ -68,6 +78,16 @@ test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재
       assert.equal(link["aria-current"], active ? (link.dataset.viewGroup ? "location" : "page") : undefined);
     }
   }
+});
+
+test("발주관리 직접 접속에서는 제품과 입고 목록을 미리 불러오지 않는다", () => {
+  const { context, listRequests } = navigation();
+  context.location.hash = "#purchase-orders";
+  context.setActiveView("purchase-orders");
+  assert.deepEqual(listRequests, { products: 0, inbounds: 0 });
+  context.setActiveView("inbound");
+  context.setActiveView("products");
+  assert.deepEqual(listRequests, { products: 1, inbounds: 1 });
 });
 
 test("부모 메뉴를 펼치거나 접어도 현재 페이지는 변경하지 않는다", () => {
@@ -114,4 +134,17 @@ test("참고 실적·다중 계획 화면 없이 한 표에서 근무시간과 �
   assert.doesNotMatch(source, /data-plan-detail-field|data-plan-reference/);
   assert.match(source, /product\?\.processHourlyProductionRates/);
   assert.match(source, /const PRODUCTION_STANDARD_WORK_HOURS = 8/);
+});
+
+test("좌측 사이드 메뉴는 스크롤바를 숨기고 위아래 스크롤을 유지한다", () => {
+  const sidebarRule = styles.match(/\.admin-sidebar\s*\{[^}]+\}/);
+  assert.ok(sidebarRule, ".admin-sidebar 규칙이 존재해야 한다");
+  assert.match(sidebarRule[0], /overflow-y:\s*auto;/);
+  assert.match(sidebarRule[0], /overflow-x:\s*hidden;/);
+  assert.match(sidebarRule[0], /scrollbar-width:\s*none;/);
+  assert.match(sidebarRule[0], /-ms-overflow-style:\s*none;/);
+  assert.doesNotMatch(sidebarRule[0], /scrollbar-width:\s*thin;/);
+  const webkitRule = styles.match(/\.admin-sidebar::-webkit-scrollbar\s*\{[^}]+\}/);
+  assert.ok(webkitRule, ".admin-sidebar::-webkit-scrollbar 규칙이 존재해야 한다");
+  assert.match(webkitRule[0], /display:\s*none;/);
 });

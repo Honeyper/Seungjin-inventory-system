@@ -9,7 +9,11 @@ const ACTION_LABELS = {
   deletePurchaseOrder: "발주 삭제",
   createInbound: "입고 등록",
   updateInbound: "입고 수정",
+  changeInboundProduct: "입고 제품 변경",
+  splitInboundOrders: "입고 발주 나누기",
+  linkShippedBoxesToOrder: "기 출고 박스 발주 연결",
   deleteInbound: "입고 삭제",
+  cancelInboundBox: "박스 입고 취소",
   getInboundBoxQrs: "입고 QR 생성",
   saveShippingInspection: "출고 검수 저장",
   cancelDiscardedBoxes: "폐기 취소",
@@ -92,9 +96,10 @@ export function buildSheetBackupNotifications(rows, now = new Date()) {
       else counts.pending += 1;
     }
 
-    let status = "failed";
-    if (counts.synced === items.length) status = "success";
-    else if (counts.processing > 0) status = "processing";
+    const status = counts.synced === items.length ? "success"
+      : counts.processing > 0 ? "processing"
+      : counts.failed === 0 && businessDate === today ? "pending"
+      : "failed";
 
     const issueRows = items
       .filter((item) => normalizeText(item.status) !== "synced")

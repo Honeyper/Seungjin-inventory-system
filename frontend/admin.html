@@ -1,30 +1,41 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="admin-root" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
     <title>(주)승진 관리 시스템</title>
+    <link rel="manifest" href="./admin.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20260918-audit-bulk-v1-prd-invoice-preview-r18-completed-r35-storage-r37-qr-bulk-r38-checkbox-r39-auto-order-r43-name-fit-r47-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-stage-picker-r65-simple-plan-r71-plan-fit-r72-product-cell-r73-plan-density-r74-plan-details-r76-plan-delivery-r77-plan-no-stripe-r78-plan-metrics-r80-details-slide-r81-cost-aware-r90-control-center-r88-no-blue-lines-r87-work-hours-r86-chevron-center-r98-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-inline-selectors-r106-weekday-position-r107-order-continuation-r109-selector-spacing-r110-target-caption-r112-hours-highlight-r113-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-plan-button-position-r127-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-whole-row-drag-r133-add-names-r138-staff-popup-r146-inventory-menu-r162-menu-label-r163-r232-product-image-order-r234-toast-stack-r235-notifications-usage-inbound-sort-fit-heading-1-inbound-compact-headings-qr-photo-order-inventory-list-fit-storage-446c" />
+    <link rel="stylesheet" href="./styles.css?v=20260918-audit-bulk-v1-prd-invoice-preview-r18-completed-r35-storage-r37-qr-bulk-r38-checkbox-r39-auto-order-r43-name-fit-r47-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-stage-picker-r65-simple-plan-r71-plan-fit-r72-product-cell-r73-plan-density-r74-plan-details-r76-plan-delivery-r77-plan-no-stripe-r78-plan-metrics-r80-details-slide-r81-cost-aware-r90-control-center-r88-no-blue-lines-r87-work-hours-r86-chevron-center-r98-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-inline-selectors-r106-weekday-position-r107-order-continuation-r109-selector-spacing-r110-target-caption-r112-hours-highlight-r113-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-plan-button-position-r127-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-whole-row-drag-r133-add-names-r138-staff-popup-r146-inventory-menu-r162-menu-label-r163-notification-r179-2-quota-r180-r193-r194-r195-r200-r202-r215-r216-r217-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-inbound-sort-fit-inbound-delta-heading-1-inbound-compact-headings-qr-photo-order-inventory-list-fit-storage-446c" />
     <link rel="stylesheet" href="./notification-panel.css?v=r237-alert-white" />
     <link rel="stylesheet" href="./toast.css?v=r237-alert-white" />
     <link rel="stylesheet" href="./qr-prd-legacy.css?v=20260909-qr-worker-hint-prd-qr-bulk-r38-work-order-r161" />
     <link rel="stylesheet" href="./qr-process-groups.css?v=20260918-process-font-r19-expanded-space-r48-equal-rows-r49-stage-methods-r155-quantity-size-r156-quantity-space-r157-print-align-r159" />
-    <link rel="stylesheet" href="./common-container-shipping.css?v=20261026-common-partial-r139">
+    <link rel="stylesheet" href="./common-container-shipping.css?v=20261026-common-partial-r139-r217">
     <link rel="stylesheet" href="./additional-production.css?v=20261113-additional-production-r160-inventory-menu-r162-simple-additional-r167" />
     <link rel="stylesheet" href="./discard-reason.css?v=20261119-discard-reason-r168-compact-r170" />
     <link rel="stylesheet" href="./inventory-discard.css?v=20261119-inventory-discard-r169-discard-history-r171-red-button-r174" />
     <link rel="stylesheet" href="./production-baseline.css?v=20261120-baseline-r173" />
+    <link rel="stylesheet" href="./movement-plan-controls.css?v=20261211-r230" />
+    <link rel="stylesheet" href="./date-picker-u431.css?v=20261214-u431-r1" />
+    <link rel="stylesheet" href="./person-picker-u430.css?v=20261214-u430-r1" />
+    <link rel="stylesheet" href="./file-upload-u432.css?v=20261215-u432-r5-attachment-layout" />
+    <link rel="stylesheet" href="./sort-u317.css?v=20261214-u317-r1-inbound-delta" />
+    <link rel="stylesheet" href="./activity-tray-u075.css?v=20261214-u075-r1" />
+    <link rel="stylesheet" href="./floor-plan.css?v=20261221-fp-r40-name-visibility" />
+    <link rel="stylesheet" href="./movement-plan.css?v=20261211-r230-r240-plan-rows-heading-1" />
+    <link rel="stylesheet" href="./inbound-order-split.css?v=20261215-r241-shipped-link" />
+    <link rel="stylesheet" href="./action-buttons-ux.css?v=20261215-ux-btn-r2-global" />
     <link rel="stylesheet" href="./icons.css?v=20261016-thin-r116" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
-    <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-5-heading-1-photo-inventory-list-fit" />
     <link rel="stylesheet" href="./purchase-orders.css?v=20261218-1-heading-1-shared-receipt" />
-    <link rel="stylesheet" href="./floor-plan.css?v=20261221-fp-r40-name-visibility" />
+    <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-5-heading-1-photo-inventory-list-fit" />
   </head>
   <body class="admin-body">
     <div class="admin-shell">
@@ -93,26 +104,61 @@
                 role="tabpanel"
                 aria-labelledby="backupNotificationsTab"
               >
-                <section class="u299" id="serverUsageCard" aria-labelledby="serverUsageTitle">
+                <section class="u299" id="serverQuotaCard" aria-labelledby="serverQuotaTitle" hidden>
                   <div class="u299-warning" data-usage-warning inert><div><p data-usage-warning-text role="status"></p></div></div>
                   <div class="u299-heading">
-                    <h3 id="serverUsageTitle">서버 DB 사용량</h3>
+                    <h3 id="serverQuotaTitle">일일 서버 한도</h3>
                     <button class="u299-toggle" type="button" role="switch" aria-checked="false" data-usage-forecast-toggle>예상치 보기 <i aria-hidden="true"></i></button>
                   </div>
-                  <div class="u299-metric" data-usage-metric="database" data-usage-kind="monthly">
+                  <div class="u299-metric" data-usage-metric="read" data-usage-kind="daily">
                     <div class="u299-values">
-                      <strong>저장 용량</strong>
-                      <div><span id="serverUsageValue" data-usage-value>확인 중</span><b data-usage-percent></b></div>
+                      <strong>조회</strong>
+                      <div><span id="serverQuotaRead" data-usage-value>— / 5,000,000행</span><b data-usage-percent></b></div>
                     </div>
-                    <div class="u299-meter" data-usage-meter role="progressbar" aria-label="저장 용량 사용량" aria-valuemin="0" aria-valuemax="100" tabindex="-1">
-                      <span class="u299-fill" id="serverUsageProgressBar" data-usage-fill aria-hidden="true"></span>
+                    <div class="u299-meter" data-usage-meter role="progressbar" aria-label="조회 사용량" aria-valuemin="0" aria-valuemax="100" tabindex="-1">
+                      <span class="u299-fill" data-usage-fill aria-hidden="true"></span>
+                      <span class="u299-projection" data-usage-projection aria-hidden="true" hidden></span>
+                      <span class="u299-tooltip" data-usage-tooltip aria-hidden="true" hidden></span>
+                    </div>
+                    <p class="u299-caption" data-usage-caption hidden></p>
+                  </div>
+                  <div class="u299-metric" data-usage-metric="write" data-usage-kind="daily">
+                    <div class="u299-values">
+                      <strong>쓰기</strong>
+                      <div><span id="serverQuotaWrite" data-usage-value>— / 100,000행</span><b data-usage-percent></b></div>
+                    </div>
+                    <div class="u299-meter" data-usage-meter role="progressbar" aria-label="쓰기 사용량" aria-valuemin="0" aria-valuemax="100" tabindex="-1">
+                      <span class="u299-fill" data-usage-fill aria-hidden="true"></span>
                       <span class="u299-projection" data-usage-projection aria-hidden="true" hidden></span>
                       <span class="u299-tooltip" data-usage-tooltip aria-hidden="true" hidden></span>
                     </div>
                     <p class="u299-caption" data-usage-caption hidden></p>
                   </div>
                   <div class="u299-actions">
-                    <p class="u299-status" id="serverUsageDescription" role="status">Supabase 데이터베이스 사용량을 확인하고 있습니다.</p>
+                    <p class="u299-status" id="serverQuotaStatus" role="status">매일 오전 9시(한국시간) 초기화</p>
+                    <a href="https://dash.cloudflare.com/?to=/:account/workers/d1" target="_blank" rel="noopener noreferrer">Cloudflare 통계 <span aria-hidden="true">↗</span></a>
+                  </div>
+                </section>
+                <section class="u299" id="serverDatabaseUsageCard" aria-labelledby="serverDatabaseUsageTitle" hidden>
+                  <div class="u299-warning" data-usage-warning inert><div><p data-usage-warning-text role="status"></p></div></div>
+                  <div class="u299-heading">
+                    <h3 id="serverDatabaseUsageTitle">서버 DB 사용량</h3>
+                    <button class="u299-toggle" type="button" role="switch" aria-checked="false" data-usage-forecast-toggle>예상치 보기 <i aria-hidden="true"></i></button>
+                  </div>
+                  <div class="u299-metric" data-usage-metric="database" data-usage-kind="monthly">
+                    <div class="u299-values">
+                      <strong>저장 용량</strong>
+                      <div><span id="serverDatabaseUsageValue" data-usage-value>확인 중</span><b data-usage-percent></b></div>
+                    </div>
+                    <div class="u299-meter" data-usage-meter role="progressbar" aria-label="저장 용량 사용량" aria-valuemin="0" aria-valuemax="100" tabindex="-1">
+                      <span class="u299-fill" data-usage-fill aria-hidden="true"></span>
+                      <span class="u299-projection" data-usage-projection aria-hidden="true" hidden></span>
+                      <span class="u299-tooltip" data-usage-tooltip aria-hidden="true" hidden></span>
+                    </div>
+                    <p class="u299-caption" data-usage-caption hidden></p>
+                  </div>
+                  <div class="u299-actions">
+                    <p class="u299-status" id="serverDatabaseUsageStatus" role="status">Supabase 프로젝트 DB 용량</p>
                     <a href="https://supabase.com/dashboard/org/cdftuqkutrrtypsrmnoz/usage" target="_blank" rel="noopener noreferrer">Supabase 전체 사용량 <span aria-hidden="true">↗</span></a>
                   </div>
                 </section>
@@ -234,6 +280,7 @@
             </div>
             <div class="side-work-submenu" id="workSubmenu" hidden>
               <a href="#production-plan" data-view-link="production-plan">생산계획</a>
+              <a href="#movement-plan" data-view-link="movement-plan">입출고 계획</a>
               <a href="#work-status" data-view-link="work-status">작업현황</a>
               <a href="#floor-plan" data-view-link="floor-plan">현장 도면</a>
             </div>
@@ -279,6 +326,10 @@
               <h1>생산계획</h1>
             </div>
             <div class="production-plan-heading-actions">
+              <button class="production-plan-button primary" type="button" id="autoProductionPlanButton">
+                <i class="ti ti-calendar" aria-hidden="true"></i>
+                자동 생산계획
+              </button>
               <button class="production-plan-button secondary" type="button" id="syncProductionPlanButton">
                 <i class="ti ti-refresh" aria-hidden="true"></i>
                 발주 새로고침
@@ -365,6 +416,49 @@
               <p class="production-plan-status" id="productionPlanStatus" role="status"></p>
             </div>
 
+          </section>
+        </div>
+        <div class="page-view work-view movement-plan-view" id="movementPlanView" data-view="movement-plan" hidden>
+          <section class="page-heading management-page-heading">
+            <div class="management-heading-trail">
+              <p class="eyebrow">작업관리</p>
+              <h1>입출고 계획</h1>
+            </div>
+          </section>
+          <section class="production-plan-shell" aria-label="일일 입출고 계획">
+            <header class="production-plan-toolbar movement-plan-toolbar">
+              <div class="production-plan-date-control" aria-label="입출고 계획 날짜 선택">
+                <button type="button" data-movement-date-step="-1" aria-label="이전 날짜"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+                <button class="movement-date-trigger" id="movementPlanDate" type="button" aria-haspopup="dialog" aria-expanded="false">
+                  <i class="ti ti-calendar" aria-hidden="true"></i>
+                  <span data-date-label>날짜 선택</span>
+                </button>
+                <button type="button" data-movement-date-step="1" aria-label="다음 날짜"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+                <button class="production-plan-today" type="button" data-movement-today>오늘</button>
+              </div>
+              <div class="movement-plan-views" role="group" aria-label="표시할 계획">
+                <button type="button" data-movement-view="all" aria-pressed="true">전체</button>
+                <button type="button" data-movement-view="inbound" aria-pressed="false">입고 계획</button>
+                <button type="button" data-movement-view="outbound" aria-pressed="false">출고 계획</button>
+              </div>
+              <div class="movement-plan-toolbar-actions">
+                <button class="production-plan-button secondary" type="button" data-movement-refresh disabled>
+                  <i class="ti ti-refresh" aria-hidden="true"></i> 실적 새로고침
+                </button>
+                <button class="production-plan-button secondary" type="button" data-movement-print disabled>
+                  <i class="ti ti-printer" aria-hidden="true"></i> 인쇄
+                </button>
+                <button class="production-plan-button primary" type="button" data-movement-save disabled>
+                  <i class="ti ti-device-floppy" aria-hidden="true"></i> 계획 저장
+                </button>
+              </div>
+            </header>
+            <div class="movement-plan-feedback">
+              <p id="movementPlanStatus" role="status"></p>
+              <button class="production-plan-button secondary" type="button" data-movement-reload hidden>다시 불러오기</button>
+            </div>
+            <p id="movementActualsStatus" class="movement-plan-actuals-status" role="status" hidden></p>
+            <div id="movementPlanTables" data-plan-view="all"></div>
           </section>
         </div>
         <div class="page-view work-view" id="workStatusView" data-view="work-status" hidden>
@@ -728,9 +822,13 @@
                   <strong><span id="calcTotalQty">-</span> <em>ea</em></strong>
                 </div>
               </div>
-              <button class="primary-action inbound-submit" type="button" id="inboundSubmitButton">
-                <i class="ti ti-package-import inbound-submit-icon" aria-hidden="true"></i>
-                <span>등록</span>
+              <button class="primary-action inbound-submit ux-action-btn" type="button" id="inboundSubmitButton">
+                <span class="ux-btn-visual" aria-hidden="true">
+                  <i class="ti ti-package-import inbound-submit-icon ux-btn-icon"></i>
+                  <i class="ux-btn-spinner"></i>
+                  <svg class="ux-btn-check" viewBox="0 0 22 22"><path d="M5.5 11.5l4 4L17 7.5" /></svg>
+                </span>
+                <span class="ux-btn-label">등록</span>
               </button>
             </aside>
           </div>
@@ -2461,29 +2559,34 @@
               </label>
 
               <div class="product-image-field full-span" data-file-drop-zone data-drop-input="productImageFile" aria-label="제품 이미지를 선택하거나 끌어다 놓기">
-                <div class="product-image-preview" id="productImagePreview" aria-live="polite">
-                  <span class="product-image-placeholder" id="productImagePlaceholder">
-                    <i class="ti ti-photo" aria-hidden="true"></i>
-                    <small>등록된 이미지 없음</small>
-                  </span>
-                  <div class="product-image-preview-list" id="productImagePreviewList"></div>
-                </div>
-                <div class="product-image-controls">
-                  <span>제품 이미지</span>
-                  <strong id="productImageFileName">이미지를 여러 장 끌어다 놓거나 선택해주세요.</strong>
-                  <small id="productImageOrderHint" hidden>이미지를 끌어 순서를 바꾸세요. 첫 번째 이미지가 대표 이미지입니다.</small>
-                  <small>JPG, PNG, WEBP 등 이미지 파일을 최대 10장까지 등록할 수 있으며, 각 파일은 10MB 이하로 Google Drive에 저장됩니다.</small>
-                  <div>
-                    <label class="product-image-select-button" for="productImageFile">
-                      <i class="ti ti-upload" aria-hidden="true"></i>
-                      이미지 추가
-                    </label>
-                    <input class="visually-hidden" id="productImageFile" type="file" accept="image/*" multiple />
-                    <button class="product-image-remove-button" id="removeProductImageButton" type="button" hidden>
-                      <i class="ti ti-trash" aria-hidden="true"></i>
-                      모두 제거
-                    </button>
+                <div class="product-image-header">
+                  <div class="product-image-heading">
+                    <div class="product-image-title-row">
+                      <span class="product-image-title">제품 이미지</span>
+                      <strong class="product-image-status" id="productImageFileName">이미지를 여러 장 끌어다 놓거나 선택해주세요.</strong>
+                    </div>
+                    <small class="product-image-order-hint" id="productImageOrderHint" hidden>이미지를 끌어 순서를 바꾸세요. 첫 번째 이미지가 대표 이미지입니다.</small>
                   </div>
+                  <div class="product-image-header-side">
+                    <small class="product-image-caption">JPG · PNG · WEBP · Google Drive 저장</small>
+                    <div class="u432-product-actions">
+                      <input class="visually-hidden" id="productImageFile" type="file" accept="image/*" multiple />
+                      <button class="product-image-remove-button" id="removeProductImageButton" type="button" hidden>
+                        <i class="ti ti-trash" aria-hidden="true"></i>
+                        모두 제거
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div class="product-image-body">
+                  <div class="product-image-preview" id="productImagePreview" aria-live="polite">
+                    <span class="product-image-placeholder" id="productImagePlaceholder">
+                      <i class="ti ti-photo" aria-hidden="true"></i>
+                      <small>등록된 이미지 없음</small>
+                    </span>
+                    <div class="product-image-preview-list" id="productImagePreviewList"></div>
+                  </div>
+                  <div id="productImageU432Zone" class="u432-product-dz" tabindex="0" role="button" aria-label="제품 이미지 올리기"></div>
                 </div>
               </div>
 
@@ -2646,6 +2749,21 @@
                 </div>
                 <div class="common-container-name-grid" id="productShippingProductNames"></div>
                 <div class="common-container-add-row"><button type="button" class="secondary-action compact-action" id="addProductShippingName"><i class="ti ti-plus" aria-hidden="true"></i> 제품명 추가</button></div>
+                <details class="common-container-override-box" id="productShippingProcessOverridesBox">
+                  <summary>
+                    <span>세부 제품별 예외 공정 설정 <small>(공정이 다른 일부 제품만 지정)</small></span>
+                    <em id="productShippingProcessOverrideCount">기본 공정 사용</em>
+                  </summary>
+                  <div class="common-container-override-body">
+                    <div class="common-container-override-picker">
+                      <select id="productShippingOverrideSelect" aria-label="예외 공정을 설정할 출고 제품 선택">
+                        <option value="">출고 제품명 선택</option>
+                      </select>
+                      <button type="button" class="secondary-action compact-action" id="addProductShippingOverride">예외 공정 추가</button>
+                    </div>
+                    <div class="common-container-override-list" id="productShippingProcessOverrideList"></div>
+                  </div>
+                </details>
               </div>
             </div>
           </section>
@@ -2741,6 +2859,11 @@
         </header>
 
         <div class="detail-content" id="inboundDetailContent"></div>
+        <template id="changeInboundProductTemplate">
+          <button class="inbound-detail-product-change" type="button" id="changeInboundProductButton" aria-label="제품 변경" title="제품 변경" hidden>
+            <i class="ti ti-pencil" aria-hidden="true"></i>
+          </button>
+        </template>
 
         <div class="modal-actions detail-actions">
           <button class="secondary-modal-action" type="button" id="closeInboundDetailButton">닫기</button>
@@ -2749,11 +2872,99 @@
             <i class="ti ti-clipboard-check" aria-hidden="true"></i>
             재고 정리
           </button>
+          <button class="secondary-modal-action" type="button" id="linkShippedOrdersButton" hidden>기 출고 발주 연결</button>
+          <button class="secondary-modal-action" type="button" id="splitInboundOrdersButton" hidden>발주 나누기</button>
           <button class="primary-modal-action" type="button" id="editInboundFromDetailButton">수정하기</button>
           <button class="primary-modal-action" type="button" id="saveInboundEditButton" hidden>저장</button>
         </div>
       </section>
     </div>
+
+    <dialog class="product-modal production-auto-plan-dialog inbound-order-split-dialog" id="inboundOrderSplitDialog" aria-labelledby="inboundOrderSplitTitle">
+      <header class="modal-header">
+        <div>
+          <h2 id="inboundOrderSplitTitle">발주 나누기</h2>
+          <p data-split-product></p>
+        </div>
+      </header>
+      <form id="inboundOrderSplitForm">
+        <div class="production-auto-plan-body">
+          <p data-split-status role="status"></p>
+          <div data-split-editor hidden>
+            <p>박스를 선택한 뒤 배정할 발주를 고르세요. 수량은 입고 당시 기준입니다.</p>
+            <div class="inbound-split-controls">
+              <label class="form-field"><span>배정할 발주</span><select data-split-order></select></label>
+              <button type="button" class="secondary-modal-action" data-split-assign disabled>선택 박스 배정</button>
+            </div>
+            <div class="inbound-split-table" tabindex="0" role="region" aria-label="입고 박스 목록">
+              <table>
+                <thead><tr><th scope="col"><input type="checkbox" data-split-select-all aria-label="이동 가능한 박스 전체 선택"></th><th scope="col">박스 순번</th><th scope="col">입고 수량</th><th scope="col">상태 · 위치</th><th scope="col">배정 발주</th></tr></thead>
+                <tbody data-split-boxes></tbody>
+              </table>
+            </div>
+            <ul class="inbound-split-totals" data-split-totals aria-label="발주별 박스 수와 수량" aria-live="polite"></ul>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="secondary-modal-action" type="button" data-split-cancel>닫기</button>
+          <button class="primary-modal-action" type="submit" data-split-save disabled>발주 나누기 저장</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="product-modal production-auto-plan-dialog inbound-order-split-dialog shipped-box-order-link-dialog" id="shippedBoxOrderLinkDialog" aria-labelledby="shippedBoxOrderLinkTitle">
+      <header class="modal-header">
+        <div>
+          <h2 id="shippedBoxOrderLinkTitle">기 출고 박스 발주 연결</h2>
+          <p data-shipped-link-product></p>
+        </div>
+      </header>
+      <form id="shippedBoxOrderLinkForm">
+        <div class="production-auto-plan-body">
+          <p data-shipped-link-status role="status"></p>
+          <div data-shipped-link-editor hidden>
+            <div class="inbound-split-controls">
+              <label class="form-field"><span>연결할 발주</span><select data-shipped-link-order></select></label>
+              <button type="button" class="secondary-modal-action" data-shipped-link-assign disabled>선택 박스 연결</button>
+            </div>
+            <div class="inbound-split-table" tabindex="0" role="region" aria-label="기 출고 박스 목록">
+              <table>
+                <thead><tr><th scope="col"><input type="checkbox" data-shipped-link-select-all aria-label="기 출고 박스 전체 선택"></th><th scope="col">박스</th><th scope="col">출고일</th><th scope="col">출고 수량</th><th scope="col">세부 제품</th><th scope="col">연결 발주</th></tr></thead>
+                <tbody data-shipped-link-boxes></tbody>
+              </table>
+            </div>
+            <ul class="inbound-split-totals" data-shipped-link-totals aria-label="발주별 출고 수량 합계" aria-live="polite"></ul>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="secondary-modal-action" type="button" data-shipped-link-cancel>닫기</button>
+          <button class="primary-modal-action" type="submit" data-shipped-link-save disabled>발주 연결 저장</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="product-modal production-auto-plan-dialog" id="inboundProductChangeDialog" aria-labelledby="inboundProductChangeTitle">
+      <header class="modal-header">
+        <div>
+          <h2 id="inboundProductChangeTitle">입고 제품 변경</h2>
+          <p id="inboundProductChangeSummary"></p>
+        </div>
+      </header>
+      <form id="inboundProductChangeForm">
+        <div class="production-auto-plan-body">
+          <p id="inboundProductChangeImpact" hidden></p>
+          <label class="form-field">
+            <span>새 제품의 발주 건</span>
+            <select id="inboundProductChangeOrder" required></select>
+          </label>
+          <p id="inboundProductChangeStatus" role="status"></p>
+        </div>
+        <div class="modal-actions">
+          <button class="secondary-modal-action" type="button" id="cancelInboundProductChange">취소</button>
+          <button class="primary-modal-action" type="submit" id="saveInboundProductChange">변경 저장</button>
+        </div>
+      </form>
+    </dialog>
 
     <div class="modal-backdrop inventory-audit-box-confirm-backdrop" id="inventoryAuditBoxConfirmModal" hidden>
       <section class="product-modal inventory-audit-box-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="inventoryAuditBoxConfirmTitle">
@@ -2973,10 +3184,19 @@
         </header>
 
         <div class="picker-body">
-          <label class="search-field picker-search">
-            <i class="ti ti-search" aria-hidden="true"></i>
-            <input id="inboundProductPickerSearch" type="search" placeholder="제품명, 제품코드, 거래처명 검색" />
-          </label>
+          <div>
+            <label class="search-field picker-search">
+              <i class="ti ti-search" aria-hidden="true"></i>
+              <input id="inboundProductPickerSearch" type="search" placeholder="제품명, 제품코드, 거래처명 검색" />
+            </label>
+            <div class="movement-plan-manual" id="movementPlanManualProduct" hidden>
+              <button class="production-plan-button secondary" id="movementPlanManualToggle" type="button" aria-controls="movementPlanManualForm" aria-expanded="false">직접 입력</button>
+              <form id="movementPlanManualForm" hidden>
+                <input id="movementPlanManualName" type="text" maxlength="500" required aria-label="직접 입력할 제품명" placeholder="제품명 입력" />
+                <button class="production-plan-button primary" type="submit">적용</button>
+              </form>
+            </div>
+          </div>
 
           <div class="picker-result-summary">
             <p><strong id="inboundProductPickerCount">0</strong>개의 제품</p>
@@ -3242,6 +3462,33 @@
       </section>
     </div>
 
+    <dialog class="product-modal production-auto-plan-dialog" id="productionAutoPlanDialog" aria-labelledby="productionAutoPlanTitle">
+      <header class="modal-header">
+        <div>
+          <h2 id="productionAutoPlanTitle">자동 생산계획</h2>
+          <p id="productionAutoPlanContext"></p>
+        </div>
+        <form method="dialog">
+          <button class="modal-close" aria-label="닫기"><i class="ti ti-x" aria-hidden="true"></i></button>
+        </form>
+      </header>
+      <div class="production-auto-plan-body">
+        <p id="productionAutoPlanStatus" role="status"></p>
+        <button id="retryProductionAutoPlan" class="secondary-modal-action" type="button" hidden>다시 불러오기</button>
+        <fieldset class="production-auto-plan-clients" id="productionAutoPlanClients" hidden>
+          <legend>계획할 업체</legend>
+          <label class="production-auto-plan-all"><input type="checkbox" id="productionAutoPlanAll"> 전체 선택</label>
+          <div id="productionAutoPlanClientList"></div>
+        </fieldset>
+        <div id="productionAutoPlanPreview" hidden></div>
+      </div>
+      <div class="modal-actions">
+        <form method="dialog"><button class="secondary-modal-action">닫기</button></form>
+        <button class="secondary-modal-action" type="button" id="previewProductionAutoPlan" disabled>미리보기</button>
+        <button class="primary-modal-action" type="button" id="applyProductionAutoPlan" disabled>계획 적용</button>
+      </div>
+    </dialog>
+
     <div class="modal-backdrop" id="productionPlanBaselineModal" hidden>
       <section class="product-modal production-plan-baseline-modal" role="dialog" aria-modal="true" aria-labelledby="productionPlanBaselineTitle" aria-describedby="productionPlanBaselineHelp">
         <header class="modal-header">
@@ -3266,32 +3513,43 @@
       </section>
     </div>
 
-    <script src="./config.js"></script>
+    <script src="./config.js?v=supabase-r208"></script>
     <script src="./inventory-confirmation.js?v=20261001-monthly-day30-v3"></script>
-    <script src="./http-client.js?v=20260918-reliability-r20"></script>
-    <script src="./attachments.js?v=20261028-inbound-upload-r140-20260918-reliability-r20-photo-batch-r158"></script>
-    <script src="./supabase-gateway.js?v=additional-production-r160-staff-sheet-r145-20260918-reliability-r20-common-shipping-r23-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-wall20"></script>
+    <script src="./http-client.js?v=20260918-reliability-r20-performance-r177"></script>
+    <script src="./attachments.js?v=20261216-fast-photo-opt-r1"></script>
+    <script src="./supabase-gateway.js?v=supabase-r208-r184-inbound-product-change-r217-r228-r229-fp-r5-shipped-link-r1"></script>
+    <script src="./activity-tray-u075.js?v=20261215-u075-r5-heavy-only"></script>
     <script src="./product-sort.js?v=20260907-product-picker-direction-prd"></script>
     <script src="./inbound-sort.js?v=20260901-recent-first-prd"></script>
     <script src="./qr-label.js?v=20260916-label-process-v1-process-groups-r17-legacy-dashes-r44-stage-methods-r155"></script>
     <script src="./qr-payload.js?v=20260904-box-checksum-prd"></script>
     <script src="./segmented-date.js?v=20260907-purchase-date-auto-advance-prd"></script>
     <script src="./production-planner.js?v=20261016-saturday-first-integer-v11"></script>
+    <script src="./production-auto-planner.js?v=20261202-r203"></script>
     <script src="./purchase-order-detail.js?v=20261218-1-shared-receipt"></script>
     <script src="./purchase-order-sort.js?v=20261218-order-compact-shared-receipt"></script>
     <script src="./inventory-list-sort.js?v=20260917-inventory-list-sort-v1-inventory-list-fit"></script>
     <script src="./inventory-audit-cards.js?v=20260917-audit-card-drag-v1"></script>
-    <script src="./common-container-shipping.js?v=20261026-common-partial-r139"></script>
+    <script src="./common-container-shipping.js?v=20261026-common-partial-r139-common-unregistered-top-r182-r217"></script>
     <script src="./admin-list-refresh.js?v=20261019-auto-refresh-r124"></script>
     <script src="./inventory-incremental.js?v=20261023-inventory-r136-save-guard-registration-r137-add-names-r138"></script>
     <script src="./additional-production.js?v=20261113-additional-production-r160-simple-additional-r167"></script>
     <script src="./discard-reason.js?v=20261119-discard-reason-r168"></script>
     <script src="./inventory-discard.js?v=20261119-inventory-discard-r169"></script>
     <script src="./production-baseline.js?v=20261120-baseline-r173"></script>
+    <div id="movementPlanPrint" hidden></div>
+    <script src="./date-picker-u431.js?v=20261214-u431-r1"></script>
+    <script src="./movement-plan-controls.js?v=20261214-r240-plan-rows-u431-r1"></script>
+    <script src="./movement-plan.js?v=20261211-r230-r240-plan-rows-ux-btn-r2"></script>
+    <script src="./inbound-order-split.js?v=20261215-r241-unlinked-split"></script>
+    <script src="./shipped-box-order-link.js?v=20261215-r241-shipped-link"></script>
     <script src="./toast.js?v=r234-toast-stack"></script>
     <script src="./usage-panel.js?v=r235-notifications-usage"></script>
+    <script src="./person-picker-u430.js?v=20261214-u430-r1"></script>
+    <script src="./file-upload-u432.js?v=20261217-u432-r5-shipping"></script>
+    <script src="./sort-u317.js?v=20261214-u317-r1"></script>
     <script src="./floor-plan-3d.js?v=20261221-fp-r40-name-visibility"></script>
     <script src="./floor-plan.js?v=20261221-fp-r40-name-visibility"></script>
-    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-dev-align-20261106-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-r223-r231-audit-wording-r232-product-image-order-r234-toast-stack-r235-notifications-usage-r237-alert-white-r238-long-storage-six-months-inbound-sort-fit-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c"></script>
+    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c"></script>
   </body>
 </html>

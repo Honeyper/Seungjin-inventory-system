@@ -1,6 +1,7 @@
 (function initializeAttachments() {
   const preparedFiles = new WeakMap();
   const optimizedInvoices = new WeakMap();
+  const optimizedPhotos = new WeakMap();
   const fileIds = new WeakMap();
   const uploads = new Map();
   const uploadFields = {
@@ -55,17 +56,36 @@
   }
 
   async function optimizeInvoice(file) {
-    if (!optimizedInvoices.has(file)) optimizedInvoices.set(file, resizeInvoice(file));
+    if (!optimizedInvoices.has(file)) {
+      optimizedInvoices.set(file, resizeImage(file, {
+        maxDimension: 2000,
+        quality: 0.88,
+        minBytes: 512 * 1024,
+        fallbackName: "거래명세서"
+      }));
+    }
     return optimizedInvoices.get(file);
   }
 
-  async function resizeInvoice(file) {
-    if (file.size < 512 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+  async function optimizePhoto(file) {
+    if (!optimizedPhotos.has(file)) {
+      optimizedPhotos.set(file, resizeImage(file, {
+        maxDimension: 1600,
+        quality: 0.80,
+        minBytes: 240 * 1024,
+        fallbackName: "사진"
+      }));
+    }
+    return optimizedPhotos.get(file);
+  }
+
+  async function resizeImage(file, { maxDimension = 1600, quality = 0.80, minBytes = 240 * 1024, fallbackName = "이미지" } = {}) {
+    if (file.size < minBytes || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
       || typeof createImageBitmap !== "function") return file;
     let bitmap;
     try {
       bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -74,9 +94,9 @@
       context.fillStyle = "#fff";
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.88));
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
       if (!blob || blob.size >= file.size) return file;
-      return new File([blob], `${file.name.replace(/\.[^.]+$/, "") || "거래명세서"}.jpg`, {
+      return new File([blob], `${file.name.replace(/\.[^.]+$/, "") || fallbackName}.jpg`, {
         type: "image/jpeg", lastModified: file.lastModified
       });
     } catch (_error) {
@@ -169,5 +189,5 @@
     return entry.promise;
   }
 
-  window.SeungjinAttachments = { validateImage, readDataUrl, readImage, optimizeInvoice, mapLimit, uploadBatch, groupUploadFiles, uploadOnce };
+  window.SeungjinAttachments = { validateImage, readDataUrl, readImage, optimizeInvoice, optimizePhoto, mapLimit, uploadBatch, groupUploadFiles, uploadOnce };
 })();

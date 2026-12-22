@@ -1,0 +1,731 @@
+/* Lucian UX/UI Prompt #403 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403 */
+.u403 {
+  color-scheme: light;
+  --ux-page: var(--login-u403-page, #f6f9fc);
+  --ux-surface: var(--surface, #ffffff);
+  --ux-surface-2: var(--surface-soft, #f4f7fb);
+  --ux-surface-3: #e7eef6;
+  --ux-ink: var(--ink, #172234);
+  --ux-ink-2: #526075;
+  --ux-ink-3: #8391a5;
+  --ux-line: rgba(15, 34, 64, 0.08);
+  --ux-line-2: rgba(15, 34, 64, 0.16);
+  --ux-accent: var(--accent, #2563eb);
+  --ux-accent-2: #2f8fe0;
+  --ux-accent-soft: rgba(37, 99, 235, 0.12);
+  --ux-accent-ink: #ffffff;
+  --ux-btn-bg: var(--navy, #082a62);
+  --ux-btn-bg-hover: #0d3678;
+  --ux-btn-ink: #ffffff;
+  --ux-mint: #119c72;
+  --ux-warn: #d6731e;
+  --ux-danger: #d93a55;
+  --ux-glass: rgba(255, 255, 255, 0.72);
+  --ux-glass-line: rgba(255, 255, 255, 0.92);
+  --ux-shadow: rgba(15, 42, 98, 0.08);
+  --ux-shadow-strong: rgba(15, 42, 98, 0.16);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .u403 {
+    color-scheme: dark;
+    --ux-page: #07080d;
+    --ux-surface: #13141c;
+    --ux-surface-2: #1a1b25;
+    --ux-surface-3: #252632;
+    --ux-ink: #f4f0e8;
+    --ux-ink-2: rgba(244, 240, 232, 0.68);
+    --ux-ink-3: rgba(244, 240, 232, 0.42);
+    --ux-line: rgba(255, 255, 255, 0.08);
+    --ux-line-2: rgba(255, 255, 255, 0.16);
+    --ux-accent: #7db4ff;
+    --ux-accent-2: #b7a4ff;
+    --ux-accent-soft: rgba(125, 180, 255, 0.16);
+    --ux-accent-ink: #0b0c12;
+    --ux-btn-bg: #f4f0e8;
+    --ux-btn-bg-hover: #ffffff;
+    --ux-btn-ink: #13141c;
+    --ux-mint: #7ee8c0;
+    --ux-warn: #ffb26b;
+    --ux-danger: #ff7d8c;
+    --ux-glass: rgba(255, 255, 255, 0.07);
+    --ux-glass-line: rgba(255, 255, 255, 0.18);
+    --ux-shadow: rgba(0, 0, 0, 0.45);
+    --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  }
+}
+
+:root[data-theme="dark"] .u403 {
+  color-scheme: dark;
+  --ux-page: #07080d;
+  --ux-surface: #13141c;
+  --ux-surface-2: #1a1b25;
+  --ux-surface-3: #252632;
+  --ux-ink: #f4f0e8;
+  --ux-ink-2: rgba(244, 240, 232, 0.68);
+  --ux-ink-3: rgba(244, 240, 232, 0.42);
+  --ux-line: rgba(255, 255, 255, 0.08);
+  --ux-line-2: rgba(255, 255, 255, 0.16);
+  --ux-accent: #7db4ff;
+  --ux-accent-2: #b7a4ff;
+  --ux-accent-soft: rgba(125, 180, 255, 0.16);
+  --ux-accent-ink: #0b0c12;
+  --ux-btn-bg: #f4f0e8;
+  --ux-btn-bg-hover: #ffffff;
+  --ux-btn-ink: #13141c;
+  --ux-mint: #7ee8c0;
+  --ux-warn: #ffb26b;
+  --ux-danger: #ff7d8c;
+  --ux-glass: rgba(255, 255, 255, 0.07);
+  --ux-glass-line: rgba(255, 255, 255, 0.18);
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+}
+
+/* Scoped base */
+.u403,
+.u403 *,
+.u403 *::before,
+.u403 *::after {
+  box-sizing: border-box;
+}
+
+.u403 {
+  position: relative;
+  width: 100%;
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    sans-serif;
+  color: var(--ux-ink);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.u403) :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.u403) button {
+  cursor: pointer;
+}
+
+.u403 :focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 3px;
+}
+
+.u403 [hidden] {
+  display: none !important;
+}
+
+/* PC page wrapper support scoped via .u403-page */
+body.login-u403-body {
+  margin: 0;
+  color-scheme: light;
+  background: var(--ux-page, #f6f9fc);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] body.login-u403-body {
+    color-scheme: dark;
+    background: #07080d;
+  }
+}
+
+:root[data-theme="dark"] body.login-u403-body {
+  color-scheme: dark;
+  background: #07080d;
+}
+
+.u403.u403-shell {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 28px 18px;
+  background: var(--ux-page);
+}
+
+.u403 .u403-card {
+  width: min(100%, 380px);
+  padding: 32px 28px 28px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 24px 56px -28px var(--ux-shadow-strong);
+}
+
+.u403 .u403-head {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0 0 24px;
+  text-align: center;
+}
+
+.u403 .u403-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.u403 .u403-head h1 {
+  margin: 0;
+  color: var(--ux-ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+
+.u403 .u403-head p {
+  margin: 0;
+  color: var(--ux-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Core #403 form & floating-label fields */
+.u403 .u403-form {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+
+.u403 .u403-f {
+  position: relative;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+  transition: box-shadow 0.2s var(--ux-ease);
+}
+
+.u403 .u403-f + .u403-f {
+  margin-top: 10px;
+}
+
+.u403 .u403-f:hover {
+  box-shadow: inset 0 0 0 1px var(--ux-ink-3);
+}
+
+.u403 .u403-f.is-f {
+  box-shadow:
+    inset 0 0 0 1.5px var(--ux-accent),
+    0 0 0 4px var(--ux-accent-soft);
+}
+
+.u403 .u403-f.is-err {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ux-danger) 55%, transparent);
+}
+
+.u403 .u403-f::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ux-danger);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s var(--ux-ease);
+}
+
+.u403 .u403-f.is-err::after {
+  transform: scaleX(1);
+}
+
+.u403 .u403-f.is-shake {
+  animation: u403-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes u403-shake {
+  15% { transform: translateX(-7px); }
+  35% { transform: translateX(6px); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(2px); }
+}
+
+.u403 .u403-f label {
+  position: absolute;
+  left: 15px;
+  top: 17px;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ux-ink-3);
+  transform-origin: left top;
+  transition:
+    transform 0.4s var(--ux-spring),
+    color 0.2s var(--ux-ease);
+  pointer-events: none;
+}
+
+.u403 .u403-f.is-up label {
+  transform: translateY(-10px) scale(0.76);
+  color: var(--ux-ink-2);
+}
+
+/* Browser autofill: float label immediately even before JS reads input.value */
+.u403 .u403-in:-webkit-autofill + label {
+  transform: translateY(-10px) scale(0.76);
+  color: var(--ux-ink-2);
+}
+
+.u403 .u403-in:autofill + label {
+  transform: translateY(-10px) scale(0.76);
+  color: var(--ux-ink-2);
+}
+
+.u403 .u403-f:has(.u403-in:-webkit-autofill) label {
+  transform: translateY(-10px) scale(0.76);
+  color: var(--ux-ink-2);
+}
+
+.u403 .u403-f:has(.u403-in:autofill) label {
+  transform: translateY(-10px) scale(0.76);
+  color: var(--ux-ink-2);
+}
+
+.u403 .u403-f.is-f label {
+  color: var(--ux-accent);
+}
+
+.u403 .u403-f.is-err label {
+  color: var(--ux-danger);
+}
+
+@keyframes u403-autofill-start {
+  from { opacity: 0.999; }
+  to { opacity: 1; }
+}
+
+@keyframes u403-autofill-cancel {
+  from { opacity: 0.999; }
+  to { opacity: 1; }
+}
+
+.u403 .u403-in {
+  position: absolute;
+  inset: 1.5px;
+  z-index: 1;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
+  margin: 0;
+  padding: 19.5px 13.5px 4.5px;
+  border: 0;
+  border-radius: 10.5px;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 14px !important;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ux-ink);
+}
+
+.u403 .u403-in:-webkit-autofill,
+.u403 .u403-in:-webkit-autofill:hover,
+.u403 .u403-in:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ux-ink);
+  caret-color: var(--ux-ink);
+  -webkit-box-shadow: inset 0 0 0 1000px var(--ux-surface);
+  box-shadow: inset 0 0 0 1000px var(--ux-surface);
+  transition: background-color 99999s ease-in-out 0s;
+  animation: u403-autofill-start 1ms both;
+}
+
+.u403 .u403-in:autofill,
+.u403 .u403-in:autofill:hover,
+.u403 .u403-in:autofill:focus {
+  -webkit-text-fill-color: var(--ux-ink);
+  caret-color: var(--ux-ink);
+  box-shadow: inset 0 0 0 1000px var(--ux-surface);
+  animation: u403-autofill-start 1ms both;
+}
+
+.u403 .u403-in:not(:-webkit-autofill) {
+  animation: u403-autofill-cancel 1ms both;
+}
+
+.u403 .u403-in:focus,
+.u403 .u403-in:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.u403 .u403-in[type="password"] {
+  letter-spacing: 0.14em;
+}
+
+.u403 .u403-pw .u403-in {
+  padding-right: 46.5px;
+}
+
+/* Blinking eye toggle (#403 lid + lash SVG) */
+.u403 .u403-eye {
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ux-ink-3);
+  transition:
+    color 0.2s var(--ux-ease),
+    background 0.2s var(--ux-ease);
+}
+
+.u403 .u403-eye:hover {
+  color: var(--ux-ink);
+  background: var(--ux-surface-2);
+}
+
+.u403 .u403-eye:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: -2px;
+}
+
+.u403 .u403-eye svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.u403 .u403-eye .lid {
+  transform-origin: 10px 10px;
+  transform: scaleY(0.1);
+  transition: transform 0.45s var(--ux-spring);
+}
+
+.u403 .u403-eye .lash {
+  opacity: 1;
+  transform-origin: 10px 10px;
+  transition:
+    opacity 0.2s var(--ux-ease),
+    transform 0.4s var(--ux-spring);
+}
+
+.u403 .u403-eye[aria-pressed="true"] .lid {
+  transform: none;
+}
+
+.u403 .u403-eye[aria-pressed="true"] .lash {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+/* Mobile login preferences strip (계정 저장 · 비밀번호 저장 · 자동 로그인) */
+.u403 .u403-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  margin: 12px 2px 2px;
+}
+
+.u403 .u403-prefs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.u403 .u403-prefs input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--ux-accent);
+  cursor: pointer;
+}
+
+/* Error / status line */
+.u403 .u403-msg {
+  min-height: 24px;
+  margin: 0;
+  padding: 6px 4px 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ux-danger);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.2s var(--ux-ease),
+    transform 0.35s var(--ux-spring);
+}
+
+.u403 .u403-msg.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.u403 .u403-msg.is-info {
+  color: var(--ux-ink-2);
+}
+
+.u403 .u403-msg.is-ok {
+  color: var(--ux-mint);
+}
+
+/* Morphing pill -> circle spinner -> mint check submit button */
+.u403 .u403-go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--u403-btn-w, 100%);
+  max-width: 100%;
+  min-height: 48px;
+  height: 48px;
+  margin: 8px auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ux-btn-bg, #082a62);
+  color: var(--ux-btn-ink, #ffffff);
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  box-shadow: none;
+  transition:
+    width 0.55s var(--ux-spring),
+    border-radius 0.45s var(--ux-ease),
+    background 0.35s var(--ux-ease),
+    color 0.35s var(--ux-ease),
+    transform 0.4s var(--ux-spring);
+}
+
+.u403 .u403-go:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--ux-btn-bg-hover, #0d3678);
+}
+
+.u403 .u403-go:active:not(:disabled) {
+  transform: scale(0.97, 0.94);
+  transition-duration: 0.55s, 0.45s, 0.35s, 0.35s, 0.1s;
+}
+
+.u403 .u403-go:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 3px;
+}
+
+.u403 .u403-go > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.2s var(--ux-ease),
+    transform 0.4s var(--ux-spring);
+}
+
+.u403 .u403-go i {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  opacity: 0;
+  transform: scale(0.5);
+  animation: u403-spin 0.7s linear infinite;
+}
+
+.u403 .u403-go svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.u403 .u403-go svg path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset 0.4s var(--ux-ease) 0.1s;
+}
+
+@keyframes u403-spin {
+  to { rotate: 360deg; }
+}
+
+.u403 .u403-go.is-busy,
+.u403 .u403-go.is-ok {
+  width: 48px !important;
+  border-radius: 24px !important;
+  cursor: default;
+  transform: none;
+}
+
+.u403 .u403-go.is-busy span,
+.u403 .u403-go.is-ok span {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.u403 .u403-go.is-busy i {
+  opacity: 1;
+  transform: none;
+}
+
+.u403 .u403-go.is-ok {
+  background: var(--ux-mint) !important;
+  color: var(--ux-accent-ink) !important;
+}
+
+.u403 .u403-go.is-ok svg {
+  opacity: 1;
+  transform: none;
+}
+
+.u403 .u403-go.is-ok svg path {
+  stroke-dashoffset: 0;
+}
+
+.u403 .u403-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  height: 40px;
+  margin: 10px 0 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+  color: var(--ux-ink-3);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: default;
+}
+
+.u403 .u403-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Mobile #loginScreen integration overrides (scoped to .u403 inside #loginScreen) */
+body.lucian-mobile #mobileApp #loginScreen .u403.login-card {
+  width: 100%;
+  padding: 20px 18px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 16px 36px -22px var(--ux-shadow-strong);
+}
+
+body.lucian-mobile #mobileApp #loginScreen .u403 .u403-mobile-head {
+  margin: 0 0 16px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .u403 .u403-mobile-head h2 {
+  margin: 0;
+  color: var(--ux-ink);
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .u403 .u403-mobile-head p {
+  margin: 3px 0 0;
+  color: var(--ux-ink-2);
+  font-size: 12.5px;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .u403 .u403-go {
+  min-height: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--ux-btn-bg, #082a62);
+  color: var(--ux-btn-ink, #ffffff);
+  box-shadow: none;
+}
+
+body.lucian-mobile #mobileApp #loginScreen .u403 .u403-msg.error {
+  padding: 6px 4px 0;
+  background: transparent;
+  color: var(--ux-danger);
+}
+
+@media (max-width: 480px) {
+  .u403.u403-shell {
+    padding: 20px 16px;
+  }
+
+  .u403 .u403-card {
+    padding: 26px 20px 24px;
+    border-radius: 20px;
+  }
+
+  .u403 .u403-logo {
+    width: 48px;
+    height: 48px;
+  }
+
+  .u403 .u403-head h1 {
+    font-size: 18.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u403,
+  .u403 *,
+  .u403 *::before,
+  .u403 *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

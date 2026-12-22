@@ -83,6 +83,10 @@ async function installFixtures(context, state) {
         state.mockOrders = mutation.state.orders;
         return route.fulfill({json: {ok:true,data:{...mutation.result,stateVersion:1}}});
       }
+      if (action === 'getMovementPlan') {
+        const rows = { inbound: [], outbound: [] };
+        return route.fulfill({ json: { ok: true, data: { rows, actualRows: rows, revision: null } } });
+      }
       if (action === 'login') {
         state.loginCalls++;
         await new Promise(resolve => setTimeout(resolve, 30));

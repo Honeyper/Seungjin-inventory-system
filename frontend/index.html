@@ -1,58 +1,84 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f9fc" />
     <title>승진 관리 프로그램</title>
+    <link rel="manifest" href="./admin.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      rel="stylesheet"
+    />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./styles.css?v=20260918-typography-v2-prd-login-minimal-r114-thin-icons-r116-blue-symbol-r117" />
-    <link rel="stylesheet" href="./login.css?v=20261016-smaller-logo-r115-thin-icons-r116-blue-symbol-r117" />
+    <link rel="stylesheet" href="./login-u403.css?v=20261214-u403-r2" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
   </head>
-  <body class="login-body login-simple">
-    <main class="login-page" aria-labelledby="page-title">
-      <form class="login-card" id="loginForm">
-        <header class="login-card-header">
-          <img class="login-logo" src="./assets/seungjin-symbol.svg?v=20261016-blue-r117" alt="승진" width="678" height="722" />
+  <body class="login-u403-body">
+    <main class="ux u403 u403-shell" aria-labelledby="page-title">
+      <section class="u403-card">
+        <header class="u403-head">
+          <img class="u403-logo" src="./assets/seungjin-symbol.svg?v=20261016-blue-r117" alt="승진" width="678" height="722" />
           <h1 id="page-title">승진 관리 프로그램</h1>
         </header>
 
-        <label class="field" data-login-field="accountId">
-          <span>아이디</span>
-          <span class="input-control">
-            <svg class="login-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1.5a7 7 0 0 1 14 0V20"/></svg>
-            <input id="accountId" name="accountId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="아이디" aria-describedby="accountIdHint" />
-            <svg class="field-valid-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-          </span>
-          <small class="field-hint" id="accountIdHint">아이디를 입력해주세요.</small>
-        </label>
+        <form class="u403-form" id="loginForm" novalidate>
+          <div class="u403-f" data-login-field="accountId">
+            <input
+              class="u403-in"
+              id="accountId"
+              name="accountId"
+              type="text"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+            <label for="accountId">아이디</label>
+          </div>
 
-        <label class="field" data-login-field="password">
-          <span>비밀번호</span>
-          <span class="password-control">
-            <svg class="login-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg>
-            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="비밀번호" aria-describedby="passwordHint" />
-            <svg class="field-valid-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-            <button class="show-password" type="button" aria-label="비밀번호 보기">
-              <i class="ti ti-eye" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="login-eye-slash" d="m3 3 18 18"/></svg></i>
+          <div class="u403-f u403-pw" data-login-field="password">
+            <input
+              class="u403-in"
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+            />
+            <label for="password">비밀번호</label>
+            <button type="button" class="u403-eye show-password" aria-label="비밀번호 보기" aria-pressed="false">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <g class="lid">
+                  <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10z" />
+                  <circle cx="10" cy="10" r="2.4" />
+                </g>
+                <g class="lash">
+                  <path d="M3 10.4c2 2.4 4.4 3.4 7 3.4s5-1 7-3.4M6 13l-1 1.6M10 14v1.8M14 13l1 1.6" />
+                </g>
+              </svg>
             </button>
-          </span>
-          <small class="field-hint" id="passwordHint">비밀번호를 입력해주세요.</small>
-        </label>
+          </div>
 
-        <p class="login-message" id="loginMessage" role="alert" aria-live="polite"></p>
-        <button class="login-button" type="submit">
-          <span class="login-button-label">로그인</span>
-          <i class="ti ti-arrow-right login-button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></i>
-        </button>
-      </form>
+          <p class="u403-msg login-message" id="loginMessage" role="alert" aria-live="polite"></p>
+
+          <button type="submit" class="u403-go login-button">
+            <span class="login-button-label">로그인</span>
+            <i aria-hidden="true"></i>
+            <svg viewBox="0 0 22 22" aria-hidden="true">
+              <path d="M5.5 11.5l4 4L17 7.5" />
+            </svg>
+          </button>
+        </form>
+        <p class="u403-live" role="status"></p>
+      </section>
     </main>
 
-    <script src="./config.js"></script>
-    <script src="./http-client.js?v=20260918-reliability-r20"></script>
-    <script src="./supabase-gateway.js?v=20260918-reliability-r20-read-write-performance-r135"></script>
-    <script src="./app.js?v=20260901-supabase-prd-2-reliability-r20"></script>
+    <script src="./config.js?v=supabase-r208"></script>
+    <script src="./http-client.js?v=20260918-reliability-r20-performance-r177"></script>
+    <script src="./supabase-gateway.js?v=supabase-r208"></script>
+    <script src="./login-u403.js?v=20261214-u403-r2"></script>
+    <script src="./app.js?v=20260901-supabase-prd-2-reliability-r20-r224-u403-r1"></script>
   </body>
 </html>

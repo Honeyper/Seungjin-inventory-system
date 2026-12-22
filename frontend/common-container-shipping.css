@@ -1,42 +1,68 @@
-.common-shipping-dialog { width:min(760px, calc(100vw - 28px)); max-height:calc(100dvh - 32px); padding:0; border:1px solid #dce4f0; border-radius:18px; color:#172f55; background:#fff; box-shadow:0 24px 80px #10223d40; font-family:inherit; }
-.common-shipping-dialog::backdrop { background:#13244270; }
+.common-shipping-dialog { width:min(640px, calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid #dce4f0; border-radius:14px; color:#172f55; background:#fff; box-shadow:0 20px 60px #10223d38; font-family:inherit; }
+.common-shipping-dialog::backdrop { background:#13244268; }
 .common-shipping-dialog * { box-sizing:border-box; }
-.common-shipping-form { display:flex; flex-direction:column; max-height:calc(100dvh - 36px); }
-.common-shipping-form header { display:flex; align-items:center; justify-content:space-between; padding:22px 24px; border-bottom:1px solid #e5eaf3; }
-.common-shipping-form header span { color:#687b96; font-size:13px; }
-.common-shipping-form h2 { margin:6px 0 0; font-size:22px; font-weight:600; }
-.common-shipping-body { padding:20px 24px; overflow:auto; }
-.common-shipping-source { display:grid; gap:8px; margin-bottom:20px; }
-.common-shipping-source strong { font-size:17px; font-weight:500; }
-.common-shipping-source span { color:#687b96; font-size:13px; }
-.common-shipping-bulk { display:flex; gap:12px; align-items:end; padding:16px; background:#f5f7fb; border-radius:10px; margin-bottom:18px; }
-.common-shipping-bulk label { flex:1; }
-.common-shipping-dialog label { display:grid; gap:6px; font-size:13px; color:#5c6f8c; }
-.common-shipping-dialog select, .common-shipping-dialog input { width:100%; min-width:0; height:42px; border:1px solid #ccd7e7; border-radius:7px; padding:8px; color:#172f55; background:#fff; font-family:inherit; font-size:15px; font-weight:400; line-height:1.4; }
-.common-shipping-dialog button { border:1px solid #ccd7e7; border-radius:7px; padding:10px 14px; background:#fff; color:#17375f; font-family:inherit; font-size:14px; font-weight:500; line-height:1.4; cursor:pointer; }
+.common-shipping-form { display:flex; flex-direction:column; max-height:calc(100dvh - 28px); }
+.common-shipping-form header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px; border-bottom:1px solid #e5eaf3; }
+.common-shipping-form header span { color:#687b96; font-size:12px; display:block; }
+.common-shipping-form h2 { margin:2px 0 0; font-size:18px; font-weight:600; line-height:1.25; }
+.common-shipping-body { padding:14px 18px; overflow:auto; }
+.common-shipping-source { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; margin-bottom:12px; }
+.common-shipping-source strong { font-size:15px; font-weight:600; }
+.common-shipping-source span { color:#687b96; font-size:12px; }
+.common-shipping-bulk { display:grid; gap:8px; padding:10px 12px; background:#f5f7fb; border-radius:9px; margin-bottom:10px; }
+.common-shipping-bulk-row { display:flex; gap:8px; align-items:end; }
+.common-shipping-bulk-row label { flex:1; min-width:0; }
+.common-shipping-dialog label { display:grid; gap:4px; font-size:12px; color:#5c6f8c; }
+.common-shipping-dialog select, .common-shipping-dialog input { width:100%; min-width:0; height:38px; border:1px solid #ccd7e7; border-radius:7px; padding:6px 8px; color:#172f55; background:#fff; font-family:inherit; font-size:14px; font-weight:400; line-height:1.35; }
+.common-shipping-dialog button { border:1px solid #ccd7e7; border-radius:7px; padding:7px 12px; background:#fff; color:#17375f; font-family:inherit; font-size:13px; font-weight:500; line-height:1.3; cursor:pointer; }
 .common-shipping-dialog button:disabled { opacity:.45; cursor:default; }
 .common-shipping-dialog :focus-visible { outline:3px solid #75a4e5; outline-offset:2px; }
-.common-shipping-box { border:1px solid #dce4f0; padding:16px; border-radius:10px; margin-bottom:12px; }
-.common-shipping-box-heading { display:flex; justify-content:space-between; margin-bottom:12px; font-size:15px; }
-.common-shipping-box-heading strong { font-weight:500; }
-.common-shipping-line { display:grid; grid-template-columns:minmax(0,1fr) 104px 40px; gap:8px; align-items:end; margin-bottom:10px; }
-.common-shipping-line button { height:42px; padding:8px; }
-.common-shipping-form footer { padding:14px 24px 20px; border-top:1px solid #e5eaf3; background:#fff; }
-.common-shipping-form footer p { font-size:13px; margin:0 0 8px; }
+.common-shipping-box { border:1px solid #dce4f0; padding:11px 12px; border-radius:9px; margin-bottom:10px; }
+.common-shipping-box-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:13.5px; }
+.common-shipping-box-heading strong { font-weight:600; }
+.common-shipping-box-heading span { color:#5c6f8c; font-size:12.5px; }
+.common-shipping-line-group { display:grid; gap:6px; margin-bottom:8px; }
+.common-shipping-line { display:grid; grid-template-columns:minmax(0,1fr) 92px 36px; gap:6px; align-items:end; }
+.common-shipping-line button { height:38px; padding:0; }
+.common-shipping-order-row { display:grid !important; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; padding:5px 8px; border-radius:7px; background:#eef4ff; color:#1e40af !important; font-size:12px !important; }
+.common-shipping-order-row span { font-weight:600; white-space:nowrap; }
+.common-shipping-order-row select { height:32px !important; padding:3px 7px !important; font-size:12.5px !important; border-color:#bfd3f6 !important; color:#172f55 !important; }
+.common-shipping-add { width:100%; padding:6px 10px !important; font-size:12.5px !important; border-style:dashed !important; color:#45608a !important; }
+.common-shipping-form footer { padding:10px 18px 14px; border-top:1px solid #e5eaf3; background:#fff; }
+.common-shipping-form footer p { font-size:12.5px; margin:0 0 6px; }
 .common-shipping-form [data-error] { color:#ae2929; }
-.common-shipping-form footer>div { display:flex; gap:10px; justify-content:flex-end; }
+.common-shipping-form footer>div { display:flex; gap:8px; justify-content:flex-end; }
 .common-shipping-dialog .common-shipping-submit { color:white; background:#123870; border-color:#123870; }
-.common-shipping-result { display:block; margin-top:6px; font-size:13px; line-height:1.5; font-weight:400; color:#566e90; overflow-wrap:anywhere; }
-@media(max-width:520px) {
- .common-shipping-form header, .common-shipping-body, .common-shipping-form footer { padding:16px; }
- .common-shipping-form h2 { font-size:20px; }
- .common-shipping-line { grid-template-columns:minmax(0,1fr) 40px; gap:8px; }
- .common-shipping-line label:first-child { grid-column:1 / -1; }
- .common-shipping-dialog select, .common-shipping-dialog input { font-size:16px; }
- .common-shipping-bulk { flex-wrap:wrap; padding:12px; }
- .common-shipping-box { padding:12px; }
- .common-shipping-form footer>div button { flex:1; }
-}
+.common-shipping-result { display:block; margin-top:4px; font-size:12px; line-height:1.45; font-weight:400; color:#566e90; overflow-wrap:anywhere; }
+.common-shipping-help { margin:0 0 10px; font-size:12px; line-height:1.45; color:#687b96; }
+.common-shipping-balance { margin:8px 0 0; padding-top:8px; border-top:1px solid #e5eaf3; font-size:12.5px; line-height:1.4; font-weight:500; color:#2b4266; }
 
-.common-shipping-help { margin:0 0 18px; font-size:14px; line-height:1.6; color:#5c6f8c; }
-.common-shipping-balance { margin:12px 0 0; padding-top:12px; border-top:1px solid #e5eaf3; font-size:14px; line-height:1.6; font-weight:500; }
+@media(max-width:560px) {
+  .common-shipping-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); border-radius:12px; }
+  .common-shipping-form { max-height:calc(100dvh - 18px); }
+  .common-shipping-form header { padding:10px 12px; }
+  .common-shipping-form header span { font-size:11px; }
+  .common-shipping-form h2 { font-size:15.5px; }
+  .common-shipping-body { padding:10px 12px; }
+  .common-shipping-source { margin-bottom:8px; gap:2px 8px; }
+  .common-shipping-source strong { font-size:13.5px; }
+  .common-shipping-source span { font-size:11.5px; }
+  .common-shipping-bulk { padding:8px 10px; gap:6px; margin-bottom:8px; }
+  .common-shipping-bulk-row { gap:6px; }
+  .common-shipping-bulk-row button { height:34px; padding:0 10px; font-size:12.5px; white-space:nowrap; }
+  .common-shipping-dialog label { gap:3px; font-size:11.5px; }
+  .common-shipping-dialog select, .common-shipping-dialog input { height:34px; padding:4px 7px; font-size:13.5px !important; }
+  .common-shipping-box { padding:9px 10px; margin-bottom:8px; }
+  .common-shipping-box-heading { margin-bottom:6px; font-size:12.5px; }
+  .common-shipping-box-heading span { font-size:11.5px; }
+  .common-shipping-line { grid-template-columns:minmax(0,1fr) 76px 32px; gap:5px; }
+  .common-shipping-line button { height:34px; font-size:13px; }
+  .common-shipping-order-row { padding:4px 7px; gap:6px; font-size:11.5px !important; }
+  .common-shipping-order-row select { height:30px !important; font-size:12px !important; }
+  .common-shipping-help { margin:0 0 8px; font-size:11.5px; }
+  .common-shipping-balance { margin:6px 0 0; padding-top:6px; font-size:11.5px; }
+  .common-shipping-form footer { padding:8px 12px 10px; }
+  .common-shipping-form footer p { font-size:11.5px; margin:0 0 5px; }
+  .common-shipping-form footer>div { gap:6px; }
+  .common-shipping-form footer>div button { flex:1; height:36px; padding:0 10px; font-size:13px; }
+}

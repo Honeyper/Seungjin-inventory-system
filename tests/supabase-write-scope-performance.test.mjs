@@ -9,7 +9,8 @@ const gatewaySource = fs.readFileSync(
 
 test("입고 등록과 수정은 해당 제품 범위만 읽는다", () => {
   assert.match(gatewaySource, /return loadInbound(?:Mutation|Update)State\(payload(?:,|\))/);
-  assert.match(gatewaySource, /dev_inventory_boxes\?product_id=eq\.\$\{encodedProductId\}/);
+  assert.match(gatewaySource, /const productFilter = previousProductId[\s\S]*?: `product_id=eq\.\$\{encodedProductId\}`/);
+  assert.match(gatewaySource, /dev_inventory_boxes\?\$\{productFilter\}/);
 });
 
 test("제품과 발주 저장은 재고 박스를 읽지 않는 전용 상태를 사용한다", () => {

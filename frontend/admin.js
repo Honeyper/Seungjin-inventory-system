@@ -74,10 +74,13 @@ const ADMIN_LOCAL_CACHE_MAX_BYTES = 1024 * 1024;
 const ADMIN_LARGE_CACHE_DB_NAME = `${ADMIN_CACHE_PREFIX}:large`;
 const ADMIN_LARGE_CACHE_STORE = "responses";
 let adminLargeCacheDatabasePromise = null;
-const BACKUP_NOTIFICATION_POLL_MS = 60 * 1000;
-const SERVER_USAGE_POLL_MS = 30 * 1000;
+const BACKUP_NOTIFICATION_CACHE_KEY = `${ADMIN_CACHE_PREFIX}:backup-notifications:${session?.accountId || session?.name || "admin"}`;
+let backupNotificationSnapshot;
+let backupNotificationAttemptedDay;
 const BACKUP_NOTIFICATION_READ_KEY = `seungjinBackupNotificationRead:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}:${session?.name || "admin"}`;
 const PRODUCTION_PLAN_STORAGE_PREFIX = `seungjinProductionPlan:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
+const PRODUCTION_AUTO_PLAN_FRESH_MS = 30_000;
+const PRODUCTION_AUTO_PLAN_CLIENT_CACHE = `${PRODUCTION_PLAN_STORAGE_PREFIX}:auto-plan-clients:${session?.accountId || session?.name || "admin"}`;
 const PRODUCTION_PROCESS_ORDER = ["박 인쇄", "실크 인쇄", "자동화"];
 const PRODUCTION_PLAN_PRODUCT_ID = "NP-0001";
 const PRODUCTION_PLAN_DEFAULT_STAGE = 2;
@@ -192,15 +195,82 @@ const SYSTEM_UPDATE_HISTORY = [
     "박스별 보류·재검수, 출고 취소, 이관 복귀와 반출 재입고를 구분했습니다. 옮겨 담기와 재고 조정 기록도 확인할 수 있습니다.",
     "결산에서 기간별 정상 출고 실적과 대기·보류·이관·반출 내역을 구분해 확인할 수 있습니다."
   ] },
+  { date:"2026-12-16", title:"현장 도면의 화염 처리기 3D 개선", items:["기존 도면에서도 화염 처리기의 녹색 본체와 경사 조작반, 금속 컨베이어, 두 개의 처리 헤드가 표시됩니다. 녹색 와이어는 가이드 바퀴를 따라 감기며, 도면을 돌릴 때 화염 분출구와 연결부가 방향에 맞게 보입니다."] },
+  { date:"2026-12-16", title:"현장 도면에 자동 4호기 추가", items:["인쇄·생산 기계 목록에서 자동 4호기를 배치할 수 있습니다. 3D에서 4번 표지가 달린 반투명 양문과 내부 인쇄부, 우측 보조 장치와 배기 덕트, 양쪽 컨베이어를 확인할 수 있습니다."] },
+  { date:"2026-12-16", title:"현장 도면에 자동 3호기 추가", items:["인쇄·생산 기계 목록에서 자동 3호기를 배치할 수 있습니다. 3D에서 굽은 배기 덕트와 우측 모터, 전면 작업등과 측면 컨베이어 가이드를 확인할 수 있습니다."] },
+  { date:"2026-12-16", title:"현장 도면에 자동 1호기 추가", items:["인쇄·생산 기계 목록에서 자동 1호기를 배치할 수 있습니다. 3D에서 녹색 인쇄 프레임과 조작반, 높이가 다른 전면·측면 컨베이어와 작업등을 확인할 수 있습니다."] },
+  { date:"2026-12-15", title:"현장 도면에 자동 2호기 추가", items:["인쇄·생산 기계 목록에서 자동 2호기를 별도로 배치할 수 있습니다. 3D에서 반투명 덮개 안의 인쇄부와 전면 조작반, 직각으로 이어지는 컨베이어를 확인할 수 있습니다."] },
+  { date:"2026-12-15", title:"현장 도면에 신형 LED 건조기 추가", items:["인쇄·생산 기계 목록에서 신형 LED 건조기를 배치할 수 있습니다. 3D에서 파란 경사 조작판과 상단 통풍구, 양쪽 컨베이어를 회전하며 확인할 수 있습니다."] },
+  { date:"2026-12-15", title:"UV 건조기 컨베이어 표시 수정", items:["도면을 돌릴 때 가이드가 벨트를 가리던 문제를 고쳤습니다. 투입구의 핀 두 줄과 양 끝 롤러를 벨트 높이에 맞추고 입구와 출구에 깊이를 더했습니다."] },
+  { date:"2026-12-15", title:"현장 도면 3D UV 건조기 개선", items:["UV 건조기의 조작반과 점검문, 통풍구에 참고 이미지의 질감을 적용했습니다. 가로·세로 배치 모두 컨베이어 핀과 배기 덕트, 출구 조명을 입체로 표시합니다."] },
+  { date:"2026-12-15", title:"현장 도면 3D 박 인쇄기 개선", items:["박 인쇄기 조작판과 금박 롤, 작업대에 참고 이미지의 질감을 적용했습니다. 도면을 돌리면 양쪽 롤을 잇는 금박 띠와 인쇄판, 상단 핸들, 호스가 시점에 맞춰 보입니다."] },
+  { date:"2026-12-15", title:"현장 도면 3D 실크 인쇄기 개선", items:["실크 인쇄기의 점검문, 조작판, 인쇄판에 참고 이미지의 무늬를 적용했습니다. 도면을 돌리면 인쇄 헤드와 조명 프레임, 코일 호스도 시점에 맞춰 보입니다."] },
+  { date:"2026-12-15", title:"현장 도면 3D 팔레트 개선", items:["빈 팔레트와 6층 적재 팔레트에 실제 격자와 박스 포장 무늬를 적용했습니다. 도면을 돌리면 각 면의 무늬도 함께 회전합니다."] },
+  { date:"2026-12-15", title:"현장 도면 격자 455mm 적용", items:["격자 한 칸을 455 × 455mm로 변경했습니다. 2D와 3D 도면, 면적 계산, 한 칸 이동과 크기 조절, 인쇄에 적용됩니다. 기존 애셋의 위치와 크기는 mm 기준으로 유지됩니다."] },
+  { date:"2026-12-15", title:"모바일 재고 조회 속도 개선", items:["홈에서는 전체 재고를 불러오지 않습니다. 출고 관리는 출고대기와 저장된 스캔 건을, 재고 수정은 스캔한 입고 건을 조회합니다. 수동 출고는 제품을 선택하면 해당 박스 목록을 불러옵니다."] },
+  { date:"2026-12-14", title:"현장 도면 글자 방향 고정", items:["2D에서 애셋을 돌려도 이름과 치수가 가로로 표시됩니다. 3D에서도 시점을 바꿀 때 애셋 이름이 화면을 향합니다."] },
+  { date:"2026-12-14", title:"현장 도면 이동과 3D 시점 회전", items:["2D와 3D에서 빈 곳을 드래그해 도면을 이동할 수 있습니다. 3D에서는 Alt(Windows) 또는 Option(Mac)을 누르고 드래그하면 시점이 회전합니다. 시점 초기화로 처음 구도로 돌아갈 수 있습니다."] },
+  { date:"2026-12-14", title:"현장 도면 배치 목록 높이 조정", items:["오른쪽 패널 하단을 도면에 맞췄습니다. 도면 설정은 고정되고 배치 목록 안에서 스크롤할 수 있습니다."] },
+  { date:"2026-12-14", title:"현장 도면 문 애셋 분리", items:["공간 · 구조에서 문을 추가해 사무실 벽이나 가벽에 배치할 수 있습니다. 2D에는 문이 열리는 방향이 보이고 3D에는 해당 위치에 출입구가 생깁니다."] },
+  { date:"2026-12-14", title:"현장 도면 애셋 회전", items:["애셋 왼쪽 위의 회전 손잡이를 드래그해 양방향으로 돌릴 수 있습니다. Shift를 누르면 15°씩 회전하고, 속성창에서 각도를 직접 입력할 수 있습니다."] },
+  { date:"2026-12-14", title:"현장 도면 애셋 잠금", items:["애셋 오른쪽 위나 속성창의 자물쇠로 잠그거나 해제할 수 있습니다. 잠긴 애셋은 이동, 수정, 삭제가 차단되며 도면을 저장하면 잠금도 유지됩니다."] },
+  { date:"2026-12-14", title:"현장 도면 애셋 목록 스크롤", items:["애셋 추가 패널을 도면 높이에 맞췄습니다. 제목을 고정하고 목록 안에서 스크롤할 수 있습니다."] },
+  { date:"2026-12-14", title:"입고일 표시 위치 고정", items:["입고 목록을 정렬할 때 순위 변동 표시가 나타나거나 사라져도 날짜와 시간이 같은 위치에 표시됩니다."] },
   { date:"2026-12-14", title:"입고 목록 정렬 버튼 정리", items:["차수, 최종공정, 잔량의 열 너비와 정렬 버튼 여백을 조정해 제목과 화살표가 한 줄에 들어갑니다."] },
+  { date:"2026-12-14", title:"입고 등록 첨부 안내 정리", items:["거래명세서와 불량 사진 등록 칸에 첨부 가능 수량과 용량을 표시합니다."] },
+  { date:"2026-12-14", title:"입출고 계획표에 처리 내역 자동 반영", items:["등록된 입고와 완료된 출고가 해당 날짜의 계획표에 같은 양식으로 표시됩니다. 직접 작성한 계획과 함께 정렬하고 인쇄할 수 있습니다."] },
   { date:"2026-12-14", title:"장기 보관 재고 기준 변경", items:["입고일로부터 6개월 이상 보관 중인 재고를 장기 보관으로 집계합니다."] },
   { date:"2026-12-14", title:"알림 화면 색상 정리", items:["시스템 알림과 PC·모바일 토스트를 화이트 톤으로 표시합니다."] },
+  { date:"2026-12-14", title:"입고 수정 팝업에서 제품 변경", items:["입고·재고의 수정 팝업에서 제품명 옆 연필을 눌러 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"시스템 알림과 서버 사용량 표시 개선", items:["백업 알림을 접고 실패 기록을 펼칠 수 있습니다. 서버 사용량을 막대로 표시하고 한도의 80%부터 경고합니다."] },
   { date:"2026-12-11", title:"저장 및 실패 알림 개선", items:["PC와 모바일 알림을 최대 세 장까지 표시합니다. 마우스를 올리거나 키보드로 선택하면 펼쳐지고, 옆으로 밀거나 닫기 버튼으로 없앨 수 있습니다."] },
+  { date:"2026-12-11", title:"상세보기 제품 변경 위치 개선", items:["입고·재고 상세보기에서 제품명 옆 연필 아이콘으로 제품을 변경할 수 있습니다."] },
   { date:"2026-12-11", title:"제품 이미지 순서 변경", items:["제품 등록·수정에서 이미지를 끌어 순서를 바꿀 수 있습니다. 저장하면 첫 번째 이미지가 대표 이미지로 적용됩니다."] },
   { date:"2026-12-11", title:"재고조사 상태 문구 변경", items:["관리 필요 재고와 박스 상세에 재고조사 대상 및 재고조사 완료 상태를 표시합니다."] },
+  { date:"2026-12-11", title:"입출고 계획 달력과 표 정렬", items:["태블릿에서 한국어 날짜와 달력을 표시합니다. 계획별 표 안에서 스크롤하고 열 제목으로 정렬할 수 있습니다."] },
+  { date:"2026-12-11", title:"출고 이력이 있는 입고의 제품 정정", items:["입고·재고 상세보기에서 정상출고된 박스도 제품을 정정할 수 있습니다. 출고일, 수량, 검수 기록과 기존 QR은 유지됩니다."] },
+  { date:"2026-12-11", title:"입고 상세보기에서 발주 나누기", items:["이미 등록된 입고의 박스를 여러 발주로 나눌 수 있습니다. 기존 박스 QR은 그대로 사용할 수 있습니다."] },
+  { date:"2026-12-08", title:"입출고 계획 확인자 표시", items:["확인 체크를 저장한 계정의 이름을 표시합니다. 태블릿 조회 화면의 확인 칸에는 확인자 이름이 표시됩니다."] },
+  { date:"2026-12-08", title:"태블릿 입출고 계획 조회 화면", items:["조회 전용 계정은 입출고 계획만 볼 수 있습니다. 배율은 110%까지 선택할 수 있고 전체화면을 지원합니다."] },
   { date:"2026-12-08", title:"모바일 헤더 위 여백 조정", items:["출고관리와 재고수정 화면의 상단 여백을 넓혔습니다. 상태바 영역 아래에도 여백을 확보했습니다."] },
-  { date:"2026-12-08", title:"모바일 QR 스캔 멈춤 수정", items:["QR 스캔 알림이 뜰 때 화면이 멈추는 문제를 수정했습니다. 카메라 초점 조정 중에도 QR을 읽습니다."] },
+  { date:"2026-12-08", title:"모바일 QR 스캔 멈춤 수정", items:["출고와 재고 수정에서 QR 스캔 알림이 뜰 때 화면이 멈추는 문제를 수정했습니다. 카메라 초점 조정 중에도 QR을 읽으며, 목록에 없는 박스는 전체 재고를 기다리지 않고 바로 조회합니다."] },
+  { date:"2026-12-08", title:"공용용기 세부 제품 발주 연동·모바일 UI 개선", items:["공용용기의 세부 제품별로 발주를 등록하고 발주 목록에서 공용용기 가용재고·우선 출고·출고량·자동 완료를 함께 관리할 수 있습니다. 공정이 다른 세부 제품은 제품관리에서 예외 공정을 지정해 생산계획에 자동 반영하며, 출고 창에는 적용 발주를 한 줄로 자동 표시하고 필요 시 변경할 수 있습니다. 모바일 화면과 공용용기 출고 창의 크기를 전체적으로 줄여 가독성을 개선했습니다."] },
+  { date:"2026-12-07", title:"사이드 메뉴 스크롤바 숨김", items:["좌측 사이드 메뉴의 스크롤바를 숨기고 위아래 스크롤은 그대로 사용할 수 있도록 개선했습니다."] },
+  { date:"2026-12-04", title:"입고 상세 제품 변경", items:["입고 상세보기에서 잘못 선택한 제품을 변경할 수 있습니다. 제품관리에서 이름을 바꾸면 기존 입고와 재고에도 새 이름이 표시됩니다."] },
+  { date:"2026-12-04", title:"모바일 카메라 QR 인식 영역 제한", items:["QR 전체가 카메라 화면의 네모 칸 안에 들어왔을 때만 인식합니다."] },
+  { date:"2026-12-03", title:"모바일 출고대기 목록 복구", items:["전체 재고 목록을 불러오지 못해도 서버에 저장된 출고대기 박스를 확인할 수 있습니다. 새로고침 때 재고 변경분도 올바르게 표시합니다."] },
+  { date:"2026-12-03", title:"모바일 박스 QR 조회 복구", items:["모바일 재고 목록에서 QR을 찾지 못하면 해당 박스와 입고 건을 운영 서버에서 직접 확인합니다."] },
+  { date:"2026-12-03", title:"모바일 QR 출고대기 수정", items:["QR로 스캔한 박스를 출고대기로 등록할 때 출고 상태 확인 오류가 발생하던 문제를 수정했습니다."] },
+  { date:"2026-12-03", title:"모바일에서 박스 입고 취소", items:["재고 수정에서 QR로 스캔한 박스 한 개의 입고를 취소하고 해당 수량을 재고와 발주 입고량에 반영합니다."] },
+  { date:"2026-12-03", title:"발주관리 전송량 절감", items:["발주와 출고 합계만 한 번에 조회합니다. 발주관리 화면을 바로 열면 제품 목록은 제품 검색이 필요할 때 불러옵니다."] },
+  { date:"2026-12-03", title:"운영 데이터 Supabase 전환", items:["발주·입고·재고·출고와 입출고 계획을 Supabase로 옮겼습니다. 알림창에는 현재 운영 DB의 저장 용량과 잔여량을 표시합니다."] },
+  { date:"2026-12-03", title:"발주·입고·재고 조회 개선", items:["정상 출고와 출고 취소가 저장될 때 발주 출고량 합계도 갱신합니다. 발주 목록을 다시 열면 저장된 합계를 읽고, 입고·재고는 조회 대상에 해당하는 기록만 찾도록 개선했습니다."] },
+  { date:"2026-12-03", title:"백업 알림·발주 조회량 절감", items:["백업 결과는 한국시간 오전 9시 이후 하루 한 번 자동 조회하며, 오늘 백업을 기다리는 건은 대기로 표시합니다. 발주 목록은 데이터에 변동이 있을 때만 다시 집계합니다."] },
+  { date:"2026-12-02", title:"자동 생산계획 근무시간 기준 수정", items:["하루 8시간을 기본으로 하고, 납기나 일일 납품량을 맞출 수 있는 작업만 9시간 또는 10시간을 배정합니다. 근무시간은 8·9·10시간 단위로 표시합니다."] },
+  { date:"2026-12-02", title:"자동 생산계획 미입고 표시", items:["자동 생산계획에서 등록된 미입고 발주도 함께 계산합니다. 업체 목록에는 미입고 건수를, 미리보기와 적용한 계획에는 입고 후 작업 표시를 추가했습니다. 팝업 내부 여백을 넓혔습니다."] },
+  { date:"2026-12-02", title:"자동 생산계획 조회 속도 개선", items:["이미 불러온 업체 목록을 바로 표시하고 최근 확인한 납품 수량을 재사용합니다. 조회가 실패하면 창에서 다시 시도할 수 있습니다."] },
+  { date:"2026-12-02", title:"업체별 자동 생산계획", items:["선택한 업체의 남은 발주량과 납기를 기준으로 오늘부터 공정별로 기계와 작업을 배치합니다. 날짜별 배치를 확인하고 적용한 뒤 계획 저장을 누르면 배치한 날짜를 함께 저장합니다."] },
+  { date:"2026-12-02", title:"입출고 계획 인쇄", items:["선택한 날짜와 보기 범위에 맞춰 입출고 계획을 A4 가로로 인쇄할 수 있습니다. 인쇄물의 날짜는 제목과 같은 줄 오른쪽에 표시됩니다. 수량과 박스의 단위를 표시하고, 미입력 시간은 수기로 적을 수 있게 표시합니다."] },
+  { date:"2026-12-02", title:"일일 서버 사용량 표시 복구", items:["관리자 알림창에서 Cloudflare의 당일 조회·쓰기 사용량과 남은 한도를 다시 표시합니다. 오전 9시 이후에는 새 날짜의 집계로 자동 전환됩니다."] },
+  { date:"2026-12-01", title:"태블릿 가로 화면 75% 적용", items:["태블릿 가로 모드에서 관리자 화면을 직전 버전의 75% 크기로 표시합니다."] },
+  { date:"2026-12-01", title:"태블릿 관리자 화면 크기 조정", items:["태블릿 가로 모드에서 상단 바, 사이드 메뉴와 본문 요소의 기본 크기를 약 6% 줄였습니다."] },
+  { date:"2026-12-01", title:"입출고 계획 개별 보기", items:["전체, 입고 계획, 출고 계획을 전환해 볼 수 있습니다. 태블릿에서는 계획표의 입력칸과 글자 크기를 줄였으며, 작업관리 하위 메뉴까지 스크롤할 수 있습니다."] },
+  { date:"2026-12-01", title:"태블릿 입출고 계획 화면 개선", items:["가로 화면에서 입고·출고 계획을 좌우에 배치하고 제품명과 입력칸을 넓혔습니다."] },
+  { date:"2026-12-01", title:"입고 계획에 입고처 추가", items:["등록 제품을 선택하면 업체명이 표시됩니다. 직접 입력한 제품은 입고처를 입력할 수 있습니다."] },
+  { date:"2026-12-01", title:"입출고 계획 추가 시 자동 저장", items:["입고·출고 추가를 누르면 작성이 끝난 행을 서버에 자동 저장합니다. 새 빈 행은 같은 탭에서 이어서 작성할 수 있습니다."] },
+  { date:"2026-12-01", title:"입출고 계획 화면 조정", items:["계획표 글씨를 직전 버전보다 1pt 줄였습니다. 제품 선택창에서 직접 입력을 열어도 제품 수, 정렬 메뉴와 검색 결과가 겹치지 않도록 수정했습니다."] },
+  { date:"2026-12-01", title:"입출고 계획 글자 크기 조정", items:["입고·출고 계획표의 제목, 항목명, 입력값과 단위를 2pt 키웠습니다."] },
+  { date:"2026-12-01", title:"입출고 계획 저장 개선", items:["작성한 행부터 서버에 저장하고, 입력이 덜 된 행과 선택한 날짜는 같은 탭에서 새로고침해도 유지합니다."] },
+  { date:"2026-12-01", title:"입출고 계획 입력 개선", items:["수량에 천 단위 쉼표와 EA·box 단위를 표시합니다. 제품 선택창에서 이름을 직접 입력할 수 있고, 행을 추가하면 바로 위 행의 시간이 자동으로 들어갑니다."] },
+  { date:"2026-12-01", title:"관리자 웹앱 설치", items:["PC 관리자 화면을 갤럭시탭의 Chrome에서 ‘승진 관리자’ 앱으로 설치할 수 있습니다. 가로와 세로 모드를 모두 지원합니다."] },
+  { date:"2026-12-01", title:"입출고 계획 추가", items:["작업관리에서 날짜별 입고 계획과 출고 계획을 한 화면에서 작성하고 저장할 수 있습니다. 태블릿 가로 모드에서도 두 표를 함께 볼 수 있습니다."] },
+  { date:"2026-12-01", title:"서버 사용량 자동 갱신", items:["관리자 알림창을 열어 두면 서버 사용량을 1분마다 다시 확인합니다. 오전 9시에는 새 날짜의 사용량을 조회합니다."] },
+  { date:"2026-11-24", title:"공용용기 출고 제품 선택 추가", items:["공용용기 출고 제품 목록 맨 위에 미등록을 추가했습니다. 선택한 수량이 출고 이력에 미등록으로 기록됩니다."] },
+  { date:"2026-11-24", title:"서버 일일 한도 표시", items:["관리자 알림창에 Cloudflare의 일일 조회·쓰기 한도와 사용량을 표시합니다. 집계 시각과 오전 9시 초기화 시각도 함께 확인할 수 있습니다."] },
+  { date:"2026-11-24", title:"알림창 정리", items:["서버 저장 용량 표시와 자동 조회를 알림창에서 제거했습니다."] },
+  { date:"2026-11-24", title:"모바일 출고 저장 속도 개선", items:["일반 제품 출고 시 필요한 확인을 저장 요청에서 함께 처리하고, 완료 후 재고는 변경분만 불러옵니다. 공용용기는 기존대로 출고 제품과 수량을 지정합니다."] },
+  { date:"2026-11-23", title:"조회량 및 저장 처리 개선", items:["재고 전송을 다음 위치부터 이어 읽도록 바꾸고 전송 요청 수를 줄였습니다. 입고 날짜 검색과 출고 저장에 조회 인덱스를 적용하고 저장 시 필요한 제품만 읽습니다. 모바일은 변경된 제품만 갱신하며 서버 일일 한도 도달 시 재시도 없이 안내합니다."] },
+  { date:"2026-11-23", title:"Cloudflare 서버 전환", items:["입고·재고·발주·출고 저장과 조회를 Cloudflare 서버로 전환했습니다. 기존 QR과 첨부파일, 엑셀 연동을 유지하고 재고를 나누어 전송해 조회 실패를 줄였습니다."] },
   { date:"2026-11-20", title:"라벨 순번 명칭 변경", items:["두 라벨 레이아웃의 순서 항목을 순번으로 변경했습니다."] },
   { date:"2026-11-20", title:"박스 폐기 버튼 색상 변경", items:["재고 상세의 박스 폐기 버튼을 붉은색 배경과 흰색 글자로 변경했습니다."] },
   { date:"2026-11-20", title:"기존 누적 생산량 입력", items:["생산계획의 누적 생산량에서 기준일과 기존 생산 수량을 입력할 수 있습니다. 기준일 다음 날부터의 실적만 더해 잔여 수량과 작업일을 계산하며, 발주·공정별 입력과 일별 원본 기록을 구분해 보존합니다."] },
@@ -231,7 +301,6 @@ const SYSTEM_UPDATE_HISTORY = [
   { date:"2026-11-09", title:"직원정보 첫 조회 지연 개선", items:["직원·아웃소싱·타업체 목록을 서버에 보관해 처음 접속하거나 서버가 다시 시작돼도 시트 응답을 기다리지 않고 불러옵니다. 시트 변경사항은 뒤에서 갱신하며, 조회 실패 시 마지막 정상 목록을 유지합니다."] },
   { date:"2026-11-06", title:"작업자 검색 팝업·목록 로딩 개선", items:["인쇄·포장 작업자를 검색 팝업에서 선택하며 직원·아웃소싱·타업체별로 볼 수 있습니다. 최근 목록은 즉시 표시하고 뒤에서 갱신하며, 서버의 반복 시트 조회를 줄였습니다."] },
   { date:"2026-11-06", title:"생산계획 작업자를 직원정보 시트와 연결", items:["직원정보 시트에서 활성화된 직원·아웃소싱을 인쇄·포장 작업자로 선택합니다. 타업체는 직원명 없이 업체명으로 표시해 진성을 양쪽에서 선택할 수 있습니다. 저장된 작업자와 작성 중인 계획은 유지합니다."] },
-  { date:"2026-11-06", title:"DEV 환경을 운영 기준으로 동기화", items:["DEV의 제품·발주·입고·재고·출고 데이터와 전체 시트·관리자 계정을 운영 기준으로 맞췄습니다. 같은 브라우저에 저장된 운영 생산계획도 DEV 첫 접속 시 한 번 복사하며, 기존 DEV 계획은 별도로 보관합니다."] },
   { date:"2026-11-04", title:"재고 조회·자동 갱신 개선", items:["PC·모바일 공통 재고 조회에서 대용량 JSON의 중복 변환을 제거했습니다. PC 자동 갱신도 변경된 재고만 받아 합치고, 다음 접속에서 재사용할 캐시를 갱신합니다."] },
   { date:"2026-10-30", title:"모바일 박스 폐기 오류 수정", items:["박스 폐기·출고 검수 시 전체 재고 대신 해당 입고 건만 조회하도록 바꿔, 전체 조회 시간 초과로 저장하지 못하던 문제를 수정했습니다."] },
   { date:"2026-10-28", title:"첨부파일 Drive 저장 개선", items:["명세서와 불량사진의 파일·설명을 한 번에 저장하고, 작은 사진 여러 장은 제한된 동시 저장으로 대기를 줄였습니다. 완료된 파일은 재시도 시 재사용합니다."] },
@@ -650,12 +719,12 @@ const SYSTEM_UPDATE_HISTORY = [
 ];
 const adminEnvironmentBadge = document.querySelector("#adminEnvironmentBadge");
 
-if (
-  !session
-  || session.role !== "admin"
-  || (window.SeungjinDataGateway?.enabled && !window.SeungjinDataGateway.hasSession(session))
-) {
-  location.replace("./index.html");
+const adminSessionAllowed = session?.role === "admin"
+  && (!window.SeungjinDataGateway?.enabled || window.SeungjinDataGateway.hasSession(session));
+if (!adminSessionAllowed) {
+  document.body.style.visibility = "hidden";
+  location.replace(session?.role === "movement_plan_viewer" && window.SeungjinDataGateway?.hasSession(session)
+    ? "./movement-plan-viewer.html" : "./index.html");
 }
 
 function readAdminCache(name) {
@@ -818,6 +887,7 @@ async function writeAdminLargeCache(name, data) {
 const state = {
   products: [],
   productsLoadPromise: null,
+  initialListsRequested: false,
   purchaseOrders: [],
   purchaseOrdersLoadPromise: null,
   filteredPurchaseOrders: [],
@@ -952,8 +1022,6 @@ const state = {
   },
   backupNotifications: [],
   isLoadingBackupNotifications: false,
-  serverUsage: null,
-  isLoadingServerUsage: false,
   backupNotificationActiveTab: "notifications",
   productionPlanDate: "",
   productionPlanFactory: "1공장",
@@ -984,8 +1052,6 @@ const updateHistoryTab = document.querySelector("#updateHistoryTab");
 const backupNotificationsTabPanel = document.querySelector("#backupNotificationsTabPanel");
 const updateHistoryTabPanel = document.querySelector("#updateHistoryTabPanel");
 const updateHistoryList = document.querySelector("#updateHistoryList");
-const serverUsageCard = document.querySelector("#serverUsageCard");
-const serverUsageDescription = document.querySelector("#serverUsageDescription");
 const productTotal = document.querySelector("#productTotal");
 const clientTotal = document.querySelector("#clientTotal");
 const recentDate = document.querySelector("#recentDate");
@@ -1035,6 +1101,11 @@ const productCommonContainerFields = document.querySelector("#productCommonConta
 const addProductShippingName = document.querySelector("#addProductShippingName");
 const productShippingProductTotal = document.querySelector("#productShippingProductTotal");
 const productShippingProductNames = document.querySelector("#productShippingProductNames");
+const productShippingProcessOverridesBox = document.querySelector("#productShippingProcessOverridesBox");
+const productShippingProcessOverrideCount = document.querySelector("#productShippingProcessOverrideCount");
+const productShippingOverrideSelect = document.querySelector("#productShippingOverrideSelect");
+const addProductShippingOverride = document.querySelector("#addProductShippingOverride");
+const productShippingProcessOverrideList = document.querySelector("#productShippingProcessOverrideList");
 const productOrderQuantity = document.querySelector("#productOrderQuantity");
 const productDueDate = document.querySelector("#productDueDate");
 const productBoxQuantity = document.querySelector("#productBoxQuantity");
@@ -1045,6 +1116,7 @@ const productFormMessage = document.querySelector("#productFormMessage");
 const saveProductButton = document.querySelector("#saveProductButton");
 let purchaseOrderMenuButton = null;
 const purchaseOrderActionMenu = document.querySelector("#purchaseOrderActionMenu");
+const purchaseOrderPriorityMenuItem = document.querySelector("#purchaseOrderPriorityMenuItem");
 const rowActionMenu = document.querySelector("#rowActionMenu");
 const inboundRowActionMenu = document.querySelector("#inboundRowActionMenu");
 const shippingRowActionMenu = document.querySelector("#shippingRowActionMenu");
@@ -1057,6 +1129,27 @@ const inboundDetailDescription = document.querySelector("#inboundDetailTitle")?.
 const closeInboundDetailModalButton = document.querySelector("#closeInboundDetailModal");
 const closeInboundDetailButton = document.querySelector("#closeInboundDetailButton");
 const editInboundFromDetailButton = document.querySelector("#editInboundFromDetailButton");
+const changeInboundProductButton = document.querySelector("#changeInboundProductTemplate")?.content.firstElementChild;
+const linkShippedOrdersButton = document.querySelector("#linkShippedOrdersButton");
+const splitInboundOrdersButton = document.querySelector("#splitInboundOrdersButton");
+const inboundOrderSplit = window.SeungjinInboundOrderSplit?.create({
+  dialog: document.querySelector("#inboundOrderSplitDialog"),
+  request: requestApi,
+  onSaved: applyInboundOrderSplit
+});
+const shippedBoxOrderLink = window.SeungjinShippedBoxOrderLink?.create({
+  dialog: document.querySelector("#shippedBoxOrderLinkDialog"),
+  request: requestApi,
+  onSaved: applyShippedBoxOrderLinks
+});
+const inboundProductChangeDialog = document.querySelector("#inboundProductChangeDialog");
+const inboundProductChangeOrder = document.querySelector("#inboundProductChangeOrder");
+const inboundProductChangeImpact = document.querySelector("#inboundProductChangeImpact");
+const inboundProductChangeStatus = document.querySelector("#inboundProductChangeStatus");
+const saveInboundProductChangeButton = document.querySelector("#saveInboundProductChange");
+let inboundProductChange = null;
+let inboundProductChangePreview = null;
+
 const inventoryDiscardFromDetailButton = document.querySelector("#inventoryDiscardFromDetailButton");
 const inventoryAuditFromDetailButton = document.querySelector("#inventoryAuditFromDetailButton");
 const inventoryAuditBoxConfirmModal = document.querySelector("#inventoryAuditBoxConfirmModal");
@@ -1146,6 +1239,32 @@ const inboundProductPickerList = document.querySelector("#inboundProductPickerLi
 const inboundProductPickerEmpty = document.querySelector("#inboundProductPickerEmpty");
 const inboundProductPickerHint = document.querySelector("#inboundProductPickerHint");
 const createProductFromPickerButton = document.querySelector("#createProductFromPickerButton");
+const movementPlanManualProduct = document.querySelector("#movementPlanManualProduct");
+const movementPlanManualToggle = document.querySelector("#movementPlanManualToggle");
+const movementPlanManualForm = document.querySelector("#movementPlanManualForm");
+const movementPlanManualName = document.querySelector("#movementPlanManualName");
+movementPlanManualToggle?.addEventListener("click", () => {
+  const opening = movementPlanManualForm.hidden;
+  movementPlanManualForm.hidden = !opening;
+  movementPlanManualToggle.setAttribute("aria-expanded", String(opening));
+  if (!opening) return;
+  movementPlanManualName.value ||= inboundProductPickerSearch.value.trim().slice(0, 500);
+  movementPlanManualName.setCustomValidity("");
+  movementPlanManualName.focus();
+});
+movementPlanManualName?.addEventListener("input", () => movementPlanManualName.setCustomValidity(""));
+movementPlanManualForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const productName = movementPlanManualName.value.trim();
+  if (!productName) {
+    movementPlanManualName.setCustomValidity("제품명을 입력해 주세요.");
+    movementPlanManualName.reportValidity();
+    return;
+  }
+  const select = selectMovementPlanProduct;
+  closeInboundProductPicker();
+  select?.({ productCode: "", productName });
+});
 const inboundInvoiceFile = document.querySelector("#inboundInvoiceFile");
 const inboundInvoiceUploadButton = document.querySelector("#inboundInvoiceUploadButton");
 const inboundInvoicePreview = document.querySelector("#inboundInvoicePreview");
@@ -1177,6 +1296,7 @@ const syncProductionPlanButton = document.querySelector("#syncProductionPlanButt
 const addProductionPlanButton = document.querySelector("#addProductionPlanButton");
 const saveProductionPlanButton = document.querySelector("#saveProductionPlanButton");
 const printProductionPlanButton = document.querySelector("#printProductionPlanButton");
+const productionAutoPlanDialog = document.querySelector("#productionAutoPlanDialog");
 const newPurchaseOrderButton = document.querySelector("#newPurchaseOrderButton");
 const poTabs = document.querySelector("#poTabs");
 const poPages = document.querySelector("#poPages");
@@ -1540,7 +1660,7 @@ function writeBackupNotificationSignatures(signatures) {
 }
 
 function getFinalBackupNotifications() {
-  return state.backupNotifications.filter((notification) => notification.status !== "processing");
+  return state.backupNotifications.filter((notification) => ["success", "failed"].includes(notification.status));
 }
 
 function markBackupNotificationsRead() {
@@ -1642,6 +1762,7 @@ function setBackupNotificationTab(tabName) {
   if (refreshBackupNotificationsButton) refreshBackupNotificationsButton.hidden = !isNotifications;
 
   if (!isNotifications) renderSystemUpdateHistory();
+  syncServerQuotaRefresh();
 }
 
 function renderBackupNotifications() {
@@ -1733,92 +1854,173 @@ function handleBackupNotificationListClick(event) {
   row.classList.add("is-dismissed");
 }
 
+const SERVER_QUOTA_RESET_TEXT = "매일 오전 9시 초기화";
+let serverQuotaRequest;
+let serverQuotaRefreshTimer;
+let serverQuotaDay;
 
+function syncServerQuotaRefresh() {
+  clearTimeout(serverQuotaRefreshTimer);
+  const card = document.querySelector("#serverQuotaCard");
+  if (!backupNotificationPanel || backupNotificationPanel.hidden || document.hidden
+      || state.backupNotificationActiveTab !== "notifications") return;
+  if (!card || !window.SeungjinDataGateway?.canRead("getD1Quota")) {
+    const usage = document.querySelector("#serverDatabaseUsageCard");
+    if (usage && window.SEUNGJIN_CONFIG?.ENV === "prod" && window.SeungjinDataGateway?.canRead("getServerUsage")) {
+      loadServerDatabaseUsage(usage);
+      serverQuotaRefreshTimer = setTimeout(syncServerQuotaRefresh, 60_000);
+    }
+    return;
+  }
 
-function formatServerUsageMeasuredAt(value) {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "측정 시간 미확인";
-  return `${new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  }).format(date)} 기준`;
+  loadServerQuota(card);
+  // Cloudflare starts a new quota day at 00:00 UTC (09:00 KST).
+  const dayMs = 24 * 60 * 60 * 1000;
+  const untilReset = dayMs - Date.now() % dayMs;
+  serverQuotaRefreshTimer = setTimeout(syncServerQuotaRefresh, Math.min(60_000, untilReset));
 }
 
-function renderServerUsage() {
-  if (!serverUsageCard || !serverUsageDescription) return;
-  const usage = state.serverUsage;
-  window.SeungjinUsagePanel.update(serverUsageCard, {
-    database: { used: usage?.databaseBytes, limit: usage?.databaseLimitBytes, measuredAt: usage?.measuredAt, pending: state.isLoadingServerUsage }
+function loadServerDatabaseUsage(card) {
+  const status = card.querySelector("#serverDatabaseUsageStatus");
+  card.hidden = false;
+  if (serverQuotaRequest) return;
+  const hasUsage = card.querySelector("[data-usage-meter]").hasAttribute("aria-valuenow");
+  if (!hasUsage) window.SeungjinUsagePanel.update(card, { database: { pending: true } });
+  serverQuotaRequest = requestApi("getServerUsage").then(usage => {
+    const used = usage.databaseBytes;
+    const limit = usage.databaseLimitBytes;
+    if (!Number.isFinite(used) || used < 0 || !Number.isFinite(limit) || limit <= 0) throw new Error("Invalid database usage");
+    window.SeungjinUsagePanel.update(card, { database: { used, limit, measuredAt: usage.measuredAt } });
+    const checked = formatBackupNotificationTime(usage.measuredAt);
+    status.textContent = checked ? `Supabase 프로젝트 DB 용량 · ${checked} 확인` : "Supabase 프로젝트 DB 용량";
+  }).catch(() => {
+    if (!hasUsage) window.SeungjinUsagePanel.update(card, { database: {} });
+    status.textContent = "DB 사용량을 가져오지 못했습니다. Supabase 통계에서 확인할 수 있습니다.";
+  }).finally(() => {
+    serverQuotaRequest = null;
   });
-  serverUsageDescription.textContent = usage
-    ? `Supabase 프로젝트 DB 용량 · ${formatServerUsageMeasuredAt(usage.measuredAt)}`
-    : state.isLoadingServerUsage ? "Supabase 데이터베이스 사용량을 확인하고 있습니다."
-      : "서버 사용량을 불러오지 못했습니다. 새로고침해주세요.";
+}
+
+function renderServerQuotaCounts(card, quota) {
+  const measuredAt = quota?.checkedAt;
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  window.SeungjinUsagePanel.update(card, {
+    read: { used: count(quota?.rowsRead), limit: quota?.readLimit ?? 5_000_000, measuredAt },
+    write: { used: count(quota?.rowsWritten), limit: quota?.writeLimit ?? 100_000, measuredAt }
+  });
+}
+
+function loadServerQuota(card) {
+  const day = new Date().toISOString().slice(0, 10);
+  const isCurrentDay = () => new Date().toISOString().slice(0, 10) === day;
+  const status = card.querySelector("#serverQuotaStatus");
+  card.hidden = false;
+  if (serverQuotaDay !== day) {
+    serverQuotaDay = day;
+    renderServerQuotaCounts(card);
+    status.textContent = `오늘 사용량 확인 중 · ${SERVER_QUOTA_RESET_TEXT}`;
+  }
+  if (serverQuotaRequest) return;
+
+  serverQuotaRequest = requestApi("getD1Quota").then(quota => {
+    if (!isCurrentDay()) return;
+    if (quota.quotaDate !== day) throw new Error("Quota date mismatch");
+    renderServerQuotaCounts(card, quota);
+    const checkedAt = quota.checkedAt && new Date(quota.checkedAt);
+    const checked = checkedAt && Number.isFinite(checkedAt.getTime())
+      ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric",
+          hour: "numeric", minute: "2-digit", hour12: false }).format(checkedAt)
+      : "";
+    const detail = checked
+      ? `${checked} 확인${quota.source === "snapshot" ? " · 마지막 확인값" : ""}`
+      : "오늘 사용량을 가져오지 못했습니다. Cloudflare 통계에서 확인할 수 있습니다.";
+    status.textContent = `${detail} · ${SERVER_QUOTA_RESET_TEXT}`;
+  }).catch(() => {
+    if (isCurrentDay()) status.textContent = `사용량 새로고침 실패 · ${SERVER_QUOTA_RESET_TEXT}`;
+  }).finally(() => {
+    serverQuotaRequest = null;
+    if (!isCurrentDay()) syncServerQuotaRefresh();
+  });
 }
 
 function updateNotificationRefreshButton() {
-  refreshBackupNotificationsButton?.toggleAttribute(
-    "disabled",
-    state.isLoadingBackupNotifications || state.isLoadingServerUsage
-  );
+  refreshBackupNotificationsButton?.toggleAttribute("disabled", state.isLoadingBackupNotifications);
 }
 
-async function loadServerUsage({ showLoading = false } = {}) {
-  if (!window.SeungjinDataGateway?.canRead("getServerUsage") || state.isLoadingServerUsage) {
-    return;
-  }
+function getBackupNotificationReportDay() {
+  // UTC midnight is 09:00 in Seoul, after the nightly backup window.
+  return new Date().toISOString().slice(0, 10);
+}
 
-  state.isLoadingServerUsage = true;
-  updateNotificationRefreshButton();
-  if (showLoading && !state.serverUsage) renderServerUsage();
+function applyBackupNotificationSnapshot(snapshot) {
+  backupNotificationSnapshot = snapshot;
+  state.backupNotifications = snapshot.notifications;
+  renderBackupNotifications();
+  if (backupNotificationPanel && !backupNotificationPanel.hidden) markBackupNotificationsRead();
+}
 
+function restoreBackupNotificationSnapshot() {
   try {
-    const usage = await requestApi("getServerUsage");
-    if (!Number.isFinite(usage.databaseBytes) || usage.databaseBytes < 0
-      || !Number.isFinite(usage.databaseLimitBytes) || usage.databaseLimitBytes <= 0) {
-      throw new Error("서버 사용량 응답을 확인할 수 없습니다.");
+    const cached = JSON.parse(localStorage.getItem(BACKUP_NOTIFICATION_CACHE_KEY) || "null");
+    if (typeof cached?.day === "string" && Number.isFinite(cached.checkedAt) && Array.isArray(cached.notifications)
+      && (!backupNotificationSnapshot || cached.checkedAt > backupNotificationSnapshot.checkedAt)) {
+      applyBackupNotificationSnapshot(cached);
     }
-    state.serverUsage = usage;
   } catch (error) {
-    if (!state.serverUsage) renderServerUsage();
-    if (showLoading) showToast(error.message || "서버 사용량을 불러오지 못했습니다.", { type: "error" });
-  } finally {
-    state.isLoadingServerUsage = false;
-    renderServerUsage();
-    updateNotificationRefreshButton();
+    // Keep the current view if browser storage is unavailable.
   }
 }
 
-async function loadBackupNotifications({ showLoading = false } = {}) {
-  if (!window.SeungjinDataGateway?.canRead("getSheetBackupNotifications") || state.isLoadingBackupNotifications) {
-    return;
-  }
+async function loadBackupNotifications({ showLoading = false, force = false } = {}) {
+  if (!window.SeungjinDataGateway?.canRead("getSheetBackupNotifications") || state.isLoadingBackupNotifications) return;
+  const day = getBackupNotificationReportDay();
+  const isCurrent = () => backupNotificationSnapshot?.day === day || backupNotificationAttemptedDay === day;
+  restoreBackupNotificationSnapshot();
+  // From midnight to 09:00 Seoul, keep yesterday's result until morning.
+  if (!force && (isCurrent() || new Date().getUTCHours() >= 15)) return;
 
   state.isLoadingBackupNotifications = true;
   updateNotificationRefreshButton();
   if (showLoading && backupNotificationList && !state.backupNotifications.length) {
     backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 결과를 불러오고 있습니다.</p>';
   }
+  const fetchSnapshot = async () => {
+    // Another tab can finish today's read while this tab is waiting.
+    restoreBackupNotificationSnapshot();
+    if (!force && isCurrent()) return;
+    backupNotificationAttemptedDay = day;
+    const result = force
+      ? await requestApi("getSheetBackupNotifications", { force: true })
+      : await requestApi("getSheetBackupNotifications");
+    if (!Array.isArray(result?.notifications)) throw new Error("백업 알림 응답을 확인할 수 없습니다.");
+    const snapshot = { day, checkedAt: Date.now(), notifications: result.notifications };
+    applyBackupNotificationSnapshot(snapshot);
+    try { localStorage.setItem(BACKUP_NOTIFICATION_CACHE_KEY, JSON.stringify(snapshot)); } catch (error) {}
+  };
 
   try {
-    const result = await requestApi("getSheetBackupNotifications");
-    state.backupNotifications = Array.isArray(result?.notifications) ? result.notifications : [];
-    renderBackupNotifications();
-    if (backupNotificationPanel && !backupNotificationPanel.hidden) {
-      markBackupNotificationsRead();
-    }
+    if (navigator.locks?.request) await navigator.locks.request(BACKUP_NOTIFICATION_CACHE_KEY, fetchSnapshot);
+    else await fetchSnapshot();
   } catch (error) {
     if (!state.backupNotifications.length && backupNotificationList) {
-      backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 결과를 불러오지 못했습니다.<br />잠시 후 새로고침해주세요.</p>';
+      backupNotificationList.innerHTML = '<p class="backup-notification-empty">백업 알림을 불러오지 못했습니다. 새로고침으로 다시 시도해주세요.</p>';
     }
     if (showLoading) showToast(error.message || "백업 알림을 불러오지 못했습니다.", { type: "error" });
   } finally {
     state.isLoadingBackupNotifications = false;
     updateNotificationRefreshButton();
+    // A response started before 09:00 does not count toward the next reporting day.
+    if (day !== getBackupNotificationReportDay() && !document.hidden) void loadBackupNotifications();
   }
+}
+
+function scheduleDailyBackupNotification() {
+  const nextMorning = new Date();
+  nextMorning.setUTCHours(24, 0, 0, 0);
+  window.setTimeout(() => {
+    if (!document.hidden) void loadBackupNotifications();
+    scheduleDailyBackupNotification();
+  }, Math.max(1, nextMorning.getTime() - Date.now()));
 }
 
 function setBackupNotificationPanelOpen(shouldOpen) {
@@ -1831,7 +2033,8 @@ function setBackupNotificationPanelOpen(shouldOpen) {
     setBackupNotificationTab(state.backupNotificationActiveTab);
     markBackupNotificationsRead();
     loadBackupNotifications({ showLoading: true });
-    loadServerUsage({ showLoading: true });
+  } else {
+    syncServerQuotaRefresh();
   }
 }
 
@@ -1842,8 +2045,8 @@ backupNotificationButton?.addEventListener("click", () => {
 });
 
 refreshBackupNotificationsButton?.addEventListener("click", () => {
-  loadBackupNotifications({ showLoading: true });
-  loadServerUsage({ showLoading: true });
+  loadBackupNotifications({ showLoading: true, force: true });
+  syncServerQuotaRefresh();
 });
 
 backupNotificationsTab?.addEventListener("click", () => {
@@ -1853,6 +2056,8 @@ backupNotificationsTab?.addEventListener("click", () => {
 updateHistoryTab?.addEventListener("click", () => {
   setBackupNotificationTab("updates");
 });
+
+document.addEventListener("visibilitychange", syncServerQuotaRefresh);
 
 [backupNotificationsTab, updateHistoryTab].forEach((tab) => {
   tab?.addEventListener("keydown", (event) => {
@@ -2043,7 +2248,14 @@ inboundPurchaseOrder?.addEventListener("change", () => {
 });
 
 workMenuButton?.addEventListener("click", () => {
-  setWorkMenuExpanded(workMenuButton.getAttribute("aria-expanded") !== "true");
+  const expanded = workMenuButton.getAttribute("aria-expanded") !== "true";
+  setWorkMenuExpanded(expanded);
+  if (!expanded || !workSubmenu) return;
+
+  const sidebar = workMenuButton.closest(".admin-sidebar");
+  if (!sidebar || sidebar.scrollHeight <= sidebar.clientHeight) return;
+  const hiddenHeight = workSubmenu.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().bottom;
+  if (hiddenHeight > 0) sidebar.scrollTop += Math.ceil(hiddenHeight);
 });
 
 productionPlanDate?.addEventListener("change", () => {
@@ -2061,6 +2273,11 @@ syncProductionPlanButton?.addEventListener("click", syncProductionPlanOrders);
 addProductionPlanButton?.addEventListener("click", addProductionPlanRow);
 saveProductionPlanButton?.addEventListener("click", saveProductionPlanDraft);
 printProductionPlanButton?.addEventListener("click", printProductionPlan);
+document.querySelector("#autoProductionPlanButton")?.addEventListener("click", openProductionAutoPlan);
+productionAutoPlanDialog?.addEventListener("change", updateProductionAutoPlanSelection);
+document.querySelector("#retryProductionAutoPlan")?.addEventListener("click", () => loadProductionAutoPlanInputs({force:true}));
+document.querySelector("#previewProductionAutoPlan")?.addEventListener("click", previewProductionAutoPlan);
+document.querySelector("#applyProductionAutoPlan")?.addEventListener("click", applyProductionAutoPlan);
 window.addEventListener("afterprint", () => document.body.classList.remove("printing-production-plan"));
 productionPlanTableBody?.addEventListener("input", handleProductionPlanFieldChange);
 productionPlanTableBody?.addEventListener("change", handleProductionPlanFieldChange);
@@ -2090,6 +2307,13 @@ productionPlanStaffModal?.addEventListener("keydown", event => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 });
 productionPlanTableBody?.addEventListener("click", handleProductionPlanTableClick);
+productionPlanTableBody?.addEventListener("keydown", event => {
+  if (event.key !== "ArrowDown") return;
+  const staffButton = event.target.closest("[data-plan-staff-picker]");
+  if (!staffButton) return;
+  event.preventDefault();
+  openProductionPlanStaffPicker(staffButton);
+});
 document.addEventListener("click", collapseProductionPlanDetailsOutside);
 productionPlanTableBody?.addEventListener("contextmenu", openProductionPlanRowMenu);
 productionPlanTableBody?.addEventListener("pointerdown", prepareProductionPlanRowDrag);
@@ -2530,8 +2754,8 @@ inboundInvoiceFile?.addEventListener("change", () => {
     key: "invoice",
     clearButton: inboundInvoiceClearButton
   });
-  // Prepare locally while the remaining form fields are being filled.
-  getInboundInvoicePayload().catch(() => null);
+  // Compress locally and pre-upload to Drive while the user fills remaining fields.
+  preuploadInboundAttachments({ invoice: true });
 });
 inboundDefectFiles?.addEventListener("change", () => {
   renderInboundFilePreview({
@@ -2541,7 +2765,7 @@ inboundDefectFiles?.addEventListener("change", () => {
     key: "defect",
     badge: inboundDefectCount
   });
-  getInboundDefectFilePayloads().catch(() => null);
+  preuploadInboundAttachments({ defect: true });
 });
 bindFileDropZone(inboundInvoiceUploadButton, inboundInvoiceFile);
 bindFileDropZone(inboundDefectUploadButton, inboundDefectFiles);
@@ -2622,6 +2846,37 @@ addProductShippingName?.addEventListener("click", addCommonContainerProductName)
 productShippingProductNames?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-shipping-product-name]");
   if (button) removeCommonContainerProductName(Number(button.dataset.removeShippingProductName));
+});
+productShippingProductNames?.addEventListener("input", () => syncProductShippingOverrideOptions());
+addProductShippingOverride?.addEventListener("click", () => {
+  const name = String(productShippingOverrideSelect?.value || "").trim();
+  if (!name || state.isSavingProduct) return;
+  state.productShippingProcessOverrides ||= {};
+  if (!state.productShippingProcessOverrides[name]) {
+    state.productShippingProcessOverrides[name] = buildDefaultVariantProcessOverride();
+  }
+  renderProductShippingProcessOverrides();
+});
+productShippingProcessOverrideList?.addEventListener("click", (event) => {
+  const removeBtn = event.target.closest("[data-remove-variant-override]");
+  if (!removeBtn || state.isSavingProduct) return;
+  const name = removeBtn.dataset.removeVariantOverride;
+  if (state.productShippingProcessOverrides && name) {
+    delete state.productShippingProcessOverrides[name];
+    renderProductShippingProcessOverrides();
+  }
+});
+productShippingProcessOverrideList?.addEventListener("change", (event) => {
+  const card = event.target.closest("[data-variant-override-name]");
+  if (!card) return;
+  updateVariantProcessOverrideFromCard(card, event.target);
+});
+productShippingProcessOverrideList?.addEventListener("input", (event) => {
+  const card = event.target.closest("[data-variant-override-name]");
+  if (!card) return;
+  if (event.target.matches("[data-override-rate], [data-override-auto-rate]")) {
+    updateVariantProcessOverrideFromCard(card, event.target);
+  }
 });
 inboundSummaryProductImage?.addEventListener("error", () => {
   inboundSummaryProductVisual?.classList.remove("has-image");
@@ -2731,6 +2986,32 @@ document.querySelector("#editProductFromDetailButton").addEventListener("click",
 closeInboundDetailModalButton?.addEventListener("click", closeInboundDetailModal);
 closeInboundDetailButton?.addEventListener("click", closeInboundDetailModal);
 editInboundFromDetailButton?.addEventListener("click", openDetailInboundEdit);
+changeInboundProductButton?.addEventListener("click", openInboundProductChangePicker);
+splitInboundOrdersButton?.addEventListener("click", () => {
+  if (state.activeDetailInboundRecord) void inboundOrderSplit.open(state.activeDetailInboundRecord);
+});
+linkShippedOrdersButton?.addEventListener("click", () => {
+  const sourceRecord = state.activeDetailInboundSource === "shipping"
+    ? state.activeShippingDetailItem
+    : state.activeDetailInboundRecord;
+  const managementId = state.activeDetailInboundId || sourceRecord?.managementId || "";
+  const productId = state.activeDetailInboundProductId || sourceRecord?.productId || "";
+  if (!managementId || !productId || !shippedBoxOrderLink) return;
+  void shippedBoxOrderLink.open({
+    managementId,
+    productId,
+    productName: sourceRecord?.productName || ""
+  });
+});
+document.querySelector("#inboundProductChangeForm")?.addEventListener("submit", saveInboundProductChange);
+document.querySelector("#cancelInboundProductChange")?.addEventListener("click", () => inboundProductChangeDialog.close());
+inboundProductChangeDialog?.addEventListener("cancel", (event) => {
+  if (saveInboundProductChangeButton.disabled) event.preventDefault();
+});
+inboundProductChangeDialog?.addEventListener("close", () => {
+  inboundProductChange = null;
+  changeInboundProductButton?.focus({ preventScroll: true });
+});
 inventoryDiscardFromDetailButton?.addEventListener("click", () => {
   const item = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
   if (item) openInventoryDiscard(item);
@@ -3079,34 +3360,37 @@ setCurrentInboundDate();
 setCurrentInboundListDateRange();
 setCurrentShippingSettlementDate();
 initializeProductionPlan();
-state.productsLoadPromise = loadProducts().finally(() => {
-  state.productsLoadPromise = null;
+let selectMovementPlanProduct;
+const movementPlan = window.SeungjinMovementPlan?.create({
+  view: document.querySelector("#movementPlanView"),
+  request: requestApi,
+  getProductByCode,
+  escape: escapeAttribute,
+  confirmingUser: String(session?.name || "").trim() || session?.accountId,
+  storageKey: `seungjinMovementPlan:v1:${window.SEUNGJIN_CONFIG?.ENV}:${session?.accountId || session?.name || "admin"}`,
+  chooseProduct(onSelect, manualName) {
+    selectMovementPlanProduct = onSelect;
+    openInboundProductPicker("movementPlan", { manualName });
+    void ensureProductsLoaded();
+  }
 });
-loadPurchaseOrders();
-loadTodayInbounds();
 setCurrentInboundTime();
-setActiveView(getCurrentView());
+if (adminSessionAllowed) setActiveView(getCurrentView());
 updateInboundSummary();
 updateShippingSettlementSummary();
 renderInboundDefectReasons();
-adminListAutoRefresh?.start();
-if (window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
-  loadBackupNotifications();
-  window.setInterval(() => {
-    if (!document.hidden) loadBackupNotifications();
-  }, BACKUP_NOTIFICATION_POLL_MS);
+if (adminSessionAllowed) adminListAutoRefresh?.start();
+if (adminSessionAllowed && window.SeungjinDataGateway?.canRead("getSheetBackupNotifications")) {
+  void loadBackupNotifications();
+  scheduleDailyBackupNotification();
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      loadBackupNotifications();
-      if (!backupNotificationPanel?.hidden) loadServerUsage();
-    }
+    if (!document.hidden) void loadBackupNotifications();
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === BACKUP_NOTIFICATION_CACHE_KEY) restoreBackupNotificationSnapshot();
   });
 }
-if (window.SeungjinDataGateway?.canRead("getServerUsage")) {
-  window.setInterval(() => {
-    if (!document.hidden && !backupNotificationPanel?.hidden) loadServerUsage();
-  }, SERVER_USAGE_POLL_MS);
-}
+
 
 window.setInterval(() => {
   if (!document.hidden) refreshInventoryConfirmationStatus();
@@ -3148,6 +3432,15 @@ function getProductionPlanProduct(productId) {
   return state.products?.find(product => (product.productCode || product.productId) === productId) || null;
 }
 
+function getProductionPlanEffectiveProduct(productId, purchaseOrderId = "") {
+  const product = getProductionPlanProduct(productId);
+  if (!product || !purchaseOrderId) return product;
+  const order = state.purchaseOrders?.find(item => item.purchaseOrderId === purchaseOrderId);
+  const variantName = String(order?.shippingProductName || "").trim();
+  const override = variantName && product.shippingProductProcessOverrides?.[variantName];
+  return override && typeof override === "object" ? { ...product, ...override } : product;
+}
+
 function getProductionPlanProductMethods(product) {
   const stages = Array.from({length: 6}, (_, index) => {
     const value = String(product?.[`processStage${index + 1}`] || "").replace(/\s/g, "");
@@ -3172,8 +3465,8 @@ function getProductionPlanPickerProcess() {
     || state.productionPlanJobs[0]?.process || "실크 인쇄";
 }
 
-function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, process = "") {
-  const product = getProductionPlanProduct(productId);
+function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, process = "", purchaseOrderId = "") {
+  const product = getProductionPlanEffectiveProduct(productId, purchaseOrderId);
   if (!product && productId !== PRODUCTION_PLAN_PRODUCT_ID) return [];
   const groups = window.SeungjinQrLabel.getProcessGroups({
     finalProcess: product?.finalProcess || (productId === PRODUCTION_PLAN_PRODUCT_ID ? "2도" : ""),
@@ -3184,7 +3477,7 @@ function getProductionPlanStageOptions(productId = PRODUCTION_PLAN_PRODUCT_ID, p
 }
 
 function getProductionPlanStageLabel(job) {
-  return getProductionPlanStageOptions(job?.productId, job?.process).find(option => option.stage === Number(job?.stage))?.label || `${job?.stage || PRODUCTION_PLAN_DEFAULT_STAGE}도`;
+  return getProductionPlanStageOptions(job?.productId, job?.process, job?.purchaseOrderId).find(option => option.stage === Number(job?.stage))?.label || `${job?.stage || PRODUCTION_PLAN_DEFAULT_STAGE}도`;
 }
 
 function getProductionPlanStageSnapshot(job) {
@@ -3192,7 +3485,7 @@ function getProductionPlanStageSnapshot(job) {
 }
 
 function changeProductionPlanStage(job, value) {
-  const option = getProductionPlanStageOptions(job.productId, job.process).find(item => item.stage === Number(value));
+  const option = getProductionPlanStageOptions(job.productId, job.process, job.purchaseOrderId).find(item => item.stage === Number(value));
   if (!option) return false;
   if (job.stage === option.stage) return true;
   const drafts = {...job.stageDrafts, [job.stage]: getProductionPlanStageSnapshot(job)};
@@ -3321,20 +3614,103 @@ async function loadProductionPlanStaff({force = false} = {}) {
 }
 
 function refreshProductionPlanStaffControls() {
+  const u430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430 : null;
   productionPlanTableBody?.querySelectorAll("[data-plan-staff-picker]").forEach(button => {
     const row = button.closest("[data-plan-row-id]");
+    const role = button.dataset.planStaffPicker;
     const job = state.productionPlanJobs.find(item => item.planRowId === row?.dataset.planRowId);
-    if (job) button.querySelector("span").textContent = getProductionPlanStaffLabel(job, button.dataset.planStaffPicker);
+    if (!job) return;
+    const labelText = getProductionPlanStaffLabel(job, role);
+    const nameSpan = button.querySelector("span");
+    if (nameSpan) nameSpan.textContent = labelText;
+    const name = job?.[role] || "";
+    const person = PRODUCTION_PLAN_STAFF[role]?.find(item => item.name === name);
+    const type = person?.type || job?.[role === "worker" ? "workerType" : "packagingWorkerType"] || "";
+    button.classList.toggle("is-empty", !name);
+    const av = button.querySelector(".u430-av-sm");
+    if (av) {
+      av.classList.toggle("is-empty", !name);
+      av.textContent = u430 ? u430.getAvatarInitial(name) : (name ? name.charAt(0) : "·");
+      av.style.setProperty("--c", u430 ? u430.getAvatarColor(name, type) : "#cbd5e1");
+    }
   });
   renderProductionPlanStaffPicker();
+}
+
+function getProductionPlanStaffPickerStatusText(count) {
+  return productionPlanStaffError
+    ? productionPlanStaffHasRoster ? "목록 갱신 실패 · 최근 목록" : "목록 불러오기 실패"
+    : !productionPlanStaffHasRoster ? "불러오는 중…"
+    : `${count}명${productionPlanStaffPromise ? " · 갱신 중…" : ""}`;
 }
 
 function openProductionPlanStaffPicker(button) {
   const row = button.closest("[data-plan-row-id]");
   const role = button.dataset.planStaffPicker;
   const job = state.productionPlanJobs.find(item => item.planRowId === row?.dataset.planRowId);
+  if (!job || !PRODUCTION_PLAN_STAFF[role]) return;
+
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430) {
+    if (pickerU430.isOpen() && pickerU430.getActiveTrigger() === button) {
+      closeProductionPlanStaffPicker();
+      return;
+    }
+    const planRowId = job.planRowId;
+    const storageKey = getProductionPlanStorageKey();
+    productionPlanStaffPicker = { planRowId, role, storageKey, query: "", filter: "all" };
+    const title = job.process === "박 인쇄" ? "박 작업자 선택" : `${role === "worker" ? "인쇄" : "포장"} 작업자 선택`;
+    pickerU430.open(button, {
+      getState() {
+        const currentPicker = productionPlanStaffPicker;
+        if (!currentPicker || currentPicker.storageKey !== getProductionPlanStorageKey()) return null;
+        const currentJob = state.productionPlanJobs.find(item => item.planRowId === currentPicker.planRowId);
+        if (!currentJob) return null;
+        const groups = getProductionPlanStaffPickerGroups();
+        const items = groups.flatMap(group => group.people.map(person => ({
+          name: person.name,
+          type: person.type,
+          label: person.label || group.label
+        })));
+        return {
+          title,
+          status: getProductionPlanStaffPickerStatusText(items.length),
+          filter: currentPicker.filter,
+          selectedName: currentJob[currentPicker.role] || "",
+          items,
+          emptyText: productionPlanStaffHasRoster ? "일치하는 작업자가 없어요" : "직원정보를 불러오는 중입니다…"
+        };
+      },
+      onQueryChange(nextQuery) {
+        if (productionPlanStaffPicker) productionPlanStaffPicker.query = nextQuery;
+      },
+      onFilterChange(nextFilter) {
+        if (productionPlanStaffPicker) productionPlanStaffPicker.filter = nextFilter;
+      },
+      onSelect(name, meta) {
+        selectProductionPlanStaff(name);
+        if (storageKey === getProductionPlanStorageKey()) {
+          const nextRow = Array.from(productionPlanTableBody?.querySelectorAll("[data-plan-row-id]") || [])
+            .find(item => item.dataset.planRowId === planRowId);
+          const nextBtn = nextRow?.querySelector(`[data-plan-staff-picker="${role}"]`);
+          if (nextBtn) {
+            nextBtn.classList.remove("is-new");
+            void nextBtn.offsetWidth;
+            nextBtn.classList.add("is-new");
+            if (meta?.restoreFocus) nextBtn.focus({ preventScroll: true });
+          }
+        }
+      },
+      onClose() {
+        productionPlanStaffPicker = null;
+      }
+    });
+    void loadProductionPlanStaff();
+    return;
+  }
+
   const modal = document.querySelector("#productionPlanStaffPickerModal");
-  if (!job || !PRODUCTION_PLAN_STAFF[role] || !modal) return;
+  if (!modal) return;
   productionPlanStaffPicker = {planRowId:job.planRowId,role,storageKey:getProductionPlanStorageKey(),query:"",filter:"all"};
   modal.querySelector("h2").textContent = job.process === "박 인쇄" ? "박 작업자 선택" : `${role === "worker" ? "인쇄" : "포장"} 작업자 선택`;
   modal.querySelector("input").value = "";
@@ -3348,9 +3724,13 @@ function openProductionPlanStaffPicker(button) {
 function closeProductionPlanStaffPicker() {
   const picker = productionPlanStaffPicker;
   productionPlanStaffPicker = null;
-  const modal = document.querySelector("#productionPlanStaffPickerModal");
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430?.isOpen()) {
+    pickerU430.close({ restoreFocus: false, silent: true });
+  }
+  const modal = typeof document !== "undefined" ? document.querySelector("#productionPlanStaffPickerModal") : null;
   if (modal) modal.hidden = true;
-  if (!document.querySelector(".modal-backdrop:not([hidden])")) document.body.classList.remove("modal-open");
+  if (typeof document !== "undefined" && !document.querySelector(".modal-backdrop:not([hidden])")) document.body.classList.remove("modal-open");
   if (picker?.storageKey === getProductionPlanStorageKey()) {
     const row = Array.from(productionPlanTableBody?.querySelectorAll("[data-plan-row-id]") || []).find(row => row.dataset.planRowId === picker.planRowId);
     row?.querySelector(`[data-plan-staff-picker="${picker.role}"]`)?.focus({preventScroll:true});
@@ -3369,7 +3749,12 @@ function getProductionPlanStaffPickerGroups() {
 
 function renderProductionPlanStaffPicker() {
   if (!productionPlanStaffPicker) return;
-  const modal = document.querySelector("#productionPlanStaffPickerModal");
+  const pickerU430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430?.getSharedPicker?.() : null;
+  if (pickerU430?.isOpen()) {
+    pickerU430.refresh();
+    return;
+  }
+  const modal = typeof document !== "undefined" ? document.querySelector("#productionPlanStaffPickerModal") : null;
   if (!modal || modal.hidden) return;
   const picker = productionPlanStaffPicker;
   const job = state.productionPlanJobs.find(item => item.planRowId === picker.planRowId);
@@ -3410,9 +3795,15 @@ function getProductionPlanStaffLabel(job, role) {
 
 function renderProductionPlanStaffFields(job, label) {
   const single = job.process === "박 인쇄";
+  const u430 = typeof window !== "undefined" ? window.SeungjinPersonPickerU430 : null;
   return (single ? ["worker"] : ["worker","packagingWorker"]).map(role => {
     const title = single ? "작업" : role === "worker" ? "인쇄" : "포장";
-    return `<label><span>${title}</span><button type="button" class="production-plan-staff-trigger" data-plan-staff-picker="${role}" aria-haspopup="dialog" aria-label="${escapeAttribute(label)} ${single ? "박" : title} 작업자 선택"><span>${escapeHtml(getProductionPlanStaffLabel(job,role))}</span><i class="ti ti-search" aria-hidden="true"></i></button></label>`;
+    const name = job?.[role] || "";
+    const person = PRODUCTION_PLAN_STAFF[role]?.find(item => item.name === name);
+    const type = person?.type || job?.[role === "worker" ? "workerType" : "packagingWorkerType"] || "";
+    const initial = u430 ? u430.getAvatarInitial(name) : (name ? name.charAt(0) : "·");
+    const color = u430 ? u430.getAvatarColor(name, type) : "#cbd5e1";
+    return `<label><span>${title}</span><button type="button" class="production-plan-staff-trigger u430-tr-inline${name ? "" : " is-empty"}" data-plan-staff-picker="${role}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeAttribute(label)} ${single ? "박" : title} 작업자 선택"><i class="u430-av-sm${name ? "" : " is-empty"}" style="--c:${escapeAttribute(color)}" aria-hidden="true">${escapeHtml(initial)}</i><span>${escapeHtml(getProductionPlanStaffLabel(job,role))}</span><svg class="u430-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></label>`;
   }).join("");
 }
 
@@ -3498,7 +3889,7 @@ function normalizeProductionPlanRows(jobs) {
     const process = PRODUCTION_PROCESS_ORDER.includes(item.process) ? item.process : "실크 인쇄";
     return (!productId && !item.purchaseOrderId || isProductionPlanProductAllowed(getProductionPlanProduct(productId), process))
       && ![order?.status, order?.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status))
-      && isProductionPlanWithinDeadline(order || item, item);
+      && (item.autoSchedule || isProductionPlanWithinDeadline(order || item, item));
   });
   const explicit = valid.find(item => item.stageSelectionVersion === 1);
   const selected = explicit || valid.find(item => Number(item.stage) === PRODUCTION_PLAN_DEFAULT_STAGE) || valid[0];
@@ -3531,7 +3922,7 @@ function normalizeProductionPlanRows(jobs) {
 function getProductionPlanActiveJobs() {
   return state.productionPlanJobs.filter(job => Boolean(job.purchaseOrderId)
     && isProductionPlanProductAllowed(getProductionPlanProduct(job.productId), job.process)
-    && isProductionPlanWithinDeadline(state.purchaseOrders.find(order => order.purchaseOrderId === job.purchaseOrderId) || job, job));
+    && (job.autoSchedule || isProductionPlanWithinDeadline(state.purchaseOrders.find(order => order.purchaseOrderId === job.purchaseOrderId) || job, job)));
 }
 
 
@@ -3573,20 +3964,30 @@ function getProductionPlanPreviousWorkSchedule(job) {
 }
 
 function getProductionPlanHourlyRate(job) {
-  const product = getProductionPlanProduct(job?.productId);
+  const product = getProductionPlanEffectiveProduct(job?.productId, job?.purchaseOrderId);
   const key = getProductionPlanStageLabel(job);
-  const group = getProductionPlanStageOptions(job?.productId).find(option => option.stage === Number(job?.stage))?.group || [Number(job?.stage)];
+  const options = getProductionPlanStageOptions(job?.productId, job?.process, job?.purchaseOrderId);
+  const group = options.find(option => option.stage === Number(job?.stage))?.group || [Number(job?.stage)];
   const methods = getProductionPlanProductMethods(product);
   if (job?.process === "자동화" && Number(product?.automaticHourlyProductionRate) > 0
     && group.every(stage => methods[stage - 1] === "실크")) return Number(product.automaticHourlyProductionRate);
   const rates = product?.processHourlyProductionRates || {};
-  return rates[key] ?? (Object.keys(rates).length === 0 && getProductionPlanStageOptions(job?.productId).length === 1 ? product?.hourlyProductionRate : null);
+  return rates[key] ?? (Object.keys(rates).length === 0 && options.length === 1 ? product?.hourlyProductionRate : null);
 }
 
 function getProductionPlanCalculations(job) {
   const order = state.purchaseOrders.find(item => item.purchaseOrderId === job?.purchaseOrderId);
   const product = getProductionPlanProduct(job?.productId);
   const hourlyRate = getProductionPlanHourlyRate(job);
+  const scheduled = job?.autoSchedule;
+  if (scheduled?.date === state.productionPlanDate && scheduled.orderId === job.purchaseOrderId
+      && scheduled.stage === job.stage && scheduled.process === job.process) {
+    const orderQuantity = window.SeungjinProductionPlanner.number(order?.totalOrderQuantity ?? job.orderQuantity);
+    const hours = scheduled.shiftHours ?? Math.max(8, Math.ceil(scheduled.minutes / 60));
+    return {orderQuantity, hourlyRate, targetQuantity:scheduled.quantity, hours, allocatedHours:scheduled.minutes / 60,
+      totalHours:hourlyRate > 0 ? orderQuantity / hourlyRate : null, remainingQuantity:scheduled.remainingBefore,
+      completionDate:scheduled.completionDate, mode:"scheduled", message:hours > 8 ? "자동 생산계획 · 납기 대응 연장근무" : "자동 생산계획 배정"};
+  }
   const input = {orderQuantity:order?.totalOrderQuantity, hourlyRate,
     completedProduction:getProductionPlanCumulativeActual(job, "actualProduction", {beforeDateOnly:true}),
     startDate:state.productionPlanDate, dueDate:order?.endDate, deliveryType:order?.deliveryType || "date",
@@ -3706,8 +4107,9 @@ function readProductionPlanSnapshot() {
 }
 
 function getProductionPlanBalance(order) {
-  const explicitRemaining = Number(order?.remainingShippingQuantity);
-  if (Number.isFinite(explicitRemaining)) return Math.max(0, Math.round(explicitRemaining));
+  const explicit = order?.remainingShippingQuantity;
+  const explicitRemaining = Number(explicit);
+  if (explicit !== null && explicit !== undefined && explicit !== "" && Number.isFinite(explicitRemaining)) return Math.max(0, Math.round(explicitRemaining));
   const total = Number(order?.totalOrderQuantity || 0);
   const shipped = Number(order?.accumulatedShippingQuantity || 0);
   return Math.max(0, Math.round(total - shipped));
@@ -3730,6 +4132,7 @@ function excludeUnassignedProductionPlanHistory(jobs) {
       || window.SeungjinProductionPlanner.number(item.actualProduction) > 0
       || window.SeungjinProductionPlanner.number(item.actualWorkHours) > 0));
   return jobs.map(job => {
+    if (job.autoSchedule) return job;
     if (job.productId !== PRODUCTION_PLAN_PRODUCT_ID || !job.purchaseOrderId || hasWork(job)) return job;
     const startDate = ledger.filter(snapshot => snapshot.factory === state.productionPlanFactory
       && snapshot.jobs.some(item => item && item.purchaseOrderId === job.purchaseOrderId
@@ -3766,8 +4169,10 @@ function cacheProductionPlanNavigationDraft() {
   if (state.productionPlanLoadedKey !== key || !Array.isArray(state.productionPlanJobs)) return;
   if (!state.productionPlanDirty) {state.productionPlanNavigationDrafts?.delete(key);return;}
   if (!state.productionPlanNavigationDrafts) state.productionPlanNavigationDrafts = new Map();
+  const previous = state.productionPlanNavigationDrafts.get(key);
   state.productionPlanNavigationDrafts.set(key, {date:state.productionPlanDate,factory:state.productionPlanFactory,
     rowSelectionVersion:1,deletedRowKeys:[...(state.productionPlanDeletedRowKeys || [])],
+    ...(previous?.autoBatch ? {autoBatch:true, savedValue:previous.savedValue} : {}),
     jobs:JSON.parse(JSON.stringify(getProductionPlanJobsForSave()))});
 }
 
@@ -3778,9 +4183,10 @@ function getProductionPlanCarryoverRows() {
       || !(snapshot.rowSelectionVersion === 1 || snapshot.jobs.some(job => job?.planRowVersion === 1))) continue;
     snapshots.set(snapshot.date,snapshot);
   }
-  const source = [...snapshots.values()].sort((a,b) => b.date.localeCompare(a.date))[0];
+  const source = [...snapshots.values()].filter(snapshot => !snapshot.jobs.some(job => job.autoSchedule)
+    || snapshot.jobs.some(job => job.planRowVersion === 1 && !job.autoSchedule)).sort((a,b) => b.date.localeCompare(a.date))[0];
   if (!source) return null;
-  const rows = source.jobs.filter(job => job?.planRowVersion === 1);
+  const rows = source.jobs.filter(job => job?.planRowVersion === 1 && !job.autoSchedule);
   if (!rows.length) {state.productionPlanExplicitRows = getProductionPlanStorageKey();return [];}
   const open = new Map(getProductionPlanOpenOrders().map(order => [order.purchaseOrderId,order]));
   const occupied = new Set(rows.map(job => JSON.stringify([job.purchaseOrderId,job.process,job.stage])));
@@ -3983,7 +4389,12 @@ function switchProductionPlanOrder(job, purchaseOrderId) {
 }
 
 function getProductionPlanOrderOptions(job) {
-  return getProductionPlanOpenOrders(job.process).filter(order => order.productId === job.productId);
+  const options = getProductionPlanOpenOrders(job.process).filter(order => order.productId === job.productId);
+  if (job.autoSchedule && !options.some(order => order.purchaseOrderId === job.purchaseOrderId)) {
+    const current = state.purchaseOrders.find(order => order.purchaseOrderId === job.purchaseOrderId);
+    if (current) options.unshift(current);
+  }
+  return options;
 }
 
 function getProductionPlanJobsForSave() {
@@ -4244,8 +4655,14 @@ function renderProductionPlanTable() {
   if (!productionPlanTableBody) return;
   productionPlanTableBody.innerHTML = getProductionPlanFilteredJobs().map((job, index) => {
     const product = getProductionPlanProduct(job.productId);
-    const label = product?.productName || job.productName || "제품 선택", empty = !job.purchaseOrderId;
     const orderOptions = getProductionPlanOrderOptions(job);
+    const order = orderOptions.find(option => option.purchaseOrderId === job.purchaseOrderId);
+    const baseLabel = product?.productName || job.productName || "제품 선택";
+    const label = order?.shippingProductName ? `${order.shippingProductName} (${baseLabel})` : baseLabel;
+    const empty = !job.purchaseOrderId;
+    const stageOptions = getProductionPlanStageOptions(job.productId, job.process, job.purchaseOrderId);
+    const awaitingInbound = job.autoSchedule && (order
+      ? isProductionPlanOrderUnreceived(order) : job.autoSchedule.awaitingInbound);
     const detailsId = `production-plan-details-${index}`;
     const expanded = state.productionPlanExpandedRows?.has(job.planRowId) || false;
     return `<tr class="${job.planRowId === state.productionPlanSelectedJobId ? "is-selected" : ""}" data-plan-row-id="${escapeAttribute(job.planRowId)}" draggable="true" tabindex="0" aria-haspopup="menu" aria-label="${escapeAttribute(label)} 생산계획" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
@@ -4254,13 +4671,14 @@ function renderProductionPlanTable() {
       <td><select data-plan-field="machine" aria-label="${escapeAttribute(label)} 기계 번호">${getProductionPlanMachineOptions(job)}</select></td>
       <td>${escapeHtml(product?.clientName || job.clientName || "—")}</td>
       <td class="production-plan-product"><button class="production-plan-product-trigger" type="button" data-plan-product-picker aria-label="${escapeAttribute(label)} 변경">
-        <span><strong>${escapeHtml(label)}</strong></span><i class="ti ti-search" aria-hidden="true"></i></button>
+        <span><strong>${escapeHtml(order?.shippingProductName || baseLabel)}</strong>${order?.shippingProductName ? `<small class="plan-common-origin">공용: ${escapeHtml(baseLabel)}</small>` : ""}</span><i class="ti ti-search" aria-hidden="true"></i></button>
         <div class="production-plan-product-fields"><label class="production-plan-stage-field production-plan-order-field"><span>발주</span><select data-plan-field="purchaseOrderId" aria-label="${escapeAttribute(label)} 발주 선택" ${orderOptions.length < 2 ? "disabled" : ""}>
-        ${orderOptions.length ? orderOptions.map(order => `<option value="${escapeAttribute(order.purchaseOrderId)}" ${order.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(order.purchaseOrderId)} · ${formatNumber(order.totalOrderQuantity)} ea">${escapeHtml(order.orderRound || order.purchaseOrderId)}</option>`).join("") : `<option value="">발주 없음</option>`}</select></label>
-        <label class="production-plan-stage-field"><span>공정</span><select data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${getProductionPlanStageOptions(job.productId, job.process).length < 2 ? "disabled" : ""}>
-        ${getProductionPlanStageOptions(job.productId, job.process).map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label></div></td>
+        ${orderOptions.length ? orderOptions.map(item => `<option value="${escapeAttribute(item.purchaseOrderId)}" ${item.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(item.purchaseOrderId)} · ${formatNumber(item.totalOrderQuantity)} ea">${escapeHtml(`${item.shippingProductName ? `[${item.shippingProductName}] ` : ""}${item.orderRound || item.purchaseOrderId}`)}</option>`).join("") : `<option value="">발주 없음</option>`}</select></label>
+        <label class="production-plan-stage-field"><span>공정</span><select data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${stageOptions.length < 2 ? "disabled" : ""}>
+        ${stageOptions.map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></label></div></td>
       <td class="production-plan-auto"><strong>${empty || job.orderQuantity === null ? "—" : `${formatNumber(job.orderQuantity)} ea`}</strong></td>
-      <td class="production-plan-auto production-plan-delivery"><strong>${escapeHtml(getProductionPlanDeliveryLabel(job))}</strong></td>
+      <td class="production-plan-auto production-plan-delivery"><strong>${escapeHtml(getProductionPlanDeliveryLabel(job))}</strong>
+        ${awaitingInbound ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
       <td class="production-plan-auto"><strong data-plan-target title="${escapeAttribute(job.planMessage)}">${escapeHtml(formatProductionPlanTarget(job))}</strong></td>
       <td class="production-plan-staff-cell"><div class="production-plan-staff-fields">${renderProductionPlanStaffFields(job,label)}</div></td>
       <td class="production-plan-auto" data-plan-hours title="${escapeAttribute(job.completionDate ? `완료 예상 ${job.completionDate}` : job.planMessage || "평일 8시간 우선")}">${renderProductionPlanWorkHours(job)}</td>
@@ -4393,7 +4811,7 @@ function copyProductionPlanRow(planRowId) {
   copy.planRowId = `plan-${crypto.randomUUID()}`;
   copy.planRowVersion = 1;
   copy.stageDrafts = {};
-  ["actualProduction", "actualWorkHours", "cumulativeProduction", "cumulativeHours", "workDays", "productionReferenceId"].forEach(key => delete copy[key]);
+  ["actualProduction", "actualWorkHours", "cumulativeProduction", "cumulativeHours", "workDays", "productionReferenceId", "autoSchedule"].forEach(key => delete copy[key]);
   state.productionPlanJobs.forEach(job => { job.planRowVersion = 1; });
   state.productionPlanDirty = true;
   state.productionPlanJobs.splice(index + 1, 0, copy);
@@ -4700,19 +5118,377 @@ function selectProductionPlanProduct(product) {
   closeInboundProductPicker();
 }
 
+let productionAutoPlanPreview;
+let productionAutoPlanLoad;
+
+function isProductionPlanOrderUnreceived(order) {
+  const direct = window.SeungjinProductionPlanner.number(order?.accumulatedInboundQuantity);
+  if (direct !== 0) return false;
+  if (order?.shippingProductName || order?.isCommonContainerProduct) {
+    const available = window.SeungjinProductionPlanner.number(order?.availableProductQuantity);
+    if (available !== null && available > 0) return false;
+  }
+  return true;
+}
+
+function getProductionAutoPlanOrders() {
+  // Inbound status does not affect eligibility: a registered order can be planned before it arrives.
+  return state.purchaseOrders.filter(order => order.clientName?.trim() && getProductionPlanBalance(order) > 0
+    && ![order.status, order.storedStatus].some(status => ["취소", "임의 완료", "발주완료"].includes(status)));
+}
+
+function getProductionAutoPlanClientCounts() {
+  const counts = new Map();
+  for (const order of getProductionAutoPlanOrders()) {
+    const name = order.clientName.trim();
+    const count = counts.get(name) || [name, 0, 0];
+    count[1]++;
+    if (isProductionPlanOrderUnreceived(order)) count[2]++;
+    counts.set(name, count);
+  }
+  return [...counts.values()].sort(([a], [b]) => a.localeCompare(b, "ko"));
+}
+
+function readProductionAutoPlanClientCache() {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(PRODUCTION_AUTO_PLAN_CLIENT_CACHE) || "null");
+    return Date.now() - cached?.savedAt <= ADMIN_CACHE_MAX_AGE_MS && Array.isArray(cached.clients)
+      ? cached.clients.filter(entry => Array.isArray(entry) && typeof entry[0] === "string" && Number.isSafeInteger(entry[1])) : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function renderProductionAutoPlanClients(clients) {
+  const dialog = productionAutoPlanDialog;
+  const list = dialog.querySelector("#productionAutoPlanClientList");
+  const selected = new Set([...list.querySelectorAll("input:checked")].map(input => input.value));
+  // Only previously displayed, explicitly selected companies stay checked after a refresh.
+  list.innerHTML = clients.map(([name, count, unreceived]) => `<label><input type="checkbox" name="autoPlanClient" value="${escapeAttribute(name)}"${selected.has(name) ? " checked" : ""}>
+    <span>${escapeHtml(name)}</span><small class="production-auto-plan-client-count">${formatNumber(count)}건
+      ${Number.isSafeInteger(unreceived) && unreceived > 0 ? `<span>미입고 ${formatNumber(unreceived)}건</span>` : ""}</small></label>`).join("");
+  dialog.querySelector("#productionAutoPlanClients").hidden = !clients.length;
+}
+
+function renderProductionAutoPlanLoad(load) {
+  const dialog = productionAutoPlanDialog;
+  const noOrders = load.orders === "ready" && !dialog.querySelector("[name=autoPlanClient]");
+  const failed = load.orders === "failed" || (load.orders === "ready" && !noOrders && load.products === "failed");
+  dialog.querySelector("#retryProductionAutoPlan").hidden = !failed;
+  dialog.querySelector("#productionAutoPlanStatus").textContent = load.orders === "failed"
+    ? "최신 납품 수량을 확인하지 못했습니다."
+    : load.orders === "pending" ? "최신 발주와 납품 수량을 확인 중입니다."
+    : noOrders ? "미완료 발주가 있는 업체가 없습니다."
+    : load.products === "failed" ? "제품 정보를 불러오지 못했습니다."
+    : load.products === "pending" ? "공정과 시간당 생산량을 불러오는 중입니다. 업체를 먼저 선택할 수 있습니다."
+    : "선택한 업체만 계산합니다. 이미 배정된 작업을 반영하며 작업자 배정은 미지정으로 둡니다.";
+  updateProductionAutoPlanSelection();
+}
+
+function openProductionAutoPlan() {
+  const dialog = productionAutoPlanDialog;
+  if (!dialog || dialog.open) return;
+  dialog.querySelector("#productionAutoPlanContext").textContent = `${getLocalDateInputValue()}부터 · ${state.productionPlanFactory}`;
+  dialog.querySelector("#productionAutoPlanClientList").replaceChildren();
+  dialog.showModal();
+  void loadProductionAutoPlanInputs();
+}
+
+async function loadProductionAutoPlanInputs({force = false} = {}) {
+  const dialog = productionAutoPlanDialog;
+  const recentOrders = state.purchaseOrdersFetchedAt
+    && Date.now() - state.purchaseOrdersFetchedAt < PRODUCTION_AUTO_PLAN_FRESH_MS;
+  const load = {
+    orders: !force && recentOrders ? "ready" : "pending",
+    products: state.products.length ? "ready" : "pending"
+  };
+  productionAutoPlanLoad = load;
+  const isCurrent = () => dialog.open && productionAutoPlanLoad === load;
+  const showCurrentClients = () => {
+    const clients = getProductionAutoPlanClientCounts();
+    renderProductionAutoPlanClients(clients);
+    try {
+      sessionStorage.setItem(PRODUCTION_AUTO_PLAN_CLIENT_CACHE, JSON.stringify({savedAt:Date.now(), clients}));
+    } catch (error) {
+      // The live client list is usable if storage is unavailable.
+    }
+  };
+  if (load.orders === "ready") showCurrentClients();
+  else renderProductionAutoPlanClients(state.purchaseOrdersLoaded
+    ? getProductionAutoPlanClientCounts() : readProductionAutoPlanClientCache());
+  renderProductionAutoPlanLoad(load);
+
+  const loadOrders = async () => {
+    if (load.orders !== "pending") return;
+    const loaded = await loadPurchaseOrders({preserveProductionPlan:true}).catch(() => false);
+    if (!isCurrent()) return;
+    load.orders = loaded ? "ready" : "failed";
+    if (loaded) showCurrentClients();
+    renderProductionAutoPlanLoad(load);
+  };
+  const loadProductsForPlan = async () => {
+    if (load.products !== "pending") return;
+    await ensureProductsLoaded().catch(() => {});
+    if (!isCurrent()) return;
+    load.products = state.products.length ? "ready" : "failed";
+    renderProductionAutoPlanLoad(load);
+  };
+  await Promise.all([loadOrders(), loadProductsForPlan()]);
+}
+
+function updateProductionAutoPlanSelection(event) {
+  const dialog = productionAutoPlanDialog;
+  const all = dialog.querySelector("#productionAutoPlanAll");
+  const checkboxes = [...dialog.querySelectorAll("[name=autoPlanClient]")];
+  if (event?.target === all) checkboxes.forEach(input => { input.checked = all.checked; });
+  const count = checkboxes.filter(input => input.checked).length;
+  all.checked = Boolean(count && count === checkboxes.length);
+  all.indeterminate = count > 0 && count < checkboxes.length;
+  dialog.querySelector("#previewProductionAutoPlan").disabled = !count
+    || productionAutoPlanLoad?.orders !== "ready" || productionAutoPlanLoad.products !== "ready";
+  dialog.querySelector("#applyProductionAutoPlan").disabled = true;
+  dialog.querySelector("#productionAutoPlanPreview").hidden = true;
+  productionAutoPlanPreview = null;
+}
+
+function getProductionAutoPlanSnapshots(factory, start) {
+  invalidateProductionPlanActualLedger();
+  const ledger = readProductionPlanActualLedger();
+  if (!ledger) throw new Error("기존 생산계획을 읽지 못했습니다.");
+  const snapshots = new Map(ledger.filter(item => item.factory === factory && item.date >= start).map(item => [item.date, item]));
+  for (const draft of state.productionPlanNavigationDrafts?.values() || []) {
+    if (draft.factory === factory && draft.date >= start) snapshots.set(draft.date,draft);
+  }
+  const hasAssignedRows = state.productionPlanJobs.some(job => job.purchaseOrderId
+    && PRODUCTION_MACHINE_OPTIONS[job.process]?.includes(job.machine));
+  if (state.productionPlanDate >= start && (state.productionPlanDirty
+      || (!snapshots.has(state.productionPlanDate) && hasAssignedRows))) {
+    snapshots.set(state.productionPlanDate,{date:state.productionPlanDate,factory,rowSelectionVersion:1,
+      jobs:getProductionPlanJobsForSave(),deletedRowKeys:[...(state.productionPlanDeletedRowKeys || [])]});
+  }
+  return { snapshots, ledger };
+}
+
+function getProductionAutoPlanStages(order, start, ledger, factory, balance) {
+  const product = getProductionPlanEffectiveProduct(order.productId, order.purchaseOrderId);
+  const options = product && getProductionPlanStageOptions(order.productId, "", order.purchaseOrderId);
+  if (!options?.length) throw new Error("등록 제품 또는 인쇄 공정이 없습니다.");
+  const methods = getProductionPlanProductMethods(product);
+  const history = ledger.filter(item => item.factory === factory && item.date <= start).sort((a,b) => b.date.localeCompare(a.date));
+  const historicalJobs = history.flatMap(item => item.jobs);
+  const total = window.SeungjinProductionPlanner.number(order.totalOrderQuantity);
+  const shipped = Math.max(0, total - balance);
+  return options.map(option => {
+    const type = new Set(option.group.map(stage => methods[stage - 1]));
+    if (type.size !== 1 || type.has("")) throw new Error(`${option.label} 인쇄 방식 확인 필요`);
+    const manual = type.has("박") ? "박 인쇄" : "실크 인쇄";
+    const previous = historicalJobs.find(job => job.purchaseOrderId === order.purchaseOrderId && Number(job.stage) === option.stage
+      && (job.process === manual || (manual === "실크 인쇄" && job.process === "자동화"))
+      && PRODUCTION_MACHINE_OPTIONS[job.process].includes(job.machine));
+    const process = previous?.process || manual;
+    const target = {purchaseOrderId:order.purchaseOrderId, productId:order.productId, process, stage:option.stage, stageGroup:option.group};
+    const rate = window.SeungjinProductionPlanner.number(getProductionPlanHourlyRate(target));
+    const baseline = window.SeungjinProductionBaseline?.read(localStorage,PRODUCTION_PLAN_STORAGE_PREFIX,target,start);
+    const actual = ledger.filter(item => item.date <= start && (!baseline || item.date > baseline.date))
+      .reduce((sum,item) => sum + (getProductionPlanActualSubtotal(item.jobs,target) || 0), baseline?.quantity || 0);
+    const quantity = Math.max(0, total - Math.max(shipped,actual));
+    return {stage:option.stage, label:option.label, process, rate, quantity, preferredMachine:previous?.machine};
+  });
+}
+
+function canReplaceEarlierAutomaticPlan(job, date, eligibleIds) {
+  const scheduled = job.autoSchedule;
+  const hasEnteredDetails = details => details?.actualProduction != null || details?.actualWorkHours != null
+    || details?.lossMode === "manual" || details?.worker || details?.packagingWorker || details?.note;
+  return scheduled?.date === date && scheduled.shiftHours == null && scheduled.orderId === job.purchaseOrderId
+    && scheduled.stage === job.stage && scheduled.process === job.process && scheduled.machine === job.machine
+    && eligibleIds.has(job.purchaseOrderId) && !hasEnteredDetails(job)
+    && !Object.values(job.stageDrafts || {}).some(hasEnteredDetails);
+}
+
+async function previewProductionAutoPlan() {
+  const dialog = productionAutoPlanDialog;
+  if (productionAutoPlanLoad?.orders !== "ready" || productionAutoPlanLoad.products !== "ready") return;
+  if (!state.purchaseOrdersFetchedAt || Date.now() - state.purchaseOrdersFetchedAt >= PRODUCTION_AUTO_PLAN_FRESH_MS) {
+    const pending = loadProductionAutoPlanInputs();
+    const load = productionAutoPlanLoad;
+    await pending;
+    if (!dialog.open || load !== productionAutoPlanLoad || load.orders !== "ready" || load.products !== "ready") return;
+  }
+  const preview = dialog.querySelector("#productionAutoPlanPreview");
+  const apply = dialog.querySelector("#applyProductionAutoPlan");
+  const clients = new Set([...dialog.querySelectorAll("[name=autoPlanClient]:checked")].map(input => input.value));
+  if (!clients.size) return;
+  const start = getLocalDateInputValue();
+  const factory = state.productionPlanFactory;
+  const planner = window.SeungjinProductionPlanner;
+  const holidays = window.SEUNGJIN_CONFIG?.PRODUCTION_PLAN_HOLIDAYS || [];
+  const issues = [];
+  productionAutoPlanPreview = null;
+  preview.hidden = true;
+  apply.disabled = true;
+  try {
+    const {snapshots, ledger} = getProductionAutoPlanSnapshots(factory,start);
+    const startSnapshot = snapshots.get(start);
+    const actualLedger = startSnapshot ? [...ledger.filter(item => item.date !== start || item.factory !== factory),startSnapshot] : ledger;
+    const candidates = getProductionAutoPlanOrders().filter(order => clients.has(order.clientName.trim()));
+    const selectedOrders = new Map(candidates.map(order => [order.purchaseOrderId,order]));
+    const orders = [];
+    for (const order of candidates) {
+      try {
+        const total = planner.number(order.totalOrderQuantity);
+        const balance = getProductionPlanBalance(order);
+        if (!Number.isSafeInteger(total) || total <= 0 || balance > total) throw new Error("발주량 또는 납품 수량 확인 필요");
+        const dailyMinimum = order.deliveryType === "daily" ? planner.number(order.dailyMinimumQuantity) : null;
+        if (order.deliveryType === "daily" && (!Number.isSafeInteger(dailyMinimum) || dailyMinimum <= 0)) throw new Error("일일 납품 수량 확인 필요");
+        const dueDate = !dailyMinimum ? String(order.endDate || "").trim() : "";
+        if (dueDate && !planner.dayType(dueDate,holidays)) throw new Error("납기일 또는 공휴일 자료 확인 필요");
+        const stages = getProductionAutoPlanStages(order,start,actualLedger,factory,balance);
+        // A later stage's actual production also confirms earlier stages at least reached that quantity.
+        for (let index = stages.length - 2; index >= 0; index--) stages[index].quantity = Math.min(stages[index].quantity,stages[index+1].quantity);
+        const incompleteStage = stages.find(stage => stage.quantity && (!stage.rate || !PRODUCTION_MACHINE_OPTIONS[stage.process]?.length));
+        if (incompleteStage) throw new Error(`${incompleteStage.label} 시간당 생산량 또는 기계 확인 필요`);
+        if (stages.some(stage => stage.quantity > 0)) orders.push({id:order.purchaseOrderId,dueDate,dailyMinimum,stages});
+      } catch (error) {
+        issues.push({id:order.purchaseOrderId,message:error.message});
+      }
+    }
+    const eligibleIds = new Set(orders.map(order => order.id));
+    const replacedDates = new Set();
+    for (const [date, snapshot] of snapshots) {
+      const replaced = snapshot.jobs.filter(job => job.planRowVersion === 1 && canReplaceEarlierAutomaticPlan(job, date, eligibleIds));
+      if (!replaced.length) continue;
+      const replacedJobs = new Set(replaced);
+      snapshots.set(date, { ...snapshot, jobs:snapshot.jobs.filter(job => !replacedJobs.has(job)),
+        deletedRowKeys:[...(snapshot.deletedRowKeys || []), ...replaced.map(getProductionPlanRowDraftKey)] });
+      replacedDates.add(date);
+    }
+    const fixedDays = new Map();
+    const otherFactories = ledger.filter(snapshot => snapshot.factory !== factory && snapshot.date >= start);
+    for (const snapshot of [...snapshots.values(), ...otherFactories]) {
+      const {date} = snapshot;
+      const jobs = fixedDays.get(date) || [];
+      for (const job of snapshot.jobs) {
+        if (!job.purchaseOrderId || (snapshot.rowSelectionVersion === 1 && job.planRowVersion !== 1)) continue;
+        const actual = planner.number(job.actualProduction) || 0;
+        const automatic = job.autoSchedule?.orderId === job.purchaseOrderId && job.autoSchedule.stage === job.stage
+          && job.autoSchedule.process === job.process ? job.autoSchedule : null;
+        const target = planner.number(automatic?.quantity ?? job.targetQuantity) || 0;
+        const quantity = Math.max(0,target - actual) + (date > start ? actual : 0);
+        const hours = planner.number(automatic ? automatic.minutes / 60 : job.allocatedHours ?? job.hours);
+        const machine = PRODUCTION_MACHINE_OPTIONS[job.process]?.includes(job.machine) ? job.machine : "";
+        jobs.push({purchaseOrderId:job.purchaseOrderId, stage:job.stage, process:job.process, machine, quantity,
+          otherFactory:snapshot.factory !== factory,
+          minutes:Math.ceil(Math.max(hours ?? 8,planner.number(job.actualWorkHours) || 0)*60)});
+      }
+      fixedDays.set(date,jobs);
+    }
+    const result = window.SeungjinProductionAutoPlanner.schedule({startDate:start,orders,fixedDays,machines:PRODUCTION_MACHINE_OPTIONS,dayType:planner.dayType,extraHolidays:holidays});
+    for (const order of result.orders) {
+      if (order.lateQuantity) issues.push({id:order.id,message:`납기 내 ${formatNumber(order.lateQuantity)}개 부족`});
+      if (order.remaining) issues.push({id:order.id,message:`계획 기간 내 ${formatNumber(order.remaining)}개 미배정`});
+      if (order.dailyShortfall) issues.push({id:order.id,message:`일일 납품 기준 합계 ${formatNumber(order.dailyShortfall)}개 부족`});
+    }
+    const days = new Map();
+    const completionDates = new Map(result.orders.map(order => [order.id, order.completedOn]));
+    for (const item of result.assignments) {
+      const rows = days.get(item.date) || [];
+      rows.push({...item,completionDate:completionDates.get(item.orderId) || ""});
+      days.set(item.date,rows);
+    }
+    preview.innerHTML = `<p><strong>${formatNumber(days.size)}일 · ${formatNumber(result.assignments.length)}개 작업 배정</strong></p>
+      ${replacedDates.size ? "<p>계획을 적용하면 선택한 업체의 기존 자동 배치 중 작업자나 실적을 입력하지 않은 작업을 새 근무시간으로 갱신합니다.</p>" : ""}
+      ${issues.length ? `<details open><summary>확인 필요 ${issues.length}건</summary><ul>${issues.map(issue => {
+        const order = selectedOrders.get(issue.id);
+        const orderName = order.shippingProductName ? `${order.shippingProductName} (${order.productName})` : order.productName;
+        const orderLabel = [orderName, order.orderRound || issue.id, isProductionPlanOrderUnreceived(order) ? "미입고" : "", issue.message];
+        return `<li>${escapeHtml(orderLabel.filter(Boolean).join(" · "))}</li>`;
+      }).join("")}</ul></details>` : ""}
+      ${days.size ? `<details open><summary>날짜별 배치</summary>
+        <table><thead><tr><th>날짜</th><th>업체 · 제품 · 발주</th><th>납기</th><th>공정 · 기계</th><th>목표 수량</th><th>근무시간</th></tr></thead>
+        <tbody>${result.assignments.map(item => {
+          const order = selectedOrders.get(item.orderId);
+          const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : order.endDate || "미정";
+          const orderName = order.shippingProductName ? `${order.shippingProductName} (${order.productName})` : order.productName;
+          return `<tr><td>${item.date}</td><td>${escapeHtml([order.clientName,orderName,order.orderRound].filter(Boolean).join(" · "))}
+            ${isProductionPlanOrderUnreceived(order) ? '<small class="production-plan-inbound-pending">미입고 · 입고 후 작업</small>' : ""}</td>
+            <td>${escapeHtml(due)}</td><td>${escapeHtml(item.stageLabel || `${item.stage}도`)} · ${item.process} ${item.machine}</td>
+            <td>${formatNumber(item.quantity)} ea</td><td>${item.shiftHours}시간</td></tr>`;
+        }).join("")}</tbody></table></details>`
+          : "<p>새로 배치할 작업이 없습니다. 기존 계획과 확인 필요 항목을 확인해주세요.</p>"}`;
+    for (const date of replacedDates) if (!days.has(date)) days.set(date, []);
+    const savedValues = new Map([...days.keys()].map(date => {
+      const key = `${PRODUCTION_PLAN_STORAGE_PREFIX}:selected-job:${factory}:${date}`;
+      const draft = state.productionPlanNavigationDrafts?.get(key);
+      return [key, draft?.autoBatch ? draft.savedValue : localStorage.getItem(key)];
+    }));
+    productionAutoPlanPreview = {factory,start,days,snapshots,selectedOrders,savedValues,firstDate:result.assignments[0]?.date || [...days.keys()].sort()[0]};
+    preview.hidden = false;
+    apply.disabled = !days.size;
+  } catch (error) {
+    dialog.querySelector("#productionAutoPlanStatus").textContent = error.message || "자동 계획을 계산하지 못했습니다.";
+  }
+}
+
+function applyProductionAutoPlan() {
+  const plan = productionAutoPlanPreview;
+  if (!plan?.days.size || plan.factory !== state.productionPlanFactory || plan.start !== getLocalDateInputValue()) return;
+  if ([...plan.savedValues].some(([key,value]) => localStorage.getItem(key) !== value)) {
+    productionAutoPlanDialog.querySelector("#productionAutoPlanStatus").textContent = "다른 탭에서 계획이 변경되었습니다. 계획 화면을 새로고침한 뒤 다시 계산해주세요.";
+    productionAutoPlanDialog.querySelector("#applyProductionAutoPlan").disabled = true;
+    return;
+  }
+  cacheProductionPlanNavigationDraft();
+  state.productionPlanNavigationDrafts ||= new Map();
+  for (const [date, assignments] of plan.days) {
+    const snapshot = plan.snapshots.get(date);
+    const existing = (snapshot?.jobs || []).map(job => ({
+      ...job, planRowVersion:snapshot.rowSelectionVersion === 1 ? job.planRowVersion : 1
+    }));
+    const jobs = assignments.map(scheduled => {
+      const order = plan.selectedOrders.get(scheduled.orderId);
+      const job = createProductionPlanEmptyJob(scheduled.stage,scheduled.process,order.productId);
+      return {...job, planRowVersion:1, purchaseOrderId:order.purchaseOrderId, orderRound:order.orderRound,
+        clientName:order.clientName, productName:order.productName, orderQuantity:order.totalOrderQuantity,
+        dueDate:order.endDate || "", deliveryType:order.deliveryType, dailyMinimumQuantity:order.dailyMinimumQuantity,
+        worker:"",workerType:"",packagingWorker:"",packagingWorkerType:"",machine:scheduled.machine,
+        autoSchedule:{...scheduled, awaitingInbound:isProductionPlanOrderUnreceived(order)}};
+    });
+    const key = `${PRODUCTION_PLAN_STORAGE_PREFIX}:selected-job:${plan.factory}:${date}`;
+    state.productionPlanNavigationDrafts.set(key,{factory:plan.factory,date,rowSelectionVersion:1,jobs:[...existing,...jobs],
+      deletedRowKeys:snapshot?.deletedRowKeys || [], autoBatch:true, savedValue:plan.savedValues.get(key)});
+  }
+  productionAutoPlanDialog.close();
+  state.productionPlanDate = plan.firstDate;
+  if (productionPlanDate) productionPlanDate.value = state.productionPlanDate;
+  loadProductionPlanDraft();
+  productionPlanStatus.textContent = `${plan.days.size}일의 자동 계획을 적용했습니다. 계획 저장을 누르면 적용한 날짜를 함께 저장합니다.`;
+}
+
 async function syncProductionPlanOrders() {
-  if (syncProductionPlanButton) syncProductionPlanButton.disabled = true;
+  if (syncProductionPlanButton) {
+    syncProductionPlanButton.disabled = true;
+    syncProductionPlanButton.classList.add("is-loading");
+    syncProductionPlanButton.setAttribute("aria-busy", "true");
+  }
   const currentJobs = state.productionPlanJobs.map((job) => ({ ...job }));
+  let synced = false;
   try {
     const [, , staffLoaded] = await Promise.all([loadPurchaseOrders(), ensureProductsLoaded(), loadProductionPlanStaff({force:true})]);
     state.productionPlanJobs = buildProductionPlanJobs({ preserve: currentJobs });
     renderProductionPlan();
+    synced = true;
     const message = staffLoaded === false && window.SeungjinDataGateway?.canRead("getProductionPlanStaff")
       ? "발주 정보를 불러왔습니다. 직원 목록은 다시 새로고침해주세요." : "발주 정보를 새로 불러왔습니다.";
     if (productionPlanStatus) productionPlanStatus.textContent = message;
     showToast(message);
   } finally {
-    if (syncProductionPlanButton) syncProductionPlanButton.disabled = false;
+    if (syncProductionPlanButton) {
+      syncProductionPlanButton.disabled = false;
+      syncProductionPlanButton.classList.remove("is-loading");
+      syncProductionPlanButton.setAttribute("aria-busy", "false");
+      if (synced && typeof flashRefreshButtonDone === "function") flashRefreshButtonDone(syncProductionPlanButton);
+    }
   }
 }
 
@@ -4738,22 +5514,37 @@ function saveProductionPlanDraft() {
       rowSelectionVersion: 1,
       jobs: getProductionPlanJobsForSave()
     });
-    try { localStorage.setItem(key, serialized); }
+    const batch = [...(state.productionPlanNavigationDrafts || [])].filter(([,draft]) => draft.autoBatch && draft.factory === state.productionPlanFactory);
+    if (batch.some(([draftKey,draft]) => localStorage.getItem(draftKey) !== draft.savedValue)) {
+      if (productionPlanStatus) {
+        productionPlanStatus.textContent = "다른 탭에서 생산계획을 변경해 자동 계획을 저장하지 않았습니다. 새로고침한 뒤 다시 계산해주세요.";
+        productionPlanStatus.dataset.type = "error";
+      }
+      return false;
+    }
+    const entries = new Map(batch.map(([draftKey,draft]) => [draftKey, JSON.stringify({
+      savedAt:new Date().toISOString(),date:draft.date,factory:draft.factory,rowSelectionVersion:1,jobs:draft.jobs
+    })]));
+    entries.set(key,serialized);
+    const write = () => entries.size === 1 ? localStorage.setItem(key, serialized) : writeProductionPlanSnapshots(entries);
+    try { write(); }
     catch (error) {
       if (!isBrowserStorageQuotaError(error)) throw error;
       // Only server response copies are disposable. Plans, drafts and sessions stay intact.
       clearAdminResponseCaches(localStorage, true);
-      localStorage.setItem(key, serialized);
+      write();
     }
     if (localStorage.getItem(key) !== serialized) throw new Error("PlanStorageVerificationError");
     state.productionPlanDirty = false;
-    state.productionPlanNavigationDrafts?.delete(key);
+    for (const savedKey of entries.keys()) state.productionPlanNavigationDrafts?.delete(savedKey);
     invalidateProductionPlanActualLedger();
     if (productionPlanStatus) {
-      productionPlanStatus.textContent = `${state.productionPlanDate} ${state.productionPlanFactory} 생산계획을 저장했습니다.`;
+      productionPlanStatus.textContent = entries.size > 1 ? `${entries.size}일의 ${state.productionPlanFactory} 생산계획을 저장했습니다.`
+        : `${state.productionPlanDate} ${state.productionPlanFactory} 생산계획을 저장했습니다.`;
       productionPlanStatus.dataset.type = "success";
     }
     showToast("생산계획을 저장했습니다.", { type: "success" });
+    if (typeof flashRefreshButtonDone === "function") flashRefreshButtonDone(saveProductionPlanButton);
     return true;
   } catch (error) {
     if (productionPlanStatus) {
@@ -4765,6 +5556,23 @@ function saveProductionPlanDraft() {
       productionPlanStatus.dataset.type = "error";
     }
     return false;
+  }
+}
+
+function writeProductionPlanSnapshots(entries) {
+  const previous = new Map();
+  try {
+    for (const [key,value] of entries) {
+      previous.set(key,localStorage.getItem(key));
+      localStorage.setItem(key,value);
+      if (localStorage.getItem(key) !== value) throw new Error("PlanStorageVerificationError");
+    }
+  } catch (error) {
+    for (const [key,value] of previous) {
+      if (value === null) localStorage.removeItem(key);
+      else if (localStorage.getItem(key) !== value) localStorage.setItem(key,value);
+    }
+    throw error;
   }
 }
 
@@ -4829,9 +5637,21 @@ async function refreshActiveAdminList(context, canApply) {
   }
 
   const action = { products: "getProducts", "purchase-orders": "getPurchaseOrders", inbound: "getTodayInbounds" }[view];
-  const result = await readAdminListRefreshSnapshot(action,
-    view === "inbound" ? { startDate: context.startDate, endDate: context.endDate } : {}, canApply);
+  const knownVersion = view === "purchase-orders" && state.purchaseOrdersLoaded ? state.purchaseOrdersVersion
+    : view === "products" ? state.productsVersion : undefined;
+  const payload = view === "inbound" ? { startDate: context.startDate, endDate: context.endDate }
+    : Number.isSafeInteger(knownVersion) ? { knownVersion } : {};
+  const result = await readAdminListRefreshSnapshot(action, payload, canApply);
   if (!result) return false;
+  if (view === "purchase-orders" && result.unchanged === true) {
+    if (!Number.isSafeInteger(knownVersion) || result.stateVersion !== knownVersion
+      || state.purchaseOrdersVersion !== knownVersion) return false;
+    state.purchaseOrdersFetchedAt = Date.now();
+    return true;
+  }
+  if (view === "products" && result.unchanged === true) {
+    return Number.isSafeInteger(knownVersion) && result.stateVersion === knownVersion && state.productsVersion === knownVersion;
+  }
   const field = { products: "products", "purchase-orders": "purchaseOrders", inbound: "inbounds" }[view];
   if (!Array.isArray(result[field])) throw new Error("목록 자동 갱신 응답을 확인할 수 없습니다.");
   const previous = view === "inbound" ? state.todayInbounds : state[field];
@@ -4852,14 +5672,22 @@ async function refreshActiveAdminList(context, canApply) {
       applyTodayInboundsResult(result);
     }
   }
-  if (view === "products") writeAdminCache("products", result);
+  if (view === "purchase-orders") {
+    state.purchaseOrdersVersion = result.stateVersion;
+    state.purchaseOrdersLoaded = true;
+    state.purchaseOrdersFetchedAt = Date.now();
+  }
+  if (view === "products") {
+    state.productsVersion = result.stateVersion;
+    writeAdminCache("products", result);
+  }
   if (view === "inbound") writeAdminCache(`inbounds:${context.startDate}:${context.endDate}`, result);
   return true;
 }
 
 function getCurrentView() {
   const view = location.hash.replace("#", "");
-  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
+  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
 }
 
 function setWorkMenuExpanded(expanded) {
@@ -4883,7 +5711,7 @@ function setActiveView(view) {
     }
   });
 
-  const isWorkView = ["production-plan", "work-status", "floor-plan"].includes(view);
+  const isWorkView = ["production-plan", "movement-plan", "work-status", "floor-plan"].includes(view);
   workMenuButton?.classList.toggle("active", isWorkView);
   setWorkMenuExpanded(isWorkView);
 
@@ -4891,21 +5719,31 @@ function setActiveView(view) {
   closeInboundRowActionMenu();
   document.querySelector(".admin-main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
 
+  if (view !== "purchase-orders" && !state.initialListsRequested) {
+    state.initialListsRequested = true;
+    void ensureProductsLoaded();
+    void loadTodayInbounds();
+  }
+
   if (view === "inventory") {
     loadInventoryDashboard(!state.inventoryLoaded);
   }
 
-  if (view === "purchase-orders") {
-    loadPurchaseOrders();
-  }
-
-  if (view === "floor-plan" && typeof window !== "undefined") {
-    window.SeungjinFloorPlan?.activate?.();
+  if (view === "purchase-orders" || (["inbound", "inventory", "shipping"].includes(view) && !state.purchaseOrdersLoaded)) {
+    void loadPurchaseOrders();
   }
 
   if (view === "production-plan" && typeof loadProductionPlanDraft === "function") {
     loadProductionPlanDraft();
+    if (!state.purchaseOrdersLoaded) void loadPurchaseOrders();
     void loadProductionPlanStaff();
+  }
+
+  if (view === "movement-plan") movementPlan?.activate();
+  else movementPlan?.deactivate();
+
+  if (view === "floor-plan" && typeof window !== "undefined") {
+    window.SeungjinFloorPlan?.activate?.();
   }
 
   if (view === "shipping") {
@@ -8916,6 +9754,7 @@ async function saveInbound() {
   const validationMessage = validateInboundPayload(payload);
 
   if (validationMessage) {
+    if (typeof flashInboundSubmitError === "function") flashInboundSubmitError();
     showToast(validationMessage, { type: "error" });
     return;
   }
@@ -8943,6 +9782,7 @@ async function saveInbound() {
     showToast(saved ? "입고는 등록됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 등록 저장에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {
     setInboundSaving(false);
+    if (saved && typeof flashInboundSubmitSuccess === "function") flashInboundSubmitSuccess();
   }
 }
 
@@ -9062,6 +9902,45 @@ async function getInboundDefectFilePayloads() {
   });
 }
 
+function getInboundPreuploadMetadata() {
+  const productId = inboundProductId?.value?.trim() || "";
+  const productName = inboundProductName?.value?.trim() || "";
+  const clientName = inboundClient?.value?.trim() || "";
+  const inboundDateValue = inboundDate?.value?.trim() || "";
+  if (!productId || !productName || !clientName || !inboundDateValue) return null;
+  return {
+    managementId: "",
+    productName,
+    clientName,
+    inboundDate: inboundDateValue
+  };
+}
+
+function preuploadInboundAttachments({ invoice = false, defect = false } = {}) {
+  const meta = getInboundPreuploadMetadata();
+  if (invoice && inboundInvoiceFile?.files?.length) {
+    const selectedFile = inboundInvoiceFile.files[0];
+    getInboundInvoicePayload()
+      .then((prepared) => {
+        if (!prepared || !meta || inboundInvoiceFile?.files?.[0] !== selectedFile) return null;
+        return uploadInboundInvoiceFile(meta, prepared);
+      })
+      .catch(() => null);
+  }
+  if (defect && inboundDefectFiles?.files?.length) {
+    const selectedFiles = Array.from(inboundDefectFiles.files);
+    getInboundDefectFilePayloads()
+      .then((prepared) => {
+        const currentFiles = Array.from(inboundDefectFiles?.files || []);
+        const sameSelection = currentFiles.length === selectedFiles.length
+          && currentFiles.every((file, index) => file === selectedFiles[index]);
+        if (!prepared.length || !meta || !sameSelection) return null;
+        return uploadInboundDefectFiles(meta, prepared);
+      })
+      .catch(() => null);
+  }
+}
+
 async function getFilePayloadFromInput(input, { label, maxSize }) {
   const file = input?.files?.[0];
 
@@ -9070,7 +9949,7 @@ async function getFilePayloadFromInput(input, { label, maxSize }) {
   }
 
   window.SeungjinAttachments.validateImage(file, { label, maxSize });
-  const uploadFile = label === "거래명세서" ? await optimizeInboundInvoiceImage(file) : file;
+  const uploadFile = label === "거래명세서" ? await optimizeInboundInvoiceImage(file) : (typeof window.SeungjinAttachments.optimizePhoto === "function" ? await window.SeungjinAttachments.optimizePhoto(file) : file);
   return getFilePayload(uploadFile, { label, maxSize });
 }
 
@@ -9082,7 +9961,12 @@ async function getFilePayloadsFromInput(input, { label, maxSize }) {
   }
 
   files.forEach(file => window.SeungjinAttachments.validateImage(file, { label, maxSize }));
-  return window.SeungjinAttachments.mapLimit(files, file => getFilePayload(file, { label, maxSize }));
+  return window.SeungjinAttachments.mapLimit(files, async (file) => {
+    const uploadFile = typeof window.SeungjinAttachments.optimizePhoto === "function"
+      ? await window.SeungjinAttachments.optimizePhoto(file)
+      : file;
+    return getFilePayload(uploadFile, { label, maxSize });
+  }, 4);
 }
 
 async function getFilePayload(file, { label, maxSize }) {
@@ -9454,11 +10338,58 @@ function applyConfirmedInboundRegistration(record) {
   return true;
 }
 
+let inboundSubmitFeedbackTimer = 0;
+
+function clearInboundSubmitFeedback() {
+  if (inboundSubmitFeedbackTimer) {
+    clearTimeout(inboundSubmitFeedbackTimer);
+    inboundSubmitFeedbackTimer = 0;
+  }
+  inboundSubmitButton?.classList.remove("is-ok", "is-err");
+}
+
+function flashInboundSubmitError() {
+  if (!inboundSubmitButton) return;
+  clearInboundSubmitFeedback();
+  void inboundSubmitButton.offsetWidth;
+  inboundSubmitButton.classList.add("is-err");
+  inboundSubmitFeedbackTimer = setTimeout(() => {
+    inboundSubmitButton.classList.remove("is-err");
+    inboundSubmitFeedbackTimer = 0;
+  }, 460);
+}
+
+function flashInboundSubmitSuccess() {
+  if (!inboundSubmitButton || state.isSavingInbound) return;
+  clearInboundSubmitFeedback();
+  inboundSubmitButton.classList.add("is-ok");
+  const label = inboundSubmitButton.querySelector("span:last-child");
+  if (label) label.textContent = "등록 완료";
+  inboundSubmitFeedbackTimer = setTimeout(() => {
+    inboundSubmitButton.classList.remove("is-ok");
+    if (label && !state.isSavingInbound) label.textContent = "등록";
+    inboundSubmitFeedbackTimer = 0;
+  }, 1350);
+}
+
+function flashRefreshButtonDone(button) {
+  if (!button) return;
+  if (button._uxDoneTimer) clearTimeout(button._uxDoneTimer);
+  button.classList.add("is-done");
+  button._uxDoneTimer = setTimeout(() => {
+    button.classList.remove("is-done");
+    button._uxDoneTimer = 0;
+  }, 680);
+}
+
 function setInboundSaving(isSaving) {
   state.isSavingInbound = isSaving;
 
   if (inboundSubmitButton) {
+    if (isSaving) clearInboundSubmitFeedback();
     inboundSubmitButton.disabled = isSaving;
+    inboundSubmitButton.classList.toggle("is-busy", isSaving);
+    inboundSubmitButton.setAttribute("aria-busy", String(isSaving));
     const label = inboundSubmitButton.querySelector("span:last-child");
     if (label) {
       label.textContent = isSaving ? "등록 중" : "등록";
@@ -9903,7 +10834,7 @@ function resumeInboundProductPicker(target) {
   openInboundProductPicker(target, {restore: restore?.target === target ? restore : null});
 }
 
-function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
+function openInboundProductPicker(target = "inbound", {restore = null, manualName = ""} = {}) {
   state.inboundProductPickerTarget = target;
   state.inboundProductPickerQuery = restore?.query || "";
   inboundProductPickerSearch.value = restore?.searchText || "";
@@ -9916,9 +10847,18 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
   const isExistingStockTarget = target === "existingStock";
   const isPurchaseOrderTarget = target === "purchaseOrder";
   const isProductionPlanTarget = target === "productionPlan";
+  const isMovementPlanTarget = target === "movementPlan";
+  const isInboundProductChange = target === "inboundProductChange";
+  if (movementPlanManualProduct) {
+    movementPlanManualProduct.hidden = !isMovementPlanTarget;
+    movementPlanManualForm.hidden = !manualName;
+    movementPlanManualToggle.setAttribute("aria-expanded", String(Boolean(manualName)));
+    movementPlanManualName.value = manualName;
+    movementPlanManualName.setCustomValidity("");
+  }
   document.querySelector("#inboundProductPickerTitle").textContent = "제품 선택";
   const description = document.querySelector("#inboundProductPickerTitle").nextElementSibling;
-  description.hidden = isProductionPlanTarget;
+  description.hidden = isProductionPlanTarget || isMovementPlanTarget || isInboundProductChange;
   description.textContent = isProductionPlanTarget
     ? ""
     : isPurchaseOrderTarget
@@ -9927,7 +10867,11 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
       ? "제품관리에 등록된 제품 목록에서 기존 재고 제품을 선택하세요."
       : "제품관리에 등록된 제품 목록에서 입고할 제품을 선택하세요.";
   if (inboundProductPickerHint) {
-    inboundProductPickerHint.textContent = isProductionPlanTarget
+    inboundProductPickerHint.textContent = isInboundProductChange
+      ? "입고 내역에 연결할 제품을 선택하세요."
+      : isMovementPlanTarget
+      ? "선택한 제품을 계획에 추가합니다."
+      : isProductionPlanTarget
       ? "선택하면 거래처·발주 잔량·납기일을 함께 불러옵니다."
       : isPurchaseOrderTarget
       ? "선택하면 발주 정보에 자동으로 반영됩니다."
@@ -9935,22 +10879,24 @@ function openInboundProductPicker(target = "inbound", {restore = null} = {}) {
         ? "선택하면 기존 재고 정보에 자동으로 반영됩니다."
         : "선택하면 입고 정보에 자동으로 반영됩니다.";
   }
-  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget;
+  if (createProductFromPickerButton) createProductFromPickerButton.hidden = isProductionPlanTarget || isMovementPlanTarget || isInboundProductChange;
   renderInboundProductPicker();
   inboundProductPickerModal.hidden = false;
   if (restore) inboundProductPickerList.scrollTop = restore.scrollTop;
   else resetModalScrollPosition(inboundProductPickerModal);
   document.body.classList.add("modal-open");
-  window.setTimeout(() => inboundProductPickerSearch.focus(), 0);
+  window.setTimeout(() => (manualName ? movementPlanManualName : inboundProductPickerSearch).focus(), 0);
 }
 
 function closeInboundProductPicker() {
   inboundProductPickerModal.hidden = true;
+  selectMovementPlanProduct = undefined;
   if (
     productModal.hidden
     && productDetailModal.hidden
     && existingStockModal?.hidden !== false
     && purchaseOrderModal?.hidden !== false
+    && inboundDetailModal?.hidden !== false
   ) {
     document.body.classList.remove("modal-open");
   }
@@ -9966,8 +10912,11 @@ function renderPickerProductImage(product) {
 
 function renderInboundProductPicker() {
   const isOrder = state.inboundProductPickerTarget === "purchaseOrder";
+  const isMovementPlanTarget = state.inboundProductPickerTarget === "movementPlan";
+  const isInboundProductChange = state.inboundProductPickerTarget === "inboundProductChange";
   const query = state.inboundProductPickerQuery;
   const filteredProducts = state.products.filter((product) => {
+    if (isInboundProductChange && (product.productId || product.productCode) === state.activeDetailInboundProductId) return false;
     if (!query) {
       return true;
     }
@@ -10005,7 +10954,7 @@ function renderInboundProductPicker() {
         <em class="picker-product-code">${escapeHtml(product.productCode)}</em>
         ${isOrder ? '<b class="po-choose">선택</b>' : '<i class="ti ti-chevron-right picker-product-chevron" aria-hidden="true"></i>'}
       </button>
-      ${isOrder ? "" : `<button
+      ${isOrder || isMovementPlanTarget || isInboundProductChange ? "" : `<button
         class="picker-product-edit"
         type="button"
         data-edit-picker-product="${escapeHtml(product.productCode)}"
@@ -10014,7 +10963,7 @@ function renderInboundProductPicker() {
         <i class="ti ti-pencil" aria-hidden="true"></i>
         <span>수정</span>
       </button>`}
-      ${isOrder || state.inboundProductPickerTarget === "productionPlan" ? "" : `
+      ${isOrder || isMovementPlanTarget || isInboundProductChange || state.inboundProductPickerTarget === "productionPlan" ? "" : `
       <button
         class="picker-product-edit picker-product-copy"
         type="button"
@@ -10045,6 +10994,12 @@ function renderInboundProductPicker() {
           selectPurchaseOrderProduct(product);
         } else if (state.inboundProductPickerTarget === "productionPlan") {
           selectProductionPlanProduct(product);
+        } else if (isInboundProductChange) {
+          prepareInboundProductChange(product);
+        } else if (isMovementPlanTarget) {
+          const select = selectMovementPlanProduct;
+          closeInboundProductPicker();
+          select?.(product);
         } else {
           selectInboundProduct(product);
         }
@@ -10095,6 +11050,12 @@ function selectInboundProduct(product) {
   setInboundLockedFieldEditable(inboundTrayQty, editInboundTrayQtyButton, false);
   populateInboundPurchaseOrders(product.productCode);
   closeInboundProductPicker();
+  if (inboundInvoiceFile?.files?.length || inboundDefectFiles?.files?.length) {
+    preuploadInboundAttachments({
+      invoice: Boolean(inboundInvoiceFile?.files?.length),
+      defect: Boolean(inboundDefectFiles?.files?.length)
+    });
+  }
 }
 
 function openExistingStockModal() {
@@ -10364,7 +11325,7 @@ async function loadProducts({preserveProductionPlan = false} = {}) {
   try {
     const result = await requestApi("getProducts");
     if (revision !== (state.productMutationRevision || 0)) return;
-    applyProductsResult(result, {preserveProductionPlan});
+    applyProductsResult(result, {preserveProductionPlan, updateRegisteredNames: true});
     writeAdminCache("products", result);
   } catch (error) {
     if (revision !== (state.productMutationRevision || 0)) return;
@@ -10375,13 +11336,15 @@ async function loadProducts({preserveProductionPlan = false} = {}) {
   }
 }
 
-function applyProductsResult(result, {preserveProductionPlan = false} = {}) {
+function applyProductsResult(result, {preserveProductionPlan = false, updateRegisteredNames = false} = {}) {
   state.products = Array.isArray(result?.products) ? result.products : [];
+  state.productsVersion = result?.stateVersion;
   renderClientOptions();
   renderClientFilterOptions();
   renderInboundProductPicker();
   applyFilters();
-  syncRegisteredFinalProcessesFromProducts();
+  syncRegisteredFinalProcessesFromProducts(updateRegisteredNames);
+  if (getCurrentView() === "movement-plan") movementPlan?.refreshInboundCompanies();
   if (getCurrentView() === "production-plan") {
     if (preserveProductionPlan) {
       refreshProductionPlanTargets();
@@ -10431,20 +11394,38 @@ function applyMasterFinalProcess(row) {
   };
 }
 
-function syncRegisteredFinalProcessesFromProducts() {
+function syncRegisteredFinalProcessesFromProducts(updateNames = false) {
   if (!state.products.length) {
     return;
   }
 
+  const names = updateNames ? new Map(state.products.map(product => [product.productId || product.productCode, product.productName])) : null;
+  const syncProduct = row => {
+    const synced = applyMasterFinalProcess(row);
+    const productName = names?.get(row.productId || row.productCode);
+    return productName && productName !== row.productName ? { ...synced, productName } : synced;
+  };
+
   if (state.todayInbounds.length) {
-    state.todayInbounds = state.todayInbounds.map(applyMasterFinalProcess);
+    state.todayInbounds = state.todayInbounds.map(syncProduct);
     renderTodayInbounds();
   }
 
   if (state.inventoryLoaded && state.inventoryRows.length) {
-    state.inventoryRows = state.inventoryRows.map(applyMasterFinalProcess);
+    state.inventoryRows = state.inventoryRows.map(syncProduct);
     applyInventoryFilters();
     renderShippingTable();
+  }
+
+  const detail = state.activeDetailInboundRecord;
+  if (names && detail && inboundDetailModal?.hidden === false
+    && !inboundDetailModal.classList.contains("is-editing")
+    && ["inbound", "inventory"].includes(state.activeDetailInboundSource)) {
+    const updated = syncProduct(detail);
+    if (updated.productName !== detail.productName) {
+      state.activeDetailInboundRecord = updated;
+      renderInboundDetail(updated);
+    }
   }
 }
 
@@ -10462,12 +11443,12 @@ async function ensureProductsLoaded() {
   await state.productsLoadPromise;
 }
 
-async function loadPurchaseOrders() {
+async function loadPurchaseOrders({preserveProductionPlan = false} = {}) {
   if (state.purchaseOrdersLoadPromise) {
     return state.purchaseOrdersLoadPromise;
   }
 
-  const loadPromise = loadPurchaseOrdersRequest();
+  const loadPromise = loadPurchaseOrdersRequest({preserveProductionPlan});
   state.purchaseOrdersLoadPromise = loadPromise;
 
   try {
@@ -10479,24 +11460,32 @@ async function loadPurchaseOrders() {
   }
 }
 
-async function loadPurchaseOrdersRequest() {
+async function loadPurchaseOrdersRequest({preserveProductionPlan = false} = {}) {
   const revision = state.purchaseOrderMutationRevision || 0;
-  if (purchaseOrderListStatus) {
+  if (purchaseOrderListStatus && !state.purchaseOrdersLoaded) {
     purchaseOrderListStatus.textContent = "발주 정보를 불러오는 중입니다.";
     purchaseOrderListStatus.dataset.type = "";
   }
 
   try {
-    const result = await requestApi("getPurchaseOrders");
+    const knownVersion = state.purchaseOrdersLoaded ? state.purchaseOrdersVersion : undefined;
+    const result = await requestApi("getPurchaseOrders", Number.isSafeInteger(knownVersion) ? { knownVersion } : {});
     if (revision !== (state.purchaseOrderMutationRevision || 0)) return false;
+    if (result?.unchanged === true && result.stateVersion === knownVersion && state.purchaseOrdersVersion === knownVersion) {
+      state.purchaseOrdersFetchedAt = Date.now();
+      if (getCurrentView() === "purchase-orders") applyPurchaseOrderFilters();
+      return true;
+    }
     if (!Array.isArray(result?.purchaseOrders)) {
       throw new Error("발주 조회 응답을 확인할 수 없습니다. 새로고침해 주세요.");
     }
     state.purchaseOrders = result.purchaseOrders;
     state.purchaseOrdersLoaded = true;
+    state.purchaseOrdersVersion = result.stateVersion;
+    state.purchaseOrdersFetchedAt = Date.now();
     applyPurchaseOrderFilters();
     populateInboundPurchaseOrders(inboundProductId?.value.trim());
-    if (getCurrentView() === "production-plan") loadProductionPlanDraft();
+    if (getCurrentView() === "production-plan" && !preserveProductionPlan && !document.querySelector("#productionAutoPlanDialog")?.open) loadProductionPlanDraft();
     return true;
   } catch (error) {
     if (revision !== (state.purchaseOrderMutationRevision || 0)) return false;
@@ -10505,16 +11494,6 @@ async function loadPurchaseOrdersRequest() {
     populateInboundPurchaseOrders(inboundProductId?.value.trim());
     return false;
   }
-}
-
-function flashRefreshButtonDone(button) {
-  if (!button) return;
-  if (button._uxDoneTimer) clearTimeout(button._uxDoneTimer);
-  button.classList.add("is-done");
-  button._uxDoneTimer = setTimeout(() => {
-    button.classList.remove("is-done");
-    button._uxDoneTimer = 0;
-  }, 680);
 }
 
 function applyPurchaseOrderFilters() {
@@ -11249,12 +12228,16 @@ function setInventoryRefreshButtonLoading(isLoading) {
     return;
   }
 
+  const wasLoading = refreshInventoryButton.classList.contains("is-loading");
   refreshInventoryButton.disabled = isLoading;
   refreshInventoryButton.classList.toggle("is-loading", isLoading);
   refreshInventoryButton.setAttribute("aria-busy", String(isLoading));
   const label = refreshInventoryButton.querySelector("span");
   if (label) {
     label.textContent = isLoading ? "새로고침 중" : "새로고침";
+  }
+  if (wasLoading && !isLoading && typeof flashRefreshButtonDone === "function") {
+    flashRefreshButtonDone(refreshInventoryButton);
   }
 }
 
@@ -12704,6 +13687,11 @@ function openShippingDetail(item) {
     inventoryAuditFromDetailButton.hidden = true;
   }
   if (inventoryDiscardFromDetailButton) inventoryDiscardFromDetailButton.hidden = true;
+  if (splitInboundOrdersButton) splitInboundOrdersButton.hidden = true;
+  if (linkShippedOrdersButton) {
+    linkShippedOrdersButton.hidden = !hasNormalShippedBoxesForInbound(item.managementId, item.productId, item)
+      || !shippedBoxOrderLink || !window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks");
+  }
   inboundDetailModal.classList.remove("is-editing");
   renderShippingDetail(item);
   inboundDetailModal.hidden = false;
@@ -12748,6 +13736,23 @@ function buildShippingHistoryGroups(boxes = []) {
   });
 }
 
+function formatAllocationOrderBadge(alloc) {
+  if (!alloc || alloc.productName === "미등록") return "";
+  if (Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length > 1) {
+    return alloc.orderAllocations
+      .map((entry) => `${entry.orderRound || entry.purchaseOrderId} ${formatNumber(entry.quantity)}ea`)
+      .join(" + ");
+  }
+  const single = Array.isArray(alloc.orderAllocations) && alloc.orderAllocations.length === 1
+    ? alloc.orderAllocations[0]
+    : alloc.purchaseOrderId
+      ? { purchaseOrderId: alloc.purchaseOrderId, orderRound: alloc.purchaseOrderRound }
+      : null;
+  if (!single) return "발주 미연결";
+  const matched = getPurchaseOrderById?.(single.purchaseOrderId);
+  return matched?.orderRound || single.orderRound || single.purchaseOrderId;
+}
+
 function renderShippingHistoryGroups(groups = []) {
   if (!groups.length) {
     return '<div class="shipping-history-empty">출고 처리된 박스 내역이 없습니다.</div>';
@@ -12759,6 +13764,10 @@ function renderShippingHistoryGroups(groups = []) {
         const boxNumbers = group.boxes
           .map((box) => `${box.number}번`)
           .join(", ");
+        const isNormalShipping = !group.shippingType || group.shippingType === "-" || String(group.shippingType).replace(/\s/g, "") === "정상출고";
+        const allocationRows = group.boxes.flatMap((box) =>
+          (Array.isArray(box.shippingAllocations) ? box.shippingAllocations : []).map((alloc) => ({ box, alloc }))
+        );
 
         return `
           <article class="shipping-history-card">
@@ -12771,7 +13780,18 @@ function renderShippingHistoryGroups(groups = []) {
               ${shouldShowTransferCompanySeparately(group.shippingType, group.transferCompany) ? `<span>이관 업체 ${escapeHtml(group.transferCompany)}</span>` : ""}
               <span>출고자 ${escapeHtml(group.shipper)}</span>
               <span class="full">박스 ${escapeHtml(boxNumbers || "-")}</span>
-              ${group.boxes.some(box => box.shippingAllocations?.length) ? `<span class="full common-shipping-result">출고 제품 ${escapeHtml(window.SeungjinCommonShipping.summary(group.boxes))}</span>` : ""}
+              ${allocationRows.length ? `
+                <div class="full common-shipping-detail-allocations">
+                  ${allocationRows.map(({ box, alloc }) => {
+                    const orderBadge = formatAllocationOrderBadge(alloc);
+                    const canReassign = isNormalShipping && box.boxId && alloc.productName && alloc.productName !== "미등록";
+                    const currentOrderId = alloc.purchaseOrderId || alloc.orderAllocations?.[0]?.purchaseOrderId || "";
+                    return `<div class="common-shipping-detail-row">
+                      <span><strong>${escapeHtml(alloc.productName)}</strong> · ${formatNumber(alloc.quantity)} ea${box.sourceBoxNumber ? ` (${box.sourceBoxNumber}번 박스)` : ""}${orderBadge ? ` <em class="common-shipping-order-pill">${escapeHtml(orderBadge)}</em>` : ""}</span>
+                      ${canReassign ? `<button type="button" class="common-shipping-reassign-btn" data-reassign-common-order data-box-id="${escapeAttribute(box.boxId)}" data-product-id="${escapeAttribute(box.productId || state.activeDetailInboundProductId || "")}" data-product-name="${escapeAttribute(alloc.productName)}" data-current-order-id="${escapeAttribute(currentOrderId)}">발주 변경</button>` : ""}
+                    </div>`;
+                  }).join("")}
+                </div>` : ""}
             </div>
           </article>
         `;
@@ -12779,6 +13799,87 @@ function renderShippingHistoryGroups(groups = []) {
     </div>
   `;
 }
+
+async function openReassignCommonOrderDialog({ boxId, productId, productName, currentOrderId }) {
+  if (!boxId || !productName) return;
+  if (!state.purchaseOrdersLoaded) await loadPurchaseOrders().catch(() => null);
+  const candidates = state.purchaseOrders
+    .filter((order) => (
+      String(order.productId || "").trim() === String(productId || "").trim()
+      && String(order.shippingProductName || "").trim() === String(productName || "").trim()
+      && ![order.status, order.storedStatus].includes("취소")
+    ))
+    .sort((a, b) => Number(Boolean(b.priorityShipping)) - Number(Boolean(a.priorityShipping))
+      || String(a.endDate || "9999").localeCompare(String(b.endDate || "9999"))
+      || String(a.startDate || "").localeCompare(String(b.startDate || "")));
+  const dialog = document.createElement("dialog");
+  dialog.className = "common-shipping-dialog common-order-reassign-dialog";
+  const optionLabel = (order) => {
+    const due = order.deliveryType === "daily" ? `일 ${formatNumber(order.dailyMinimumQuantity)}개` : (order.endDate ? `납기 ${order.endDate}` : "납기 미정");
+    const status = getPurchaseOrderDisplayStatus(order);
+    return `${order.priorityShipping ? "★ " : ""}${order.orderRound || order.purchaseOrderId} · ${due} · 출고 ${formatNumber(order.accumulatedShippingQuantity || 0)}/${formatNumber(order.totalOrderQuantity)} (${status})`;
+  };
+  dialog.innerHTML = `
+    <form class="common-shipping-form">
+      <header><div><span>공용용기 출고 발주 정정</span><h2>연결 발주 변경</h2></div><button type="button" data-cancel aria-label="닫기">×</button></header>
+      <div class="common-shipping-body">
+        <div class="common-shipping-source"><strong>${escapeHtml(productName)}</strong><span>선택한 출고 건이 집계될 발주를 변경합니다.</span></div>
+        <label><span>연결할 발주</span>
+          <select name="purchaseOrderId">
+            <option value="">발주 미연결</option>
+            ${candidates.map((order) => `<option value="${escapeAttribute(order.purchaseOrderId)}" ${order.purchaseOrderId === currentOrderId ? "selected" : ""}>${escapeHtml(optionLabel(order))}</option>`).join("")}
+          </select>
+        </label>
+        ${!candidates.length ? '<p class="common-shipping-help" style="margin-top:10px">이 세부 제품명으로 등록된 발주가 없습니다.</p>' : ""}
+      </div>
+      <footer><p role="alert" data-error></p><div><button type="button" data-cancel>취소</button><button type="submit" class="common-shipping-submit">발주 변경 저장</button></div></footer>
+    </form>`;
+  const closeDialog = () => { dialog.close(); dialog.remove(); };
+  dialog.addEventListener("click", (event) => { if (event.target.closest("[data-cancel]")) closeDialog(); });
+  dialog.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitBtn = dialog.querySelector('[type="submit"]');
+    const errorEl = dialog.querySelector("[data-error]");
+    const nextOrderId = dialog.querySelector('select[name="purchaseOrderId"]').value.trim();
+    submitBtn.disabled = true;
+    errorEl.textContent = "";
+    try {
+      await requestApi("reassignCommonContainerShippingOrder", {
+        boxId,
+        productId,
+        productName,
+        purchaseOrderId: nextOrderId,
+        userName: signedInAdminName
+      });
+      closeDialog();
+      await Promise.all([loadPurchaseOrders(), loadInventoryDashboard(false)]);
+      if (state.activeDetailInboundSource === "shipping" && state.activeDetailInboundId) {
+        const refreshed = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
+        if (refreshed) {
+          state.activeShippingDetailItem = refreshed;
+          renderShippingDetail(refreshed);
+        }
+      }
+      showToast("출고 건의 연결 발주를 변경했습니다.");
+    } catch (error) {
+      errorEl.textContent = error.message || "발주 변경에 실패했습니다.";
+      submitBtn.disabled = false;
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+inboundDetailContent?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reassign-common-order]");
+  if (!button) return;
+  openReassignCommonOrderDialog({
+    boxId: button.dataset.boxId || "",
+    productId: button.dataset.productId || "",
+    productName: button.dataset.productName || "",
+    currentOrderId: button.dataset.currentOrderId || ""
+  });
+});
 
 function normalizeTransferCompanyValue(value) {
   const text = String(value || "").trim();
@@ -12799,12 +13900,16 @@ function setInboundRefreshButtonLoading(isLoading) {
     return;
   }
 
+  const wasLoading = refreshInboundListButton.classList.contains("is-loading");
   refreshInboundListButton.disabled = isLoading;
   refreshInboundListButton.classList.toggle("is-loading", isLoading);
   refreshInboundListButton.setAttribute("aria-busy", String(isLoading));
   const label = refreshInboundListButton.querySelector("span:last-child");
   if (label) {
     label.textContent = isLoading ? "새로고침 중" : "새로고침";
+  }
+  if (wasLoading && !isLoading && typeof flashRefreshButtonDone === "function") {
+    flashRefreshButtonDone(refreshInboundListButton);
   }
 }
 
@@ -12823,13 +13928,19 @@ async function requestApi(action, payload = {}) {
     adminListRequestRevision++;
   }
   try {
-    return await performAdminApiRequest(action, payload);
+    const result = await performAdminApiRequest(action, payload);
+    if (/PurchaseOrder|Inbound|Shipping/i.test(action) && !action.startsWith("get") && !action.startsWith("upload")) {
+      state.purchaseOrdersFetchedAt = 0;
+      state.purchaseOrdersVersion = undefined;
+    }
+    return result;
   } finally {
     adminListPendingRequests--;
   }
 }
 
 async function performAdminApiRequest(action, payload = {}) {
+  if (!adminSessionAllowed) throw new Error("관리자 로그인이 필요합니다.");
   if (window.SeungjinCommonShipping) {
     payload = await window.SeungjinCommonShipping.prepare(action, payload, requestApi);
   }
@@ -13983,6 +15094,121 @@ function openDetailInboundEdit() {
   window.setTimeout(() => document.querySelector("#inboundEditPurchaseOrder")?.focus(), 0);
 }
 
+async function openInboundProductChangePicker() {
+  const inbound = state.activeDetailInboundRecord;
+  const source = state.activeDetailInboundSource;
+  if (!inbound || state.isSavingInboundEdit || changeInboundProductButton.disabled) return;
+  changeInboundProductButton.disabled = true;
+  try {
+    const [preview] = await Promise.all([
+      requestApi("getInboundProductCorrection", { managementId: inbound.managementId, productId: inbound.productId }),
+      ensureProductsLoaded(), loadPurchaseOrders()
+    ]);
+    if (!isInboundProductChangeEditor(inbound, source)) return;
+    if (!state.products.length) throw new Error("제품 목록을 불러오지 못했습니다.");
+    inboundProductChangePreview = { inbound, source, impact: preview };
+    openInboundProductPicker("inboundProductChange");
+  } catch (error) {
+    if (isInboundProductChangeEditor(inbound, source)) showToast(error.message || "제품 변경 정보를 불러오지 못했습니다.", { type: "error" });
+  } finally {
+    changeInboundProductButton.disabled = false;
+  }
+}
+
+function isInboundProductChangeEditor(inbound, source) {
+  return inboundDetailModal?.hidden === false && inboundDetailModal.classList.contains("is-editing")
+    && !state.isSavingInboundEdit && state.activeDetailInboundSource === source
+    && state.activeDetailInboundRecord === inbound;
+}
+
+function prepareInboundProductChange(product) {
+  const preview = inboundProductChangePreview;
+  inboundProductChangePreview = null;
+  const productId = product.productId || product.productCode;
+  closeInboundProductPicker();
+  if (!preview || !isInboundProductChangeEditor(preview.inbound, preview.source)) return;
+  const { inbound, impact } = preview;
+  if (!productId || productId === inbound.productId) return;
+  inboundProductChange = { ...preview, productId };
+  document.querySelector("#inboundProductChangeSummary").textContent = `${inbound.productName} → ${product.productName}`;
+  const excluded = impact.hasShippingHistory ? ["취소"] : ["취소", "임의 완료", "발주완료"];
+  const eligible = state.purchaseOrders.filter(order => order.productId === productId &&
+    !excluded.includes(getPurchaseOrderDisplayStatus(order)));
+  inboundProductChangeOrder.innerHTML = (impact.shippedBoxes ? '<option value="">발주 또는 미연결 선택</option>' : "") +
+    '<option value="unlinked">미연결</option>' +
+    eligible.map(order => `<option value="${escapeAttribute(order.purchaseOrderId)}">${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`).join("");
+  inboundProductChangeImpact.hidden = !impact.shippedBoxes;
+  inboundProductChangeImpact.textContent = impact.shippedBoxes
+    ? `정상출고 ${formatNumber(impact.shippedBoxes)}박스 · ${formatNumber(impact.shippedQuantity)} EA가 제품 정정에 포함됩니다. 출고일, 수량, 검수 기록과 기존 QR은 유지됩니다.`
+    : "";
+  inboundProductChangeStatus.textContent = impact.shippedBoxes
+    ? "선택한 새 발주에 입고량과 출고량이 반영됩니다."
+    : normalizeEditableValue(impact.currentPurchaseOrderId) ? "연결할 새 제품의 발주를 선택하세요." : "";
+  inboundProductChangeDialog.showModal();
+}
+
+async function saveInboundProductChange(event) {
+  event.preventDefault();
+  if (!inboundProductChange || saveInboundProductChangeButton.disabled) return;
+  const { inbound, source, productId, impact } = inboundProductChange;
+  const previousProductId = inbound.productId;
+  const managementId = inbound.managementId;
+  const purchaseOrderId = inboundProductChangeOrder.value === "unlinked" ? "" : inboundProductChangeOrder.value;
+  saveInboundProductChangeButton.disabled = true;
+  saveInboundProductChangeButton.textContent = "저장 중";
+  const cancel = document.querySelector("#cancelInboundProductChange");
+  cancel.disabled = true;
+  try {
+    const result = await requestApi("changeInboundProduct", {
+      managementId, previousProductId, productId, purchaseOrderId,
+      expectedPurchaseOrderId: normalizeEditableValue(impact.currentPurchaseOrderId),
+      expectedCorrectionRevision: impact.revision
+    });
+    const updated = normalizeInboundDetailRecord(result.savedInbound);
+    state.inboundMutationRevision = (state.inboundMutationRevision || 0) + 1;
+    state.inventoryMutationRevision = (state.inventoryMutationRevision || 0) + 1;
+    state.purchaseOrderMutationRevision = (state.purchaseOrderMutationRevision || 0) + 1;
+    state.todayInbounds = state.todayInbounds.map(row =>
+      row.managementId === managementId && row.productId === previousProductId ? updated : row
+    );
+    try {
+      getAdminResponseCacheKeys(localStorage).filter(key => key.startsWith(`${ADMIN_CACHE_PREFIX}:inbounds:`))
+        .forEach(key => localStorage.removeItem(key));
+    } catch (_error) {}
+    const base = state.inventoryDashboardSnapshot;
+    if (base && window.SeungjinInventoryIncremental && Array.isArray(result.savedInventoryRows)
+      && Number(base.stateVersion) <= Number(result.stateVersion)) {
+      applyInventoryDashboardResult(window.SeungjinInventoryIncremental.merge(base, {
+        inventoryDelta: { fromVersion: Number(base.stateVersion), managementKeys: [
+          `${managementId}\u0000${previousProductId}`, `${managementId}\u0000${productId}`
+        ] },
+        rows: result.savedInventoryRows, stateVersion: base.stateVersion, qrStatusVersion: base.qrStatusVersion
+      }));
+    }
+    renderTodayInbounds();
+    if (isInboundProductChangeEditor(inbound, source)) {
+      const savedInventory = source === "inventory" ? result.savedInventoryRows?.find(row =>
+        row.managementId === managementId && row.productId === productId
+      ) : null;
+      const detail = normalizeInboundDetailRecord(mergeInboundAttachmentDetails(savedInventory || updated, [updated]));
+      state.activeDetailInboundProductId = productId;
+      state.activeDetailInboundRecord = detail;
+      refreshInboundEditProductFields(detail);
+    }
+    inboundProductChangeDialog.close();
+    inboundProductChange = null;
+    showToast("입고 제품이 변경되었습니다.");
+    refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeProducts: true, includeInventory: state.inventoryLoaded })
+      .catch(() => showToast("변경은 저장됐습니다. 목록을 새로고침해 주세요."));
+  } catch (error) {
+    inboundProductChangeStatus.textContent = error.message || "입고 제품을 변경하지 못했습니다.";
+  } finally {
+    saveInboundProductChangeButton.disabled = false;
+    saveInboundProductChangeButton.textContent = "변경 저장";
+    cancel.disabled = false;
+  }
+}
+
 function getInboundByManagementId(managementId, productId = "") {
   const targetManagementId = String(managementId || "").trim();
   const targetProductId = String(productId || "").trim();
@@ -14002,6 +15228,82 @@ function getInboundByManagementId(managementId, productId = "") {
   const matched = matchingCandidates[0];
 
   return normalizeInboundDetailRecord(mergeInboundAttachmentDetails(matched, matchingCandidates));
+}
+
+function applyInboundOrderSplit(result, { managementId, productId }) {
+  const saved = result.savedInbounds.map(normalizeInboundDetailRecord);
+  const groupIds = new Set(saved.map(row => row.managementId));
+  const sameProduct = row => row.productId === productId;
+  const matchesOrigin = row => sameProduct(row) && row.managementId === managementId;
+  const hasOriginal = state.todayInbounds.some(matchesOrigin);
+  state.inboundMutationRevision = (state.inboundMutationRevision || 0) + 1;
+  state.inventoryMutationRevision = (state.inventoryMutationRevision || 0) + 1;
+  state.purchaseOrderMutationRevision = (state.purchaseOrderMutationRevision || 0) + 1;
+  if (hasOriginal) {
+    state.todayInbounds = state.todayInbounds.flatMap(row => {
+      if (matchesOrigin(row)) return saved;
+      return sameProduct(row) && groupIds.has(row.managementId) ? [] : [row];
+    });
+  }
+  try {
+    getAdminResponseCacheKeys(localStorage).filter(key => key.startsWith(`${ADMIN_CACHE_PREFIX}:inbounds:`))
+      .forEach(key => localStorage.removeItem(key));
+  } catch (_error) {}
+  renderTodayInbounds();
+  if (inboundDetailModal?.hidden === false && state.activeDetailInboundSource === "inbound"
+      && state.activeDetailInboundId === managementId && state.activeDetailInboundProductId === productId) {
+    state.activeDetailInboundRecord = saved[0];
+    renderInboundDetail(saved[0]);
+  }
+  showToast(`입고를 ${saved.length}건으로 나눴습니다.`);
+  void refreshInboundMutationDataAfterMutation({ freshInbounds: true, includeInventory: state.inventoryLoaded })
+    .catch(() => showToast("분할은 저장됐습니다. 목록을 새로고침해 주세요."));
+}
+
+function hasNormalShippedBoxesForInbound(managementId, productId, fallbackRecord = null) {
+  const invRecord = getInventoryRecordByManagementId(managementId, productId);
+  const shippedBoxes = Array.isArray(invRecord?.shippedShippingBoxes)
+    ? invRecord.shippedShippingBoxes
+    : Array.isArray(fallbackRecord?.shippedShippingBoxes)
+      ? fallbackRecord.shippedShippingBoxes
+      : null;
+  if (shippedBoxes) {
+    return shippedBoxes.some((box) => {
+      const status = normalizeInventoryStockStatus(box.rawStatus || box.status);
+      const shippingType = String(box.shippingType || "").replace(/\s+/g, "");
+      const quantity = parseShippingSettlementNumber(box.quantity || "");
+      return status === "출고완료" && quantity > 0 && (!shippingType || shippingType === "-" || shippingType === "정상출고");
+    });
+  }
+  return false;
+}
+
+function applyShippedBoxOrderLinks(result, { managementId, productId }) {
+  state.inventoryMutationRevision = (Number(state.inventoryMutationRevision) || 0) + 1;
+  state.purchaseOrderMutationRevision = (Number(state.purchaseOrderMutationRevision) || 0) + 1;
+  const base = state.inventoryDashboardSnapshot;
+  if (base && window.SeungjinInventoryIncremental && Array.isArray(result?.savedInventoryRows)
+    && Number(base.stateVersion) <= Number(result.stateVersion)) {
+    applyInventoryDashboardResult(window.SeungjinInventoryIncremental.merge(base, {
+      inventoryDelta: { fromVersion: Number(base.stateVersion), managementKeys: [`${managementId}\u0000${productId}`] },
+      rows: result.savedInventoryRows,
+      stateVersion: base.stateVersion,
+      qrStatusVersion: base.qrStatusVersion
+    }));
+  }
+  showToast(`기 출고된 ${formatNumber(result?.updatedBoxRows || 0)}박스의 연결 발주를 저장했습니다.`);
+  void Promise.all([loadPurchaseOrders(), loadInventoryDashboard(false)]).then(() => {
+    if (inboundDetailModal?.hidden !== false || state.activeDetailInboundId !== managementId || state.activeDetailInboundProductId !== productId) return;
+    const refreshed = getInventoryRecordByManagementId(managementId, productId);
+    if (!refreshed) return;
+    if (state.activeDetailInboundSource === "shipping") {
+      state.activeShippingDetailItem = refreshed;
+      renderShippingDetail(refreshed);
+    } else if (state.activeDetailInboundSource === "inventory" && !inboundDetailModal.classList.contains("is-editing")) {
+      state.activeDetailInboundRecord = normalizeInboundDetailRecord(refreshed);
+      renderInboundDetail(state.activeDetailInboundRecord);
+    }
+  }).catch(() => showToast("발주 연결은 저장됐습니다. 목록을 새로고침해 주세요."));
 }
 
 function getInventoryRecordByManagementId(managementId, productId = "") {
@@ -14081,6 +15383,23 @@ function setInboundDetailMode(mode) {
     if (closeIcon) {
       closeIcon.className = returnsToAttentionList ? "ti ti-arrow-left" : "ti ti-x";
     }
+  }
+
+  if (splitInboundOrdersButton) {
+    splitInboundOrdersButton.hidden = isEdit || state.activeDetailInboundSource !== "inbound"
+      || !inboundOrderSplit || !window.SeungjinDataGateway?.canRead("getInboundOrderSplit");
+  }
+
+  if (linkShippedOrdersButton) {
+    const canReadLink = Boolean(shippedBoxOrderLink && window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks"));
+    const invRecord = getInventoryRecordByManagementId(state.activeDetailInboundId, state.activeDetailInboundProductId);
+    const hasShipped = invRecord
+      ? hasNormalShippedBoxesForInbound(state.activeDetailInboundId, state.activeDetailInboundProductId, invRecord)
+      : state.activeDetailInboundSource === "inbound";
+    linkShippedOrdersButton.hidden = isEdit
+      || !["inbound", "inventory"].includes(state.activeDetailInboundSource)
+      || !canReadLink
+      || !hasShipped;
   }
 
   if (editInboundFromDetailButton) {
@@ -14348,7 +15667,11 @@ function renderProductDetail(product) {
     ${isCommonContainer ? `
       <section class="product-detail-section" aria-labelledby="detailSharedTitle">
         <h3 id="detailSharedTitle">공용용기 출고 제품 <span class="product-section-count">${commonContainerProductCount}종</span></h3>
-        ${commonContainerProductNames.length ? `<ul class="product-shared-names">${commonContainerProductNames.map((name) => `<li>${escapeHtml(name)}</li>`).join("")}</ul>` : '<p class="product-detail-note">등록된 출고 제품명이 없습니다.</p>'}
+        ${commonContainerProductNames.length ? `<ul class="product-shared-names">${commonContainerProductNames.map((name) => {
+          const override = product.shippingProductProcessOverrides?.[name];
+          const route = override?.processRoute || override?.finalProcess || "";
+          return `<li>${escapeHtml(name)}${route ? ` <small class="product-variant-override-badge">예외: ${escapeHtml(route)}</small>` : ""}</li>`;
+        }).join("")}</ul>` : '<p class="product-detail-note">등록된 출고 제품명이 없습니다.</p>'}
       </section>
     ` : ""}
 
@@ -14477,6 +15800,8 @@ function renderInboundDetail(inbound) {
         ${detailItem("납기일", inbound.dueDate)}
         ${detailItem("등록자", inbound.registrant)}
         ${detailItem("발주 ID", inbound.purchaseOrderId, false, "full-span")}
+        ${inbound.inboundSplitSourceId && inbound.inboundSplitSourceId !== inbound.managementId
+          ? detailItem("분할 원본 입고", inbound.inboundSplitSourceId, false, "full-span") : ""}
         ${isInventoryDetail ? detailItem("최종 재고 확인일시", inbound.lastInventoryCheckedAt, false, "full-span") : ""}
       </div>
     </section>
@@ -14905,21 +16230,31 @@ function renderAttachmentViewCard(title, urls, emptyText) {
 }
 
 function renderAttachmentEditCard({ title, urls, inputId, buttonId, fileNameId, multiple, emptyText, buttonText }) {
+  const count = title === "거래명세서"
+    ? normalizeProductImageUrls(Array.isArray(urls) ? urls : parseAttachmentUrls(urls)).length
+    : parseAttachmentUrls(urls).length;
+  const badgeText = count ? (title === "거래명세서" ? `${count}장 등록` : `${count}건 등록`) : "미등록";
+  const previewHtml = title === "거래명세서"
+    ? renderInvoicePreviews(urls, emptyText)
+    : renderAttachmentLinks(urls, emptyText);
   return `
-    <div class="attachment-card attachment-edit-card">
+    <div class="attachment-card attachment-edit-card${count ? " has-existing" : ""}">
       <div class="attachment-card-header">
         <strong>${escapeHtml(title)}</strong>
+        <span class="attachment-status-badge${count ? " is-filled" : ""}">${escapeHtml(badgeText)}</span>
       </div>
-      ${title === "거래명세서" ? renderInvoicePreviews(urls, emptyText) : renderAttachmentLinks(urls, emptyText)}
-      <input class="visually-hidden" id="${escapeAttribute(inputId)}" type="file" accept="image/*" ${multiple ? "multiple" : ""} />
-      <button class="attachment-upload-button" id="${escapeAttribute(buttonId)}" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 16V4" />
-          <path d="m7 9 5-5 5 5" />
-          <path d="M5 20h14" />
-        </svg>
-        <span>${escapeHtml(buttonText)}</span>
-      </button>
+      <div class="attachment-edit-body">
+        ${count ? `<div class="attachment-edit-existing">${previewHtml}</div>` : `<p class="attachment-empty visually-hidden">${escapeHtml(emptyText)}</p>`}
+        <input class="visually-hidden" id="${escapeAttribute(inputId)}" type="file" accept="image/*" ${multiple ? "multiple" : ""} />
+        <button class="attachment-upload-button" id="${escapeAttribute(buttonId)}" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V4" />
+            <path d="m7 9 5-5 5 5" />
+            <path d="M5 20h14" />
+          </svg>
+          <span>${escapeHtml(buttonText)}</span>
+        </button>
+      </div>
       <p class="attachment-file-name" id="${escapeAttribute(fileNameId)}">새 파일을 선택하지 않으면 기존 파일이 유지됩니다.</p>
     </div>
   `;
@@ -14972,9 +16307,11 @@ function parseAttachmentUrls(value) {
 
 function renderInboundEditPurchaseOrderOptions(inbound) {
   const currentPurchaseOrderId = String(inbound.purchaseOrderId || "").trim();
+  const hasShipped = hasNormalShippedBoxesForInbound(inbound.managementId, inbound.productId, inbound)
+    || /출고/.test(String(inbound.stockStatus || inbound.status || ""));
   const editablePurchaseOrders = state.purchaseOrders.filter((order) => (
     order.productId === inbound.productId
-    && (order.purchaseOrderId === currentPurchaseOrderId || !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)))
+    && (order.purchaseOrderId === currentPurchaseOrderId || !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order)) || (hasShipped && getPurchaseOrderDisplayStatus(order) !== "취소"))
   ));
   if (currentPurchaseOrderId && !editablePurchaseOrders.some((order) => order.purchaseOrderId === currentPurchaseOrderId)) {
     editablePurchaseOrders.unshift({
@@ -14998,6 +16335,23 @@ function renderInboundEditPurchaseOrderOptions(inbound) {
     + (shared && options ? `<optgroup label="개별 발주 직접 연결">${options}</optgroup>` : options);
 }
 
+function renderInboundEditProductInfo(inbound) {
+  return `
+    ${detailItem("관리 ID", inbound.managementId)}
+    ${detailItem("등록자", inbound.registrant)}
+    ${detailItem("제품 ID", inbound.productId)}
+    ${detailItem("거래처명", inbound.clientName)}
+    ${detailItem("제품명", inbound.productName, false, "full-span inbound-edit-product-name")}
+  `;
+}
+
+function bindInboundEditProductChangeButton() {
+  if (!changeInboundProductButton) return;
+  changeInboundProductButton.hidden = !["inbound", "inventory"].includes(state.activeDetailInboundSource)
+    || !window.SeungjinDataGateway?.canRead("getInboundProductCorrection");
+  inboundDetailContent.querySelector(".inbound-edit-product-name > strong")?.append(changeInboundProductButton);
+}
+
 function renderInboundEditForm(inbound) {
   state.inboundEditDefectReasons = parseDefectReasonList(inbound.defectReason);
   const inboundRemainderQuantities = getInboundRecordRemainderQuantities(inbound);
@@ -15006,12 +16360,8 @@ function renderInboundEditForm(inbound) {
   inboundDetailContent.innerHTML = `
     <section class="detail-section inbound-edit-section" aria-labelledby="inboundEditReadonlyTitle">
       <h3 id="inboundEditReadonlyTitle">입고 기본 정보</h3>
-      <div class="detail-grid">
-        ${detailItem("관리 ID", inbound.managementId)}
-        ${detailItem("등록자", inbound.registrant)}
-        ${detailItem("제품 ID", inbound.productId)}
-        ${detailItem("거래처명", inbound.clientName)}
-        ${detailItem("제품명", inbound.productName, false, "full-span")}
+      <div class="detail-grid" id="inboundEditProductInfo">
+        ${renderInboundEditProductInfo(inbound)}
       </div>
     </section>
 
@@ -15049,7 +16399,7 @@ function renderInboundEditForm(inbound) {
         <label class="form-field">
           <span>SKU 고정 공정 <b>*</b></span>
           <select id="inboundEditProcess" disabled>
-            ${renderOptionList(["", "1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"], normalizeEditableValue(inbound.process), "선택하세요.")}
+            ${renderInboundEditProcessOptions(inbound)}
           </select>
         </label>
         <label class="form-field">
@@ -15144,8 +16494,23 @@ function renderInboundEditForm(inbound) {
     ${renderInboundAttachmentEdit(inbound)}
   `;
 
+  bindInboundEditProductChangeButton();
   bindInboundEditFormEvents();
   renderInboundEditDefectReasons();
+}
+
+function refreshInboundEditProductFields(inbound) {
+  inboundDetailContent.querySelector("#inboundEditProductInfo").innerHTML = renderInboundEditProductInfo(inbound);
+  bindInboundEditProductChangeButton();
+
+  // Keep pending edits and selected files when the linked product changes.
+  inboundDetailContent.querySelector("#inboundEditPurchaseOrder").innerHTML = renderInboundEditPurchaseOrderOptions(inbound);
+  inboundDetailContent.querySelector("#inboundEditDueDate").value = toDateInputValue(inbound.dueDate);
+  inboundDetailContent.querySelector("#inboundEditProcess").innerHTML = renderInboundEditProcessOptions(inbound);
+}
+
+function renderInboundEditProcessOptions(inbound) {
+  return renderOptionList(["", "1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"], normalizeEditableValue(inbound.process), "선택하세요.");
 }
 
 function bindInboundEditFormEvents() {
@@ -15261,6 +16626,18 @@ function bindInboundEditFilePicker(inputId, buttonId, fileNameId) {
 
   if (!input || !button || !fileName) {
     return;
+  }
+
+  const labelText = button.textContent.trim() || "파일 변경";
+  if (typeof window !== "undefined" && window.SeungjinFileUploadU432?.enhanceZone) {
+    window.SeungjinFileUploadU432.enhanceZone({
+      zone: button,
+      input,
+      title: labelText,
+      subtitle: input.multiple ? "여러 장 가능 · 최대 10MB" : "이미지 1장 · 최대 10MB",
+      compact: true,
+      bindDrop: true
+    });
   }
 
   button.addEventListener("click", () => input.click());
@@ -15399,7 +16776,7 @@ async function saveInboundEdit() {
   let saved = false;
   try {
     const payload = await getInboundEditPayload();
-    const validationMessage = validateInboundEditPayload(payload);
+    const validationMessage = validateInboundEditPayload(payload, Boolean(state.activeDetailInboundRecord?.inboundSplitSourceId));
 
     if (validationMessage) {
       showToast(validationMessage, { type: "error" });
@@ -15444,7 +16821,25 @@ async function saveInboundEdit() {
       closeInboundDetailModal();
     }
 
-    showToast("입고 내역이 수정되었습니다.");
+    const shippedSummary = result?.shippedBoxSummary;
+    if (result?.purchaseOrderChanged && shippedSummary?.total > 0) {
+      if (shippedSummary.needsReview > 0 && shippedBoxOrderLink && window.SeungjinDataGateway?.canRead("getShippedBoxOrderLinks")) {
+        showToast("입고 발주를 변경했습니다. 기 출고된 박스의 발주 연결을 확인해주세요.");
+        void shippedBoxOrderLink.open({
+          managementId: payload.managementId,
+          productId: payload.productId,
+          productName: payload.productName || detailInbound?.productName || "",
+          suggestedOrderId: payload.purchaseOrderId,
+          introMessage: "입고 발주가 변경되었습니다. 기 출고된 박스의 연결 발주를 확인한 뒤 저장해주세요."
+        });
+      } else if (payload.purchaseOrderId && shippedSummary.autoLinkedToOrder > 0) {
+        showToast(`입고 발주를 변경했고, 기 출고된 ${formatNumber(shippedSummary.autoLinkedToOrder)}박스가 해당 발주 출고로 반영되었습니다.`);
+      } else {
+        showToast("입고 내역이 수정되었습니다.");
+      }
+    } else {
+      showToast("입고 내역이 수정되었습니다.");
+    }
   } catch (error) {
     showToast(saved ? "수정은 저장됐습니다. 최신 목록을 다시 불러와주세요." : (error.message || "입고 내역 수정에 실패했습니다."), { type: saved ? "info" : "error" });
   } finally {
@@ -15505,7 +16900,7 @@ async function getInboundEditPayload() {
   return payload;
 }
 
-function validateInboundEditPayload(payload) {
+function validateInboundEditPayload(payload, splitInbound = false) {
   if (!payload.managementId) {
     return "수정할 입고 관리 ID가 필요합니다.";
   }
@@ -15534,14 +16929,13 @@ function validateInboundEditPayload(payload) {
     return "상태를 선택해주세요.";
   }
 
-  if (!payload.defectReason) {
+  if (!payload.defectReason && (!splitInbound || payload.inspectionQuantity > 0 || payload.defectQuantity > 0)) {
     return "불량 사유를 선택해주세요.";
   }
 
   const positiveNumberFields = [
     ["boxQuantity", "박스당 수량"],
-    ["inboundBoxCount", "완박스 수"],
-    ["inspectionQuantity", "검수 수량"]
+    ...(!splitInbound ? [["inboundBoxCount", "완박스 수"], ["inspectionQuantity", "검수 수량"]] : [])
   ];
 
   const invalidPositive = positiveNumberFields.find(([field]) => !Number.isFinite(payload[field]) || payload[field] <= 0);
@@ -15551,7 +16945,8 @@ function validateInboundEditPayload(payload) {
 
   const zeroNumberFields = [
     ["remainQuantity", "잔량"],
-    ["defectQuantity", "불량 수량"]
+    ["defectQuantity", "불량 수량"],
+    ...(splitInbound ? [["inboundBoxCount", "완박스 수"], ["inspectionQuantity", "검수 수량"]] : [])
   ];
 
   const invalidZero = zeroNumberFields.find(([field]) => !Number.isFinite(payload[field]) || payload[field] < 0);
@@ -15888,6 +17283,7 @@ function openProductModal(mode = "create", product = null) {
   productCodePreview.placeholder = mode === "edit" ? "제품코드는 수정할 수 없습니다." : "자동 생성됩니다.";
   renderClientOptions();
   setProductProcessForm(product);
+  state.productShippingProcessOverrides = {};
 
   if ((mode === "edit" || mode === "copy") && product) {
     productCodePreview.value = mode === "edit" ? product.productCode || "" : "";
@@ -15904,15 +17300,21 @@ function openProductModal(mode = "create", product = null) {
       1,
       Number(product.shippingProductTypeCount) || 1, shippingProductNames.length
     );
+    state.productShippingProcessOverrides = product.shippingProductProcessOverrides && typeof product.shippingProductProcessOverrides === "object"
+      ? JSON.parse(JSON.stringify(product.shippingProductProcessOverrides))
+      : {};
     productCommonContainer.checked = isCommonContainer;
     renderCommonContainerProductNameFields(shippingProductTypeCount, shippingProductNames);
     syncCommonContainerFields();
+    if (typeof renderProductShippingProcessOverrides === "function") renderProductShippingProcessOverrides();
     productOrderQuantity.value = extractQuantityNumber(product.orderQuantity);
     productDueDate.value = toDateInputValue(product.dueDate);
     productBoxQuantity.value = extractQuantityNumber(product.boxQuantity);
     productTrayQuantity.value = extractQuantityNumber(product.trayQuantity);
     productHourlyProductionRate.value = product.hourlyProductionRate ?? "";
     productNote.value = normalizeEditableValue(product.note);
+  } else if (typeof renderProductShippingProcessOverrides === "function") {
+    renderProductShippingProcessOverrides();
   }
 
   renderProductImageSelection();
@@ -16097,6 +17499,156 @@ function syncCommonContainerFields() {
   productShippingProductNames.querySelectorAll("button").forEach(button => {
     button.disabled = !isEnabled || state.isSavingProduct || inputs.length <= 1;
   });
+  if (typeof syncProductShippingOverrideOptions === "function") syncProductShippingOverrideOptions();
+}
+
+function getDefaultHourlyRateForStage(method, stageCount) {
+  const normalized = normalizeProductProcessMethod(method);
+  if (normalized === "박") return 700;
+  if (normalized === "실크") return stageCount === 1 ? 1250 : 812.5;
+  return null;
+}
+
+function buildDefaultVariantProcessOverride() {
+  const stageCount = Math.max(1, Math.min(6, Number(String(productFinalProcess?.value || "").match(/^([1-6])도$/)?.[1]) || 1));
+  const stages = Array.from({ length: stageCount }, (_, index) => {
+    const control = getProductProcessStageControls?.()[index];
+    return normalizeProductProcessMethod(control?.value) || "실크";
+  });
+  const rates = Object.fromEntries(stages.map((method, index) => [`${index + 1}도`, getDefaultHourlyRateForStage(method, stageCount)]));
+  const hasSilk = stages.includes("실크");
+  return {
+    finalProcess: `${stageCount}도`,
+    ...Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`processStage${index + 1}`, stages[index] || ""])),
+    processGroups: stages.map((_, index) => [index + 1]),
+    processHourlyProductionRates: rates,
+    automaticHourlyProductionRate: hasSilk ? 2250 : null
+  };
+}
+
+function syncProductShippingOverrideOptions() {
+  if (!productShippingOverrideSelect) return;
+  const names = getCommonContainerProductNameValues().filter(Boolean);
+  const overrides = state.productShippingProcessOverrides || {};
+  const available = names.filter((name) => !overrides[name]);
+  const prev = productShippingOverrideSelect.value;
+  productShippingOverrideSelect.innerHTML = [
+    '<option value="">출고 제품명 선택</option>',
+    ...available.map((name) => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`)
+  ].join("");
+  if (available.includes(prev)) productShippingOverrideSelect.value = prev;
+  const disabled = !productCommonContainer?.checked || state.isSavingProduct || !available.length;
+  productShippingOverrideSelect.disabled = disabled;
+  if (addProductShippingOverride) addProductShippingOverride.disabled = disabled;
+  if (productShippingProcessOverrideCount) {
+    const count = Object.keys(overrides).filter((name) => names.includes(name)).length;
+    productShippingProcessOverrideCount.textContent = count ? `예외 ${count}종 설정됨` : "기본 공정 사용";
+  }
+}
+
+function renderProductShippingProcessOverrides() {
+  if (!productShippingProcessOverrideList) return;
+  const names = new Set(getCommonContainerProductNameValues().filter(Boolean));
+  const overrides = state.productShippingProcessOverrides || {};
+  const entries = Object.entries(overrides).filter(([name]) => names.has(name));
+  if (!entries.length) {
+    productShippingProcessOverrideList.innerHTML = '<p class="common-container-override-empty">공정이 다른 세부 제품이 없으면 비워 두세요. (공용용기 기본 공정 자동 적용)</p>';
+    syncProductShippingOverrideOptions();
+    return;
+  }
+  productShippingProcessOverrideList.innerHTML = entries.map(([name, spec]) => {
+    const finalProcess = String(spec.finalProcess || "1도");
+    const count = Number(finalProcess.match(/^([1-6])도$/)?.[1]) || 0;
+    const stages = Array.from({ length: count }, (_, idx) => normalizeProductProcessMethod(spec[`processStage${idx + 1}`]) || "실크");
+    const hasSilk = stages.includes("실크");
+    return `
+      <div class="common-container-override-card" data-variant-override-name="${escapeAttribute(name)}">
+        <div class="common-container-override-head">
+          <strong>${escapeHtml(name)}</strong>
+          <button type="button" class="common-container-override-remove" data-remove-variant-override="${escapeAttribute(name)}">삭제</button>
+        </div>
+        <div class="common-container-override-grid">
+          <label class="form-field">
+            <span>최종공정</span>
+            <select data-override-final>
+              ${["1도", "2도", "3도", "4도", "5도", "6도", "코팅", "라벨"].map((opt) => `<option value="${opt}" ${opt === finalProcess ? "selected" : ""}>${opt}</option>`).join("")}
+            </select>
+          </label>
+          ${count ? stages.map((method, idx) => `
+            <label class="form-field">
+              <span>${idx + 1}도 방식</span>
+              <select data-override-stage="${idx + 1}">
+                <option value="실크" ${method === "실크" ? "selected" : ""}>실크</option>
+                <option value="박" ${method === "박" ? "selected" : ""}>박</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>${idx + 1}도 생산량(개/시)</span>
+              <input type="number" step="any" min="0" data-override-rate="${idx + 1}도" value="${escapeAttribute(spec.processHourlyProductionRates?.[`${idx + 1}도`] ?? "")}" placeholder="예: 1250" />
+            </label>
+          `).join("") : `
+            <label class="form-field">
+              <span>시간당 생산량</span>
+              <input type="number" step="any" min="0" data-override-rate="${escapeAttribute(finalProcess)}" value="${escapeAttribute(spec.processHourlyProductionRates?.[finalProcess] ?? "")}" placeholder="예: 1000" />
+            </label>
+          `}
+          ${hasSilk ? `
+            <label class="form-field">
+              <span>자동 인쇄(개/시)</span>
+              <input type="number" step="any" min="0" data-override-auto-rate value="${escapeAttribute(spec.automaticHourlyProductionRate ?? "")}" placeholder="예: 2250" />
+            </label>
+          ` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+  syncProductShippingOverrideOptions();
+}
+
+function updateVariantProcessOverrideFromCard(card, changedTarget) {
+  const name = card.dataset.variantOverrideName;
+  if (!name) return;
+  state.productShippingProcessOverrides ||= {};
+  const current = state.productShippingProcessOverrides[name] || buildDefaultVariantProcessOverride();
+  const finalProcess = card.querySelector("[data-override-final]")?.value || "1도";
+  const count = Number(finalProcess.match(/^([1-6])도$/)?.[1]) || 0;
+  const isStructuralChange = changedTarget?.matches("[data-override-final], [data-override-stage]");
+  const nextStages = Array.from({ length: 6 }, (_, idx) => {
+    if (idx >= count) return "";
+    const select = card.querySelector(`[data-override-stage="${idx + 1}"]`);
+    return normalizeProductProcessMethod(select?.value || current[`processStage${idx + 1}`]) || "실크";
+  });
+  const nextRates = {};
+  if (count) {
+    for (let idx = 0; idx < count; idx += 1) {
+      const key = `${idx + 1}도`;
+      const input = card.querySelector(`[data-override-rate="${key}"]`);
+      if (isStructuralChange && (!input || changedTarget?.matches(`[data-override-stage="${idx + 1}"], [data-override-final]`))) {
+        nextRates[key] = getDefaultHourlyRateForStage(nextStages[idx], count);
+      } else {
+        const raw = input?.value?.trim();
+        nextRates[key] = raw === "" || raw === undefined ? null : Number(raw);
+      }
+    }
+  } else {
+    const input = card.querySelector(`[data-override-rate="${finalProcess}"]`);
+    const raw = input?.value?.trim();
+    nextRates[finalProcess] = raw === "" || raw === undefined ? null : Number(raw);
+  }
+  const hasSilk = nextStages.includes("실크");
+  const autoInput = card.querySelector("[data-override-auto-rate]");
+  const autoRaw = autoInput?.value?.trim();
+  const automaticHourlyProductionRate = hasSilk
+    ? (isStructuralChange && autoInput == null ? 2250 : (autoRaw === "" || autoRaw === undefined ? null : Number(autoRaw)))
+    : null;
+  state.productShippingProcessOverrides[name] = {
+    finalProcess,
+    ...Object.fromEntries(nextStages.map((method, idx) => [`processStage${idx + 1}`, method])),
+    processGroups: count ? Array.from({ length: count }, (_, idx) => [idx + 1]) : [],
+    processHourlyProductionRates: nextRates,
+    automaticHourlyProductionRate
+  };
+  if (isStructuralChange) renderProductShippingProcessOverrides();
 }
 
 function extractQuantityNumber(value) {
@@ -16227,6 +17779,9 @@ function getProductFormPayload() {
     "공용용기 제품": isCommonContainer ? "유" : "무",
     "출고시 제품 종류 수": isCommonContainer ? shippingProductTypeCount : "",
     "출고시 제품명 목록": isCommonContainer ? JSON.stringify(shippingProductNames) : "[]",
+    shippingProductProcessOverrides: isCommonContainer
+      ? Object.fromEntries(Object.entries(state.productShippingProcessOverrides || {}).filter(([name]) => shippingProductNames.includes(name)))
+      : {},
     "사용 여부": usage,
     "발주량": orderQuantity ? `${Number(orderQuantity).toLocaleString("ko-KR")} ea` : "",
     "납기일": productDueDate.value.trim(),

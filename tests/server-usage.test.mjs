@@ -14,22 +14,22 @@ const migrationSource = await readFile(
   "utf8"
 );
 
-test("알림 팝업은 일반 알림 제목과 실시간 서버 사용량을 표시한다", () => {
+test("알림창에서 서버 종류에 맞는 실제 사용량과 백업 결과를 표시한다", () => {
   assert.match(adminHtml, /id="backupNotificationTitle">알림<\/h2>/);
   assert.match(usageStyles, /\.u299 .*usage-tone="warning"/);
   assert.match(usagePanel, /ratio >= \.8 \? "warning"/);
   assert.match(adminHtml, /aria-checked="false" data-usage-forecast-toggle/);
-  assert.doesNotMatch(adminHtml, /id="backupNotificationTitle">백업 알림<\/h2>/);
-  assert.match(adminHtml, /id="serverUsageCard"/);
-  assert.match(adminHtml, /id="serverUsageProgressBar"/);
+  assert.match(adminHtml, /id="backupNotificationList"/);
+  assert.match(adminHtml, /id="updateHistoryTabPanel"/);
+  assert.doesNotMatch(adminHtml, /id="serverUsageCard"/);
   assert.doesNotMatch(stylesSource, /\.server-usage-card/);
-});
-
-test("알림을 열거나 새로고침하면 서버 사용량을 읽고 열린 동안 30초마다 갱신한다", () => {
-  assert.match(gatewaySource, /"getServerUsage"/);
+  assert.match(adminHtml, /id="serverDatabaseUsageCard"/);
+  assert.match(adminHtml, /href="https:\/\/supabase\.com\/dashboard\/org\/cdftuqkutrrtypsrmnoz\/usage"[^>]*>Supabase 전체 사용량/);
+  assert.match(adminHtml, /id="serverQuotaCard"/);
+  assert.match(adminSource, /canRead\("getD1Quota"\)/);
   assert.match(adminSource, /requestApi\("getServerUsage"\)/);
-  assert.match(adminSource, /SERVER_USAGE_POLL_MS = 30 \* 1000/);
-  assert.match(adminSource, /if \(!backupNotificationPanel\?\.hidden\) loadServerUsage\(\)/);
+  assert.match(adminSource, /requestApi\("getSheetBackupNotifications"\)/);
+  assert.match(gatewaySource, /"getServerUsage"/);
 });
 
 test("서버 사용량 API는 현재 데이터베이스 크기와 무료 한도 비율을 반환한다", () => {

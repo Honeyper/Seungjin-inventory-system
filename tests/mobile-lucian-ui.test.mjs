@@ -41,8 +41,8 @@ test("스캔 알림은 자신이 수정한 속성으로 알림 감시를 다시 
 
 test("모바일 Lucian UX/UI 리디자인 레이어가 올바르게 연결되고 제품 사진 크기를 보존한다", () => {
   assert.match(html, /<body class="lucian-mobile">/);
-  assert.match(html, /mobile-lucian\.css\?v=20261208-lucian-dev-/);
-  assert.match(html, /mobile-lucian\.js\?v=20261208-lucian-dev-/);
+  assert.match(html, /mobile-lucian\.css\?v=20261208-lucian-(?:dev|prd)-/);
+  assert.match(html, /mobile-lucian\.js\?v=20261208-lucian-(?:dev|prd)-/);
   assert.match(html, /pretendardvariable-dynamic-subset\.min\.css/);
 
   // Product photo stays crisp & readable (>=60px), never shrunk to tiny 48px

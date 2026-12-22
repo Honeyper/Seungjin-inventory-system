@@ -176,6 +176,20 @@ test('inbound date range and product filters survive auto refresh, with no form 
   assert.equal(h.context.state.clientFilter, 'selected'); assert.equal(h.context.state.products[0].productId, 'new');
 });
 
+test('purchase order polls send the snapshot version and reload rows only when it changes', async () => {
+  let response = { unchanged: true, stateVersion: 5 };
+  const h = adapter({ getPurchaseOrders: () => response });
+  Object.assign(h.context.state, { purchaseOrdersLoaded: true, purchaseOrdersVersion: 5 });
+  assert.equal(await h.context.refreshActiveAdminList({ view: 'purchase-orders' }, () => true), true);
+  assert.equal(h.calls[0].payload.knownVersion, 5);
+  assert.deepEqual(h.applied, []);
+
+  response = { stateVersion: 6, purchaseOrders: [{ purchaseOrderId: 'new' }] };
+  assert.equal(await h.context.refreshActiveAdminList({ view: 'purchase-orders' }, () => true), true);
+  assert.equal(h.context.state.purchaseOrdersVersion, 6);
+  assert.equal(h.context.state.purchaseOrders[0].purchaseOrderId, 'new');
+});
+
 test('unchanged records do not redraw a table or disturb its expanded rows', async () => {
   const h = adapter({ getPurchaseOrders: { purchaseOrders: [{ purchaseOrderId: 'old' }] } });
   await h.context.refreshActiveAdminList({ view: 'purchase-orders' }, () => true);
