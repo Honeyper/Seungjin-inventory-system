@@ -1,0 +1,1021 @@
+/* Seungjin Production Plan — Slim White Mood Redesign (Matched to Inbound/Inventory/Shipping/PO) */
+
+.admin-main:has(> #productionPlanView:not([hidden])) {
+  background: #ffffff;
+}
+
+#productionPlanView {
+  --pp-blue: #194ee9;
+  --pp-navy: #102042;
+  --pp-rule: #e2e8f2;
+  color: #102042;
+}
+
+.production-plan-heading.management-page-heading {
+  margin-bottom: 0.65rem;
+}
+
+.pp-heading-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: 0.55rem;
+  vertical-align: middle;
+}
+
+.pp-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.pp-sync-pill.is-dirty {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.pp-sync-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pp-save-meta {
+  color: #7c8ca3;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.production-plan-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.production-plan-heading-actions .production-plan-button,
+.production-plan-toolbar .production-plan-button {
+  height: 2.15rem;
+  padding: 0 0.78rem;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.pp-queue-open-btn {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+.pp-queue-open-btn:hover {
+  background: #dbeafe !important;
+  border-color: #93c5fd !important;
+}
+
+.pp-queue-open-btn b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Slim 1-Row Toolbar */
+.production-plan-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.68rem;
+}
+
+.production-plan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.48rem 0.75rem;
+  border: 1px solid #e2e8f2;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px -6px rgba(8, 42, 98, 0.08);
+}
+
+.pp-toolbar-left,
+.pp-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.pp-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #f3f6fa;
+  border: 1px solid #e6edf5;
+}
+
+.pp-seg-btn {
+  height: 1.82rem;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #5b6b82;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pp-seg-btn:hover {
+  color: #082a62;
+}
+
+.pp-seg-btn.is-active {
+  background: #ffffff;
+  color: #082a62;
+  box-shadow: 0 1px 3px rgba(8, 42, 98, 0.12);
+}
+
+.pp-seg-btn b {
+  margin-left: 0.2rem;
+  font-size: 0.7rem;
+  color: #7c8ca3;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-seg-btn.is-active b {
+  color: #2563eb;
+}
+
+/* 5 Ultra-Slim Actionable KPI Cards */
+#productionPlanView .production-plan-summary.pp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0;
+}
+
+#productionPlanView .pp-kpi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.56rem 0.76rem;
+  border: 1px solid #e2e8f2;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px -6px rgba(8, 42, 98, 0.08);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#productionPlanView .pp-kpi-card-copy > strong {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22rem;
+  margin-top: 0.16rem;
+  color: #082a62;
+  font-size: 0.92rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#productionPlanView .pp-kpi-card-copy > strong span {
+  display: inline;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.pp-kpi-card:hover {
+  border-color: #a9c3f3;
+  background: #fbfdff;
+}
+
+.pp-kpi-card.is-selected {
+  border-color: #2563eb;
+  background: #f7faff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+}
+
+.pp-kpi-card-copy {
+  min-width: 0;
+}
+
+.pp-kpi-card-copy > span {
+  display: block;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.pp-kpi-card-copy > strong {
+  display: block;
+  margin-top: 0.16rem;
+  color: #082a62;
+  font-size: 0.96rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-kpi-card-copy > strong em {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+#productionPlanView .pp-kpi-card-copy > strong.is-danger { color: #dc2626; }
+#productionPlanView .pp-kpi-card-copy > strong.is-warn { color: #b45309; }
+#productionPlanView .pp-kpi-card-copy > strong.is-mint { color: #059669; }
+
+.pp-kpi-badge {
+  flex: none;
+  padding: 0.14rem 0.44rem;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.pp-kpi-badge.is-indigo { background: #eef2ff; color: #4338ca; }
+.pp-kpi-badge.is-danger { background: #fef2f2; color: #dc2626; }
+.pp-kpi-badge.is-warn { background: #fffbeb; color: #b45309; }
+.pp-kpi-badge.is-mint { background: #ecfdf5; color: #047857; }
+
+/* Full-Width Rich Daily Plan Table */
+.production-plan-panel {
+  border: 1px solid #e2e8f2;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px -12px rgba(8, 42, 98, 0.12);
+  overflow: hidden;
+}
+
+.production-plan-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.62rem 0.9rem;
+  border-bottom: 1px solid #e6edf5;
+  background: #f8fafd;
+}
+
+.production-plan-section-heading h2 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 750;
+  color: #082a62;
+  display: inline-block;
+}
+
+.pp-table-sub {
+  margin-left: 0.55rem;
+  color: #64748b;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.production-plan-table-wrap {
+  overflow-x: auto;
+}
+
+.production-plan-table {
+  width: 100%;
+  min-width: 66rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.production-plan-table thead th {
+  padding: 0.5rem 0.5rem;
+  border-bottom: 1px solid #e2e8f2;
+  background: #ffffff;
+  color: #5b6b82;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.production-plan-table tbody tr[data-plan-row-id] td {
+  padding: 0.54rem 0.5rem;
+  border-bottom: 1px solid #edf2f8;
+  vertical-align: middle;
+  font-size: 0.78rem;
+}
+
+.production-plan-table tbody tr[data-plan-row-id]:hover {
+  background: #f8fbff;
+}
+
+.production-plan-table tbody tr[data-plan-row-id].is-conflict {
+  background: #fff7f7;
+}
+
+.production-plan-table tbody tr[data-plan-row-id].is-next-job {
+  background: #f7f9ff;
+}
+
+.production-plan-table tbody tr[data-plan-row-id].is-next-job td:first-child {
+  box-shadow: inset 3px 0 0 #4f46e5;
+}
+
+.pp-drag-cell {
+  text-align: center;
+  color: #94a3b8;
+  cursor: grab;
+  user-select: none;
+  font-size: 0.82rem;
+  letter-spacing: -1px;
+}
+
+/* Col 2: Process + Machine + Stage + Rate */
+.pp-equip-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.pp-equip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+#productionPlanView .pp-mini-select {
+  height: 1.78rem;
+  min-height: 0;
+  padding: 0 1.2rem 0 0.36rem;
+  border: 1px solid #d5dfec;
+  border-radius: 6px;
+  background-color: #ffffff;
+  background-position: right 0.3rem center;
+  color: #0f2547;
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+  min-width: 0;
+  width: auto;
+}
+
+.pp-mini-select.is-conflict {
+  border-color: #f87171;
+  background: #fff5f5;
+  color: #b91c1c;
+}
+
+.pp-rate-line {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #64748b;
+  font-size: 0.69rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-rate-line b {
+  color: #082a62;
+}
+
+/* Col 3: Product + Order + Due + Conflict / Next Job */
+.pp-prod-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.pp-prod-head {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  width: auto;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0.12rem 0.36rem 0.12rem 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #082a62;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger > span {
+  text-align: left;
+}
+
+.production-plan-table .production-plan-product-trigger:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.pp-prod-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.26rem;
+  font-size: 0.7rem;
+  color: #64748b;
+}
+
+#productionPlanView .pp-inline-select {
+  height: 1.54rem;
+  min-height: 0;
+  width: auto;
+  max-width: 9.5rem;
+  padding: 0 1.2rem 0 0.34rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background-color: #f8fafd;
+  background-position: right 0.28rem center;
+  color: #334155;
+  font-size: 0.69rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.08rem 0.38rem;
+  border-radius: 4px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-tag.is-danger { background: #fee2e2; color: #b91c1c; }
+.pp-tag.is-warn { background: #fef3c7; color: #b45309; }
+.pp-tag.is-blue { background: #e8f1ff; color: #1d4ed8; }
+.pp-tag.is-mint { background: #ecfdf5; color: #047857; }
+.pp-tag.is-indigo { background: #eef2ff; color: #4338ca; }
+.pp-tag.is-gray { background: #f1f5f9; color: #475569; }
+
+.pp-conflict-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+}
+
+.pp-next-job-btn {
+  height: 1.38rem;
+  padding: 0 0.46rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 4px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pp-next-job-btn:hover {
+  background: #e0e7ff;
+  border-color: #818cf8;
+}
+
+.pp-next-job-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  margin-top: 0.1rem;
+}
+
+/* Col 4: Progress & Stock */
+.pp-prog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-prog-top,
+.pp-prog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+}
+
+.pp-prog-top b {
+  color: #082a62;
+  font-weight: 700;
+}
+
+.pp-prog-top span,
+.pp-prog-foot span {
+  color: #64748b;
+  font-size: 0.67rem;
+}
+
+.pp-bar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #e8eef6;
+  overflow: hidden;
+}
+
+.pp-bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2563eb;
+}
+
+.pp-bar-track.is-mint > span {
+  background: #059669;
+}
+
+/* Col 5: Target + Hours + Loss */
+.pp-target-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.16rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-target-qty {
+  color: #082a62;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.pp-target-sub {
+  color: #64748b;
+  font-size: 0.67rem;
+}
+
+/* Col 6: Role-Specific Multi-Worker Slots (Silk 2 / Foil 1 / Auto 3!) */
+.production-plan-staff-fields.pp-staff-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.pp-staff-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.26rem;
+  margin: 0;
+}
+
+.pp-staff-slot-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  width: 100%;
+  height: 1.62rem;
+  padding: 0 0.4rem 0 0.2rem;
+  border: 1px solid #dbe4f0;
+  border-radius: 5px;
+  background: #fbfdff;
+  color: #0f2547;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.pp-staff-slot-btn:hover {
+  border-color: #93b4f5;
+  background: #f2f7ff;
+}
+
+.pp-staff-slot-btn.is-main {
+  border-color: #bfdbfe;
+  background: #f4f8ff;
+}
+
+.pp-staff-slot-btn.is-empty {
+  color: #8a99ad;
+  font-weight: 500;
+}
+
+.pp-role-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 3.5px;
+  font-size: 0.62rem;
+  font-weight: 750;
+}
+
+#productionPlanView .pp-role-chip[data-role="main"] { background: #082a62; color: #ffffff !important; }
+#productionPlanView .pp-role-chip[data-role="sub1"],
+#productionPlanView .pp-role-chip[data-role="sub2"] { background: #e2e8f0; color: #334155 !important; }
+#productionPlanView .pp-role-chip[data-role="print"] { background: #dbeafe; color: #1d4ed8 !important; }
+#productionPlanView .pp-role-chip[data-role="pack"] { background: #d1fae5; color: #047857 !important; }
+#productionPlanView .pp-role-chip[data-role="foil"] { background: #fef3c7; color: #b45309 !important; }
+
+.pp-staff-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Col 7: Inline Actual Production & Hours */
+.pp-actual-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+
+.pp-actual-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.pp-actual-input {
+  height: 1.72rem;
+  padding: 0 0.36rem;
+  border: 1px solid #d5dfec;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #082a62;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-actual-input.is-qty { width: 4.4rem; }
+.pp-actual-input.is-hrs { width: 3.1rem; font-weight: 600; }
+
+.pp-actual-rate {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #059669;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-actual-rate.is-muted {
+  color: #8a99ad;
+  font-weight: 500;
+}
+
+/* Col 8: Note + Visible Actions */
+.pp-note-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pp-note-input {
+  height: 1.72rem;
+  width: 100%;
+  padding: 0 0.42rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #fcfdff;
+  color: #334155;
+  font-size: 0.72rem;
+}
+
+.pp-note-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  background: #ffffff;
+}
+
+.pp-row-btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+}
+
+.pp-row-btn {
+  height: 1.56rem;
+  padding: 0 0.44rem;
+  border: 1px solid #dbe4f0;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.69rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.18rem;
+}
+
+.pp-row-btn:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.pp-row-btn.is-icon {
+  width: 1.56rem;
+  padding: 0;
+  color: #64748b;
+}
+
+.pp-row-btn.is-danger:hover {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.pp-table-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  border-top: 1px solid #edf2f8;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 0.73rem;
+}
+
+/* Weekly Machine Timeline View */
+.pp-week-panel {
+  border: 1px solid #e2e8f2;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.pp-week-table {
+  width: 100%;
+  min-width: 58rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.pp-week-table th {
+  padding: 0.52rem 0.55rem;
+  border-bottom: 1px solid #e2e8f2;
+  background: #ffffff;
+  color: #5b6b82;
+  font-size: 0.73rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.pp-week-table th.is-today,
+.pp-week-table td.is-today {
+  background: #f5f9ff;
+}
+
+.pp-week-table th.is-today {
+  color: #1d4ed8;
+}
+
+.pp-week-table td {
+  padding: 0.45rem 0.45rem;
+  border-bottom: 1px solid #edf2f8;
+  vertical-align: top;
+  font-size: 0.72rem;
+}
+
+.pp-wk-slot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.pp-wk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.34rem 0.46rem;
+  border: 0;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pp-wk-card:hover {
+  filter: brightness(0.97);
+}
+
+.pp-wk-card.is-conflict { background: #fee2e2; color: #991b1b; }
+.pp-wk-card.is-next { background: #eef2ff; color: #3730a3; border-left: 2.5px solid #4f46e5; }
+.pp-wk-card.is-overtime { background: #fef3c7; color: #92400e; }
+.pp-wk-card.is-empty { background: #f8fafc; color: #94a3b8; cursor: default; }
+
+.pp-wk-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.pp-wk-card-sub {
+  font-size: 0.65rem;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Slide-Over Pending PO Queue Drawer */
+.pp-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(16, 32, 66, 0.32);
+  backdrop-filter: blur(2px);
+}
+
+.pp-drawer-backdrop[hidden] {
+  display: none !important;
+}
+
+.pp-drawer-panel {
+  width: min(440px, 94vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-left: 1px solid #d6dfed;
+  box-shadow: -14px 0 40px -16px rgba(16, 32, 66, 0.22);
+}
+
+.pp-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.1rem;
+  border-bottom: 1px solid #e2e8f2;
+  background: #ffffff;
+}
+
+.pp-drawer-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  color: #102042;
+}
+
+.pp-drawer-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  color: #566683;
+}
+
+.pp-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: #ffffff;
+}
+
+.pp-drawer-footer {
+  padding: 0.7rem 1rem;
+  border-top: 1px solid #e2e8f2;
+  background: #f8fafd;
+  color: #566683;
+  font-size: 0.73rem;
+}
+
+.pp-queue-item {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid #edf2f8;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pp-queue-item:hover {
+  background: #f8fbff;
+}
+
+.pp-queue-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.pp-queue-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pp-queue-assign-btn {
+  flex: none;
+  height: 1.65rem;
+  padding: 0 0.62rem;
+  border: 0;
+  border-radius: 5px;
+  background: #082a62;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pp-queue-assign-btn:hover {
+  background: #1d4ed8;
+}
+
+.pp-queue-prod {
+  color: #082a62;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.pp-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1180px) {
+  #productionPlanView .production-plan-summary.pp-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  #productionPlanView .production-plan-summary.pp-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

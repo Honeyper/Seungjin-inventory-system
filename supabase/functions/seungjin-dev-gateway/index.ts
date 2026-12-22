@@ -31,6 +31,7 @@ import {
 import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from "./movement-plan.js";
 import { deleteFloorPlan, listFloorPlans, readFloorPlan, saveFloorPlan } from "./floor-plan.js";
+import { readProductionPlan, saveProductionBaseline, saveProductionPlan } from "./production-plan.js";
 
 const operationalReads = createOperationalReadCache();
 
@@ -1436,6 +1437,20 @@ async function handleRequest(request: Request) {
       : await saveMovementPlan(databaseRequest, payload, String(session.user_payload.name || "").trim() || session.user_payload.accountId);
     return data ? jsonResponse(request, { ok: true, data })
       : jsonResponse(request, { ok: false, message: "다른 화면에서 이 날짜의 계획을 변경했습니다." }, 409);
+  }
+
+  if (action === "getProductionPlan" || action === "saveProductionPlan" || action === "saveProductionBaseline") {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 생산계획을 이용할 수 있습니다." }, 403);
+    }
+    const actor = String(session.user_payload.name || "").trim() || session.user_payload.accountId;
+    if (action === "getProductionPlan") {
+      return jsonResponse(request, { ok: true, data: await readProductionPlan({ databaseRows: databaseRequest, payload }) });
+    }
+    if (action === "saveProductionPlan") {
+      return jsonResponse(request, { ok: true, data: await saveProductionPlan({ databaseRequest, payload, userName: actor }) });
+    }
+    return jsonResponse(request, { ok: true, data: await saveProductionBaseline({ databaseRequest, payload, userName: actor }) });
   }
 
   if (action === "listFloorPlans" || action === "getFloorPlan" || action === "saveFloorPlan" || action === "deleteFloorPlan") {
