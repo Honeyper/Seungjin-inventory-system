@@ -6,6 +6,7 @@ import { adminSource, loadFunctions } from "./helpers/frontend-runtime.mjs";
 const ui = loadFunctions(adminSource, [
   "renderListProductThumb", "shippingThumbnailUrl", "normalizeInboundSummaryProductImageUrl",
   "getProductImageUrls", "normalizeProductImageUrls", "findMasterProductForRegisteredRow", "normalizeSearchText",
+  "isSharedInbound", "isCommonContainerProduct", "normalizeCommonContainerProductNames", "normalizeEditableValue", "inboundOrderName",
   "renderInboundListRow", "inboundListAmount", "formatNumber", "normalizeDisplayValue",
   "parseShippingSettlementNumber", "renderQrActionButton", "isQrGeneratedForItem",
   "getInboundQrSelectionKey", "renderInboundRowActionButton", "escapeAttribute", "escapeHtml"

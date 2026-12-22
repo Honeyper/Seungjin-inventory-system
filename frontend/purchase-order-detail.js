@@ -52,8 +52,8 @@ function createPurchaseOrderDetail(root) {
       order.deliveryType === "daily" ? `일 최소 ${formatNumber(order.dailyMinimumQuantity)}개` : "납기일 "+(order.endDate || "미정"),
       order.shippingProductName && "공용 용기 "+order.productName
     ];
-    return `<div class="po-metrics">${metric("총 발주",q.total)}${metric("실제 입고",q.received,"#204fe4")}${metric("누적 출고",q.shipped,"#00776c")}</div>
-      <div class="po-metrics balances">${orderBalances(q)}</div>
+    return `<div class="po-metrics">${metric("총 발주",q.total)}${metric(q.shared ? "직접 입고" : "실제 입고",q.received,q.shared ? "" : "#204fe4")}${metric("누적 출고",q.shipped,"#00776c")}</div>
+      <div class="po-metrics${q.shared ? "" : " balances"}">${orderBalances(q)}</div>
       ${q.shared ? '<p><i class="ti ti-alert-circle" aria-hidden="true"></i>공용 가용 수량은 제품 전체 재고입니다. 다른 발주와 공유하며 실제 입고량에 합산하지 않습니다.</p>'  : ""}
       ${confirming ? `<div class="po-confirm"><strong><i class="ti ti-alert-triangle" aria-hidden="true"></i>${prompt}</strong>
         <p>기존 입출고 실적은 유지됩니다.${reopen && q.unshipped===0 ? " 전량 출고된 발주는 자동 마감됩니다." : ""}</p>

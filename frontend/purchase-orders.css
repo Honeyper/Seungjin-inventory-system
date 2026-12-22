@@ -62,6 +62,10 @@ i.po-photo { display: inline-grid; place-items: center; color: #7889a4; font-siz
 .po-round small, .po-origin { display: block; font-size: 11px; }
 .po-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px; text-align: left; max-width: 155px; margin: auto; --bar: #2155f5; }
 .po-table td:nth-child(7) .po-progress { --bar: #00897c; }
+.po-shared-stock { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2px 5px; max-width: 155px; margin: auto; }
+.po-shared-stock span { color: var(--po-muted); font-size: 12px; }
+.po-shared-stock b { color: #1756bf; font-weight: 600; }
+.po-badge[data-status="재고 부족"]::before { background: #d97706; }
 .po-progress b { color: var(--bar); font-weight: 600; font-size: 12px; }
 .po-progress progress { appearance: none; grid-column: 1/-1; width: 100%; height: 4px; border: none; border-radius: 3px; overflow: hidden; background: #e5eaf2; }
 .po-progress progress::-webkit-progress-bar { background: #e5eaf2; }

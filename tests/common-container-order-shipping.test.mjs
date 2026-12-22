@@ -284,6 +284,7 @@ test("입고 등록에서 공용용기 선택 시 진행 중 세부 발주 자�
   ];
   const app = loadFunctions(adminSource, [
     "isPurchaseOrderInboundComplete", "getPurchaseOrderDisplayStatus", "getPurchaseOrderById",
+    "isSharedInbound", "normalizeCommonContainerProductNames", "normalizeEditableValue",
     "getInboundPurchaseOrder", "getInboundPurchaseOrderLabel", "populateInboundPurchaseOrders",
     "applySelectedInboundPurchaseOrder", "isCommonContainerProduct"
   ], {

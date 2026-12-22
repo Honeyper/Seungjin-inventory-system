@@ -104,6 +104,10 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"공용용기 통합 입고와 가용 재고 표시", items:[
+    "공용용기를 개별 발주에 연결하지 않고 입고한 경우 입고 수정창과 목록에 공용용기 통합 입고로 표시합니다.",
+    "발주 목록에서 여러 발주가 함께 쓰는 공용 가용 재고를 직접 입고 실적과 구분하고, 가용 재고가 있는 발주는 미입고에서 제외합니다."
+  ] },
   { date:"2026-12-22", title:"입고 목록 발주명 열 제목 간소화", items:[
     "열 제목에는 발주명만 표시합니다. 각 행의 차수는 그대로 확인할 수 있고 발주명 옆 화살표로 차수를 정렬할 수 있습니다."
   ] },
@@ -1293,6 +1297,10 @@ const purchaseOrderTableBody = document.querySelector("#purchaseOrderTableBody")
 const resetPurchaseOrderFiltersButton = document.querySelector("#resetPurchaseOrderFiltersButton");
 const purchaseOrderColumnSort = window.PurchaseOrderSort?.create(document.querySelector(".po-table"), {
   getStatus: orderLabel,
+  getInbound: order => {
+    const q = orderQuantities(order);
+    return q.pooled ? q.available : order.accumulatedInboundQuantity;
+  },
   onChange: resetOrderPage
 });
 resetPurchaseOrderFiltersButton?.addEventListener("click", () => {
@@ -10549,7 +10557,7 @@ function renderInboundListRow(item) {
         ${renderListProductThumb(item, product || item)}
         <div><strong>${text(item.productName)}</strong><small>${text(item.clientName)}</small></div>
       </div></td>
-      <td>${text(item.purchaseOrderRound)}<small>${text(item.batch)}</small></td>
+      <td>${text(inboundOrderName(item, product))}<small>${text(item.batch)}</small></td>
       <td>${text(item.inboundType)}<small>${text(item.process)}</small></td>
       <td><div class="in-packing">
         <span>${inboundListAmount(item.boxQuantity, "ea")}</span>
@@ -11543,13 +11551,13 @@ function renderPurchaseOrders(message = "") {
       <td><button class="po-product" ${action} data-purchase-order-action="expand" aria-expanded="${expanded}">
         ${orderPhoto(order.productId)}<span>${order.priorityShipping ? '<strong>우선 </strong>' : ""}${name} <small>${escapeHtml(order.productId)}</small>${order.shippingProductName?`<small class="po-origin">공용 · ${escapeHtml(order.productName)}</small>`:""}</span><i aria-hidden="true" class="ti ti-chevron-down"></i></button></td>
       <td>${formatNumber(q.total)}</td>
-      <td>${orderProgress(q.received,q.total,"입고")}</td>
+      <td>${renderOrderReceipt(q)}</td>
       <td>${orderProgress(q.shipped,q.total,"출고")}</td>
       <td>${orderDeadline(order,today)}</td>
       <td>${orderBadge(order)}</td>
       <td><div class="po-actions"><button ${action} data-purchase-order-action="detail">상세</button>
         <button ${action} data-purchase-order-action="menu" aria-label="${escapeAttribute(order.orderRound || order.productName)} 관리 메뉴" aria-haspopup="menu" aria-expanded="false" aria-controls="purchaseOrderActionMenu"><i class="ti ti-dots"></i></button></div></td>
-    </tr>${expanded?`<tr class="po-expanded"><td colspan="10"><div>발주일 ${escapeHtml(order.startDate)} · 실제 입고 ${formatNumber(q.received)}개 ${orderBalances(q)}</div></td></tr>`:""}`;
+    </tr>${expanded?`<tr class="po-expanded"><td colspan="10"><div>발주일 ${escapeHtml(order.startDate)} · ${q.shared ? "직접 입고" : "실제 입고"} ${formatNumber(q.received)}개 ${orderBalances(q)}</div></td></tr>`:""}`;
   }).join("");
   if (getCurrentView() === "purchase-orders") void loadOrderPhotos(visible);
 }
@@ -11588,7 +11596,13 @@ function orderLabel(order) {
   if (status === "임의 완료") return "수동마감";
   if (status === "발주완료") return "출고완료";
   if (status === "작업중") return "부분출고";
-  if (status === "입고중") return Number(order.accumulatedInboundQuantity) > 0 ? "부분입고" : "미입고";
+  if (status === "입고중") {
+    const q = orderQuantities(order);
+    if (q.received > 0) return "부분입고";
+    if (q.shared && q.available === null) return "재고 확인";
+    if (q.available > 0) return q.needed > 0 ? "재고 부족" : "공용재고";
+    return "미입고";
+  }
   return status;
 }
 
@@ -11616,12 +11630,22 @@ function orderQuantities(order) {
   const shared = Boolean(order.shippingProductName || order.isCommonContainerProduct);
   const available = !shared ? 0 : Number.isFinite(order.availableProductQuantity) ? Math.max(0,order.availableProductQuantity) : null;
   const needed = !shared ? missing : available === null || unshipped === null ? null : Math.max(0,unshipped-available);
-  return {total,received,shipped,missing,unshipped,shared,available,needed};
+  const pooled = shared && received === 0 && ![order.status, order.storedStatus].some(s => ["취소", "임의 완료"].includes(s))
+    && (unshipped === null || unshipped > 0);
+  return {total,received,shipped,missing,unshipped,shared,available,needed,pooled};
 }
 
 function orderBalances(q) {
-  return [["미입고",q.missing],["공용 가용",q.shared?q.available:null],["추가 확보 필요",q.needed],["미출고",q.unshipped]]
+  const balances = [["공용 가용",q.shared?q.available:null],["추가 확보 필요",q.needed],["미출고",q.unshipped]];
+  if (!q.shared) balances.unshift(["미입고",q.missing]);
+  return balances
     .map(([label,value]) => `<span>${label} <b>${value===null?"—":formatNumber(value)+"개"}</b></span>`).join("");
+}
+
+function renderOrderReceipt(q) {
+  if (!q.pooled) return orderProgress(q.received, q.total, "입고");
+  const count = q.available === null ? "확인 필요" : `${formatNumber(q.available)}개`;
+  return `<div class="po-shared-stock" title="같은 용기의 모든 발주가 함께 쓰는 현재 재고입니다. 개별 발주에 배정된 수량이 아닙니다."><span>공용 가용</span><b>${count}</b></div>`;
 }
 
 function orderProgress(amount,total,type) {
@@ -11925,6 +11949,23 @@ function getInboundPurchaseOrder() {
   return getPurchaseOrderById(inboundPurchaseOrder?.value || "");
 }
 
+function isSharedInbound(inbound, product) {
+  const id = String(inbound.productId || inbound.productCode || "").trim();
+  if (!id) return false;
+  const master = product || state.products?.find(p => p.productId === id || p.productCode === id);
+  const flag = master?.isCommonContainer ?? master?.commonContainerProduct;
+  if (isCommonContainerProduct(flag) || normalizeCommonContainerProductNames(master?.shippingProductNames).length) return true;
+  if (flag != null) return false;
+  return isCommonContainerProduct(inbound.isCommonContainer ?? inbound.isCommonContainerProduct ?? inbound.commonContainerProduct)
+    || Boolean(state.purchaseOrders?.some(order => order.productId === id
+      && (order.isCommonContainerProduct || String(order.shippingProductName || "").trim())));
+}
+
+function inboundOrderName(inbound, product) {
+  if (!normalizeEditableValue(inbound.purchaseOrderId) && isSharedInbound(inbound, product)) return "공용용기 통합 입고";
+  return inbound.purchaseOrderRound;
+}
+
 function getInboundPurchaseOrderLabel(order) {
   return `${order?.orderRound || "발주명 미정"} · ${Number(order?.accumulatedInboundQuantity || 0).toLocaleString("ko-KR")} / ${Number(order?.totalOrderQuantity || 0).toLocaleString("ko-KR")}ea`;
 }
@@ -11932,12 +11973,7 @@ function getInboundPurchaseOrderLabel(order) {
 function populateInboundPurchaseOrders(productId, preferredOrderId = "") {
   if (!inboundPurchaseOrder) return;
   const previousValue = preferredOrderId || inboundPurchaseOrder.value;
-  const product = typeof getProductByCode === "function" ? getProductByCode(productId) : null;
-  const isCommonContainer = Boolean(product && (
-    typeof isCommonContainerProduct === "function"
-      ? isCommonContainerProduct(product.isCommonContainer ?? product.commonContainerProduct)
-      : Boolean(product.isCommonContainer)
-  ));
+  const isCommonContainer = isSharedInbound({ productId });
   const openProductOrders = state.purchaseOrders.filter((order) => (
     order.productId === productId
     && !["취소", "임의 완료", "발주완료"].includes(getPurchaseOrderDisplayStatus(order))
@@ -15661,7 +15697,7 @@ function renderInventoryDetailLayout(inbound, productImageUrls, remainderDetail)
       </dl>
     </section>
     <div class="product-detail-columns">
-      ${section("입고·발주 정보", [field("입고 유형", inbound.inboundType), field("입고 시간", inbound.inboundTime), field("발주명", inbound.purchaseOrderRound), field("발주 ID", inbound.purchaseOrderId), field("차수", inbound.batch)])}
+      ${section("입고·발주 정보", [field("입고 유형", inbound.inboundType), field("입고 시간", inbound.inboundTime), field("발주명", inboundOrderName(inbound)), field("발주 ID", inbound.purchaseOrderId), field("차수", inbound.batch)])}
       ${section("입고·포장 수량", [field("입고 총 수량", formatDetailMetric(inbound.inboundTotalQuantity, "ea")), field("박스당 수량", inbound.boxQuantity), field("완박스 수", inbound.inboundBoxCount), field("잔량", inbound.remainQuantity), ...(remainderDetail ? [field("잔량 박스별 수량", remainderDetail)] : []), field("입고 박스 수", inbound.boxTotalCount)])}
       ${section("검수 정보", [field("검수 수량", inbound.inspectionQuantity), field("불량 수량", inbound.defectQuantity), field("불량률", inbound.defectRate), field("불량 사유", inbound.defectReason)], renderAttachmentViewCard("불량사진", inbound.defectPhotoUrls, "등록된 불량사진이 없습니다."))}
       ${section("관리 정보", [field("등록자", inbound.registrant), field("최종 재고 확인일시", inbound.lastInventoryCheckedAt)])}
@@ -15741,7 +15777,7 @@ function renderInboundDetail(inbound) {
         ${detailItem("제품 ID", inbound.productId)}
         ${detailItem("거래처명", inbound.clientName)}
         ${detailItem("제품명", inbound.productName, false, "full-span")}
-        ${detailItem("발주명", inbound.purchaseOrderRound)}
+        ${detailItem("발주명", inboundOrderName(inbound))}
         ${detailItem("차수", inbound.batch)}
         ${detailItem("최종공정", inbound.process)}
         ${detailItem("보관위치", inbound.storage)}
@@ -16250,10 +16286,18 @@ function renderInboundEditPurchaseOrderOptions(inbound) {
       totalOrderQuantity: 0
     });
   }
-  return [
-    `<option value=""${currentPurchaseOrderId ? "" : " selected"}>미연결 · 추후 연결 가능</option>`,
-    ...editablePurchaseOrders.map((order) => `<option value="${escapeAttribute(order.purchaseOrderId)}"${order.purchaseOrderId === currentPurchaseOrderId ? " selected" : ""}>${escapeHtml(getInboundPurchaseOrderLabel(order))}</option>`)
-  ].join("");
+  // An empty order ID is the shared pool. Keep manual corrections and legacy links selectable.
+  const shared = isSharedInbound(inbound);
+  const defaultLabel = shared ? "공용용기 통합 입고" : "미연결 · 추후 연결 가능";
+  const options = editablePurchaseOrders.map(order => {
+    const label = shared
+      ? `${order.orderRound || order.purchaseOrderId} · 발주 ${formatNumber(order.totalOrderQuantity)}ea`
+      : getInboundPurchaseOrderLabel(order);
+    const selected = order.purchaseOrderId === currentPurchaseOrderId ? " selected" : "";
+    return `<option value="${escapeAttribute(order.purchaseOrderId)}"${selected}>${escapeHtml(label)}</option>`;
+  }).join("");
+  return `<option value=""${currentPurchaseOrderId ? "" : " selected"}>${defaultLabel}</option>`
+    + (shared && options ? `<optgroup label="개별 발주 직접 연결">${options}</optgroup>` : options);
 }
 
 function renderInboundEditProductInfo(inbound) {
@@ -16436,6 +16480,18 @@ function renderInboundEditProcessOptions(inbound) {
 
 function bindInboundEditFormEvents() {
   const purchaseOrderSelect = inboundDetailContent.querySelector("#inboundEditPurchaseOrder");
+  const pending = [state.productsLoadPromise, state.purchaseOrdersLoadPromise].filter(Boolean);
+  const record = state.activeDetailInboundRecord;
+  if (pending.length && record && purchaseOrderSelect) {
+    Promise.allSettled(pending).then(() => {
+      if (!purchaseOrderSelect.isConnected || record !== state.activeDetailInboundRecord) return;
+      const selected = purchaseOrderSelect.value;
+      const options = renderInboundEditPurchaseOrderOptions(record);
+      if (selected && !options.includes(`value="${escapeAttribute(selected)}"`)) return;
+      purchaseOrderSelect.innerHTML = options;
+      purchaseOrderSelect.value = selected;
+    });
+  }
   purchaseOrderSelect?.addEventListener("change", () => {
     const selectedOrder = getPurchaseOrderById(purchaseOrderSelect.value);
     const dueDateInput = inboundDetailContent.querySelector("#inboundEditDueDate");
