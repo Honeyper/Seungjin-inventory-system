@@ -13,6 +13,7 @@ function chart(values, unit = "box") {
 
 test("location chart shows absolute counts and shares of all stock, scaling bars to the peak", () => {
   const html = chart([3000, 1000], "ea");
+  assert.match(html, /pathLength="100" stroke-dasharray="75 100"/);
   assert.match(html, /<strong>75%<\/strong>/);
   assert.match(html, /<small>3,000 ea<\/small>/);
   assert.match(html, /tabindex="0"\s+aria-label="창고1 1,000 ea, 25%"/);
@@ -26,6 +27,7 @@ test("eight locations stay separate, nine or more fold into seven plus the remai
   assert.equal((html.match(/<li /g) || []).length, 8);
   assert.doesNotMatch(html, /창고7/);
   assert.match(html, /기타 3 box, 30%/);
+  assert.match(html, /stroke-dasharray="10 100"/);
   assert.match(html, /<strong>10%<\/strong>/);
   assert.equal((html.match(/width:100%/g) || []).length, 1);
 });
