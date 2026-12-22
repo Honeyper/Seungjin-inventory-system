@@ -4,10 +4,25 @@ import { readFileSync } from "node:fs";
 import { adminSource, loadFunctions } from "./helpers/frontend-runtime.mjs";
 
 const ui = loadFunctions(adminSource, [
+  "renderListProductThumb", "shippingThumbnailUrl", "normalizeInboundSummaryProductImageUrl",
+  "getProductImageUrls", "normalizeProductImageUrls", "findMasterProductForRegisteredRow", "normalizeSearchText",
   "renderInboundListRow", "inboundListAmount", "formatNumber", "normalizeDisplayValue",
   "parseShippingSettlementNumber", "renderQrActionButton", "isQrGeneratedForItem",
   "getInboundQrSelectionKey", "renderInboundRowActionButton", "escapeAttribute", "escapeHtml"
-], { state: { inboundQrSelection: new Set() } });
+], { MAX_PRODUCT_IMAGE_COUNT: 10, state: { products: [
+  { productId: "P1", productName: "용기", productImageUrls: ["https://example.com/a.png", "https://example.com/b.png"] },
+  { productCode: "P2", productName: "용기", productImageUrl: "https://example.com/c.png" }
+], inboundQrSelection: new Set() } });
+
+test("입고 제품 사진은 같은 이름이어도 제품 코드로 구분하고 사진이 없으면 아이콘만 남긴다", () => {
+  const row = productId => ui.renderInboundListRow({ productId, productName: "용기" });
+  assert.ok(row("P1").includes('src="https://example.com/a.png"'));
+  assert.ok(row("P1").includes("https://example.com/b.png"));
+  assert.ok(row("P2").includes('src="https://example.com/c.png"'));
+  assert.ok(row("P2").indexOf("<img ") < row("P2").indexOf("<strong>용기"));
+  assert.match(row("P3"), /ti-package/);
+  assert.doesNotMatch(row("P3"), /data-list-images|<img /);
+});
 
 test("입고 목록 QR 버튼에 아이콘과 상태별 전체 문구를 표시한다", () => {
   for (const [qrPrintStatus, label] of [["", "QR 생성"], ["QR 생성", "QR 보기"]]) {
