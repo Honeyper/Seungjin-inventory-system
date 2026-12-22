@@ -22,7 +22,8 @@ const DEFAULT_CLIENTS = [
   "더승진(2공장)",
   "SJ패키지",
   "월드코스매틱",
-  "명신코스텍"
+  "명신코스텍",
+  "YNJ"
 ];
 
 const DEFECT_REASON_TONES = {
@@ -103,6 +104,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"거래처 YNJ 추가", items:[
+    "제품 등록·복사·수정 시 거래처 목록에서 YNJ를 선택할 수 있습니다."
+  ] },
   { date:"2026-12-21", title:"현장 도면 애셋별 이름 표시 설정", items:[
     "선택한 애셋의 이름을 보이거나 숨길 수 있습니다. 여러 항목을 함께 설정할 수 있고, 저장한 설정은 2D·3D와 인쇄에 적용됩니다."
   ] },
