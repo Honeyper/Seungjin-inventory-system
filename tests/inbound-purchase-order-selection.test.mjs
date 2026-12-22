@@ -18,8 +18,9 @@ test("입고 등록은 같은 제품의 발주 중 실제 누적 입고량이 �
   const inboundDueDate = { value: "" };
   const app = loadFunctions(adminSource, [
     "isPurchaseOrderInboundComplete", "getPurchaseOrderDisplayStatus", "getPurchaseOrderById",
+    "isSharedInbound", "normalizeCommonContainerProductNames", "normalizeEditableValue",
     "getInboundPurchaseOrder", "getInboundPurchaseOrderLabel", "populateInboundPurchaseOrders",
-    "applySelectedInboundPurchaseOrder"
+    "applySelectedInboundPurchaseOrder", "isCommonContainerProduct"
   ], {
     state: { purchaseOrders: orders }, inboundPurchaseOrder, inboundDueDate,
     escapeAttribute: String, escapeHtml: String, updateInboundSummary() {}

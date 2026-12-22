@@ -9,10 +9,11 @@
   ];
   const numericKeys = new Set(['totalOrderQuantity', 'accumulatedInboundQuantity', 'remainingQuantity', 'inboundRate', 'accumulatedShippingQuantity', 'shippingRate', 'remainingShippingQuantity']);
   const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
-  function sort(orders, key, direction = 'asc', getStatus = order => order.status) {
+  function sort(orders, key, direction = 'asc', getStatus = order => order.status, getInbound) {
     if (!columns.some(column => column[1] === key)) return [...orders];
     const value = order => {
       let result = key === 'status' ? getStatus(order) : order[key];
+      if (key === 'accumulatedInboundQuantity' && getInbound) result = getInbound(order);
       if (result === null || result === undefined || String(result).trim() === '') return null;
       if (numericKeys.has(key)) return Number.isFinite(Number(result)) ? Number(result) : null;
       if (key === 'status' && result === '임의 완료') result = '발주 완료';
@@ -26,7 +27,7 @@
       return comparison ? comparison * (direction === 'desc' ? -1 : 1) : a.index - b.index;
     }).map(item => item.order);
   }
-  function create(table, { onChange, getStatus }) {
+  function create(table, { onChange, getStatus, getInbound }) {
     if (!table) return null;
     let key = '', direction = 'asc';
     const buttons = [];
@@ -63,7 +64,7 @@
     });
     refresh();
     return {
-      sort: orders => sort(orders, key, direction, getStatus),
+      sort: orders => sort(orders, key, direction, getStatus, getInbound),
       reset: () => { key = ''; direction = 'asc'; refresh(); }
     };
   }
