@@ -13446,6 +13446,10 @@ small, em {
   .inventory-insight-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .inventory-attention-card {
+    min-height: 0;
+  }
 }
 
 /* Concept 3 icon language — clean outlined symbols */
@@ -13879,6 +13883,12 @@ small, em {
 
   .inventory-attention-card .attention-item:last-child {
     margin-bottom: 0.65rem;
+  }
+
+  @media (max-width: 1360px) {
+    .inventory-attention-card .attention-item {
+      margin-bottom: 0.65rem;
+    }
   }
 
   .inventory-filter-panel,
