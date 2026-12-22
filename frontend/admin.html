@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="./icons.css?v=20261016-thin-r116" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
     <link rel="stylesheet" href="./purchase-orders.css?v=20261218-1-heading-1-shared-receipt" />
+    <link rel="stylesheet" href="./production-plan-ux.css?v=20261222-pp-redesign-v2" />
     <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-5-heading-1-photo-inventory-list-fit" />
   </head>
   <body class="admin-body">
@@ -323,97 +324,173 @@
           <section class="production-plan-heading page-heading management-page-heading">
             <div class="management-heading-trail">
               <p class="eyebrow">작업관리</p>
-              <h1>생산계획</h1>
+              <h1>
+                생산계획
+                <span class="pp-heading-meta">
+                  <span class="pp-sync-pill" id="productionPlanSyncBadge">서버 실시간 공유</span>
+                  <span class="pp-save-meta" id="productionPlanSaveMeta"></span>
+                </span>
+              </h1>
             </div>
             <div class="production-plan-heading-actions">
-              <button class="production-plan-button primary" type="button" id="autoProductionPlanButton">
+              <button class="production-plan-button secondary pp-queue-open-btn" type="button" id="openProductionPlanQueueButton">
+                <i class="ti ti-plus" aria-hidden="true"></i>
+                대기 발주에서 배정
+                <b id="productionPlanQueueCount">0</b>
+              </button>
+              <button class="production-plan-button secondary" type="button" id="autoProductionPlanButton">
                 <i class="ti ti-calendar" aria-hidden="true"></i>
                 자동 생산계획
               </button>
-              <button class="production-plan-button secondary" type="button" id="syncProductionPlanButton">
-                <i class="ti ti-refresh" aria-hidden="true"></i>
-                발주 새로고침
+              <button class="production-plan-button secondary" type="button" id="printProductionPlanButton">
+                <i class="ti ti-printer" aria-hidden="true"></i>
+                인쇄
+              </button>
+              <button class="production-plan-button primary" type="button" id="saveProductionPlanButton">
+                <i class="ti ti-device-floppy" aria-hidden="true"></i>
+                계획 저장
               </button>
             </div>
           </section>
 
           <section class="production-plan-shell" aria-labelledby="productionPlanTitle">
             <header class="production-plan-toolbar">
-              <div class="production-plan-date-control" aria-label="생산계획 날짜 선택">
-                <button type="button" id="previousProductionPlanDate" aria-label="이전 날짜">
-                  <i class="ti ti-chevron-left" aria-hidden="true"></i>
-                </button>
-                <label>
-                  <i class="ti ti-calendar" aria-hidden="true"></i>
-                  <input id="productionPlanDate" type="date" aria-describedby="productionPlanWeekday" />
-                  <span id="productionPlanWeekday" class="production-plan-weekday" aria-live="polite"></span>
-                </label>
-                <button type="button" id="nextProductionPlanDate" aria-label="다음 날짜">
-                  <i class="ti ti-chevron-right" aria-hidden="true"></i>
-                </button>
-                <button class="production-plan-today" type="button" id="todayProductionPlanDate">오늘</button>
+              <div class="pp-toolbar-left">
+                <div class="production-plan-date-control" aria-label="생산계획 날짜 선택">
+                  <button type="button" id="previousProductionPlanDate" aria-label="이전 날짜">
+                    <i class="ti ti-chevron-left" aria-hidden="true"></i>
+                  </button>
+                  <label>
+                    <i class="ti ti-calendar" aria-hidden="true"></i>
+                    <input id="productionPlanDate" type="date" aria-describedby="productionPlanWeekday" />
+                    <span id="productionPlanWeekday" class="production-plan-weekday" aria-live="polite"></span>
+                  </label>
+                  <button type="button" id="nextProductionPlanDate" aria-label="다음 날짜">
+                    <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                  </button>
+                  <button class="production-plan-today" type="button" id="todayProductionPlanDate">오늘</button>
+                </div>
+                <div class="pp-seg-group" id="productionPlanViewSwitch" role="tablist" aria-label="생산계획 보기 전환">
+                  <button class="pp-seg-btn is-active" type="button" role="tab" aria-selected="true" data-pp-view="day">일간 생산계획표</button>
+                  <button class="pp-seg-btn" type="button" role="tab" aria-selected="false" data-pp-view="week">주간 설비 타임라인</button>
+                </div>
               </div>
-              <div class="production-plan-context">
-                <label>
+              <div class="pp-toolbar-right production-plan-context">
+                <div class="pp-seg-group" id="productionPlanProcessFilter" role="group" aria-label="공정 필터">
+                  <button class="pp-seg-btn is-active" type="button" data-pp-proc="all">전체 <b>0</b></button>
+                  <button class="pp-seg-btn" type="button" data-pp-proc="실크 인쇄">실크 <b>0</b></button>
+                  <button class="pp-seg-btn" type="button" data-pp-proc="박 인쇄">박 <b>0</b></button>
+                  <button class="pp-seg-btn" type="button" data-pp-proc="자동화">자동 <b>0</b></button>
+                </div>
+                <label style="display:none" aria-hidden="true">
                   <span>공장</span>
                   <select id="productionPlanFactory">
                     <option value="1공장">1공장</option>
                     <option value="2공장">2공장</option>
                   </select>
                 </label>
-                <button class="production-plan-button secondary" type="button" id="printProductionPlanButton">
-                  <i class="ti ti-printer" aria-hidden="true"></i>
-                  인쇄
-                </button>
-                <button class="production-plan-button primary" type="button" id="saveProductionPlanButton">
-                  <i class="ti ti-device-floppy" aria-hidden="true"></i>
-                  계획 저장
+                <button class="production-plan-button secondary" type="button" id="syncProductionPlanButton">
+                  <i class="ti ti-refresh" aria-hidden="true"></i>
+                  발주 새로고침
                 </button>
               </div>
             </header>
 
-            <div class="production-plan-summary" aria-label="생산계획 요약">
-              <article>
-                <span>계획 작업</span>
-                <strong id="productionPlanJobCount">0 <em>건</em></strong>
-              </article>
-              <article>
-                <span>하루 목표 생산량</span>
-                <strong id="productionPlanTargetQuantity">0 <em>ea</em></strong>
-              </article>
+            <div class="production-plan-summary pp-kpi-strip" aria-label="생산계획 요약">
+              <button class="pp-kpi-card is-selected" type="button" data-pp-kpi="all">
+                <div class="pp-kpi-card-copy">
+                  <span>계획 작업 · 목표량</span>
+                  <strong><span id="productionPlanJobCount">0 <em>건</em></span> · <span id="productionPlanTargetQuantity">0 <em>ea</em></span></strong>
+                </div>
+                <span class="pp-kpi-badge">전체</span>
+              </button>
+              <button class="pp-kpi-card" type="button" data-pp-kpi="staff">
+                <div class="pp-kpi-card-copy">
+                  <span>투입 인원 (정원)</span>
+                  <strong id="productionPlanHeadcount">0 <em>명</em></strong>
+                </div>
+                <span class="pp-kpi-badge is-indigo">인력</span>
+              </button>
+              <button class="pp-kpi-card" type="button" data-pp-kpi="conflict">
+                <div class="pp-kpi-card-copy">
+                  <span>설비 · 작업자 충돌</span>
+                  <strong id="productionPlanConflictCount">충돌 없음</strong>
+                </div>
+                <span class="pp-kpi-badge is-danger" id="productionPlanConflictBadge">0건</span>
+              </button>
+              <button class="pp-kpi-card" type="button" data-pp-kpi="nostock">
+                <div class="pp-kpi-card-copy">
+                  <span>원재고 / 미입고</span>
+                  <strong id="productionPlanNoStockCount">전량 확보</strong>
+                </div>
+                <span class="pp-kpi-badge is-warn">입고연동</span>
+              </button>
+              <button class="pp-kpi-card" type="button" data-pp-kpi="actual">
+                <div class="pp-kpi-card-copy">
+                  <span>금일 누적 실적</span>
+                  <strong id="productionPlanActualSummary" class="is-mint">0 <em>ea</em></strong>
+                </div>
+                <span class="pp-kpi-badge is-mint">진행률</span>
+              </button>
             </div>
 
             <div class="production-plan-panel" id="productionPlanTablePanel">
               <div class="production-plan-section-heading">
                 <div>
                   <h2 id="productionPlanTitle">일일 생산계획표</h2>
+                  <span class="pp-table-sub">작업자 정원: 실크 2명(인쇄·포장) · 박 1명 · 자동 3명(메인 1 + 서브 2)</span>
                 </div>
                 <button class="production-plan-button secondary" type="button" id="addProductionPlanButton">
                   <i class="ti ti-plus" aria-hidden="true"></i>
-                  생산계획 추가
+                  작업 행 추가
                 </button>
-
               </div>
               <div class="production-plan-table-wrap">
                 <table class="production-plan-table">
+                  <colgroup>
+                    <col style="width:2.5%" />
+                    <col style="width:14.5%" />
+                    <col style="width:19%" />
+                    <col style="width:13.5%" />
+                    <col style="width:10%" />
+                    <col style="width:18%" />
+                    <col style="width:10.5%" />
+                    <col style="width:12%" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th>인쇄 유형</th>
-                      <th>기계 번호</th>
-                      <th>업체</th>
-                      <th>제품명</th>
-                      <th>발주량</th>
-                      <th>납기</th>
-                      <th>하루 목표 생산량</th>
-                      <th>작업자</th>
-                      <th>작업시간</th>
-                      <th>특이사항</th>
+                      <th></th>
+                      <th>인쇄 · 설비 · 시간당</th>
+                      <th>업체 · 제품 · 발주 · 납기</th>
+                      <th>발주 진행 · 원재고(입고)</th>
+                      <th style="text-align:right">목표 · 시간 · LOSS</th>
+                      <th>작업자 (실크2 · 박1 · 자동3)</th>
+                      <th style="text-align:right">금일 실적 · 근무</th>
+                      <th>특이사항 · 작업</th>
                     </tr>
                   </thead>
                   <tbody id="productionPlanTableBody"></tbody>
                 </table>
               </div>
-              <p class="production-plan-status" id="productionPlanStatus" role="status"></p>
+              <div class="pp-table-footer">
+                <p class="production-plan-status" id="productionPlanStatus" role="status" style="margin:0"></p>
+                <span id="productionPlanFooterMeta"></span>
+              </div>
+            </div>
+
+            <div class="pp-week-panel" id="productionPlanWeekPanel" hidden>
+              <div class="production-plan-section-heading">
+                <div>
+                  <h2 id="productionPlanWeekTitle">주간 설비별 배정 타임라인</h2>
+                  <span class="pp-table-sub">날짜를 클릭하면 해당 날짜의 일간 생산계획표로 바로 이동합니다.</span>
+                </div>
+              </div>
+              <div class="production-plan-table-wrap">
+                <table class="pp-week-table">
+                  <thead id="productionPlanWeekHead"></thead>
+                  <tbody id="productionPlanWeekBody"></tbody>
+                </table>
+              </div>
             </div>
 
           </section>
@@ -3321,6 +3398,30 @@
       </section>
     </div>
 
+    <div class="pp-drawer-backdrop" id="productionPlanQueueBackdrop" hidden>
+      <aside class="pp-drawer-panel" id="productionPlanQueueDrawer" role="dialog" aria-modal="true" aria-labelledby="productionPlanQueueTitle">
+        <header class="pp-drawer-header">
+          <div style="min-width:0;flex:1">
+            <h2 id="productionPlanQueueTitle">배정 대기 발주</h2>
+            <p class="pp-drawer-subtitle">발주·입고 재고와 실시간 연동 · 납기 지연/임박순 정렬</p>
+          </div>
+          <button class="modal-close" type="button" id="closeProductionPlanQueueButton" aria-label="대기 발주 닫기">
+            <i class="ti ti-x" aria-hidden="true"></i>
+          </button>
+        </header>
+        <div style="padding:0.65rem 1rem;border-bottom:1px solid #edf2f8;background:#f8fafd">
+          <label class="pp-queue-search-wrap" style="display:block;position:relative;width:100%">
+            <i class="ti ti-search" aria-hidden="true" style="position:absolute;left:0.68rem;top:50%;transform:translateY(-50%);color:#64748b;pointer-events:none;font-size:0.9rem"></i>
+            <input id="productionPlanQueueSearch" type="search" placeholder="제품명, 거래처명, 발주명 검색" style="width:100%;height:2.1rem;padding:0 0.65rem 0 2rem;border:1px solid #cbd5e1;border-radius:7px;background:#ffffff;font-size:0.78rem;color:#0f172a" />
+          </label>
+        </div>
+        <div class="pp-drawer-body" id="productionPlanQueueList"></div>
+        <footer class="pp-drawer-footer">
+          <span>배정 시 실크 2명 · 박 1명 · 자동 3명(메인1+서브2)이 자동 구성됩니다.</span>
+        </footer>
+      </aside>
+    </div>
+
     <div class="modal-backdrop" id="inventoryAttentionModal" hidden>
       <section class="product-modal inventory-attention-modal" role="dialog" aria-modal="true" aria-labelledby="inventoryAttentionTitle">
         <header class="modal-header">
@@ -3550,6 +3651,6 @@
     <script src="./sort-u317.js?v=20261214-u317-r1"></script>
     <script src="./floor-plan-3d.js?v=20261221-fp-r40-name-visibility"></script>
     <script src="./floor-plan.js?v=20261221-fp-r40-name-visibility"></script>
-    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c"></script>
+    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c-pp-redesign-v2"></script>
   </body>
 </html>
