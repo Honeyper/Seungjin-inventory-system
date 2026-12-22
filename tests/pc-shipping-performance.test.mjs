@@ -48,10 +48,10 @@ test("박스별 결산의 제품 트레이 조회는 박스 수와 무관하게 
 
 test("출고 목록은 작은 사진만 지연 로드하고 확대용 원본 주소와 대체 아이콘을 유지한다", () => {
   const app = loadFunctions(adminSource, [
-    "renderShippingProductThumb", "shippingThumbnailUrl", "normalizeInboundSummaryProductImageUrl",
+    "renderListProductThumb", "shippingThumbnailUrl", "normalizeInboundSummaryProductImageUrl",
     "getProductImageUrls", "normalizeProductImageUrls", "escapeAttribute", "escapeHtml"
   ], { MAX_PRODUCT_IMAGE_COUNT: 10 });
-  const thumb = app.renderShippingProductThumb({
+  const thumb = app.renderListProductThumb({
     productName: '테스트 "용기"',
     productImageUrls: ["https://drive.google.com/file/d/%ZZ/view", "https://drive.google.com/file/d/abc/view", "https://example.com/back.png"]
   });
@@ -61,7 +61,7 @@ test("출고 목록은 작은 사진만 지연 로드하고 확대용 원본 주
   assert.match(thumb, /loading="lazy"/);
   assert.match(thumb, /&quot;용기&quot;/);
   assert.equal(thumb.match(/<img /g).length, 1);
-  const empty = app.renderShippingProductThumb({});
+  const empty = app.renderListProductThumb({});
   assert.match(empty, /ti-package/);
   assert.doesNotMatch(empty, /<button|<img/);
 });
@@ -79,7 +79,7 @@ function renderRuntime(rows) {
     updateShippingSummaryCards: boxes => assert.equal(boxes, boxItems),
     updateShippingSettlementSummary: (source, boxes) => { assert.equal(source, rows); assert.equal(boxes, boxItems); },
     renderShippingFilterOptions() {}, renderShippingPagination() {},
-    renderShippingProductThumb: () => "",
+    renderListProductThumb: () => "",
     getShippingWorkflowActiveBoxes: () => [], getShippedShippingBoxes: () => [],
     parseShippingSettlementNumber: value => Number(value) || 0,
     escapeHtml: value => value || "", escapeAttribute: value => value || "",

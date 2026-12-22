@@ -104,6 +104,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"입고 목록 제품 사진", items:[
+    "제품명 왼쪽에 등록된 제품 사진을 표시합니다. 사진을 누르면 확대해서 보고 여러 장을 넘겨볼 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"입고 목록 QR 버튼 복원", items:[
     "입고 목록의 QR 생성과 QR 보기 버튼을 기존 크기로 복원하고 QR 아이콘과 전체 문구를 다시 표시합니다."
   ] },
@@ -2588,24 +2591,30 @@ shippingInspectionBoxList?.addEventListener("change", () => {
 shippingCompletionBoxList?.addEventListener("change", () => {
   syncShippingCompletionBoxState();
 });
-shippingTable?.addEventListener("error", (event) => {
-  const button = event.target.closest(".shipping-product-thumb button");
+function handleListPhotoError(event) {
+  const button = event.target.closest("[data-list-images]");
   if (!button) return;
-  const remaining = JSON.parse(button.dataset.shippingImages).slice(1);
+  const remaining = JSON.parse(button.dataset.listImages).slice(1);
   if (!remaining.length) {
     button.remove();
     return;
   }
-  button.dataset.shippingImages = JSON.stringify(remaining);
+  button.dataset.listImages = JSON.stringify(remaining);
   event.target.src = shippingThumbnailUrl(remaining[0]);
-}, true);
+}
 
+function openListPhoto(event) {
+  const photo = event.target.closest("[data-list-images]");
+  if (!photo) return false;
+  openProductImageGallery(JSON.parse(photo.dataset.listImages), photo.dataset.photoName);
+  return true;
+}
+
+inboundTableBody?.addEventListener("error", handleListPhotoError, true);
+inboundTableBody?.addEventListener("click", openListPhoto);
+shippingTable?.addEventListener("error", handleListPhotoError, true);
 shippingTable?.addEventListener("click", (event) => {
-  const photo = event.target.closest("[data-shipping-images]");
-  if (photo) {
-    openProductImageGallery(JSON.parse(photo.dataset.shippingImages), photo.closest("tr").dataset.productName);
-    return;
-  }
+  if (openListPhoto(event)) return;
   const menuButton = event.target.closest("[data-shipping-menu-actions]");
   if (menuButton) {
     event.stopPropagation();
@@ -8197,19 +8206,19 @@ function shippingThumbnailUrl(url) {
     : url;
 }
 
-function renderShippingProductThumb(item) {
+function renderListProductThumb(item, imageSource = item) {
   const urls = [];
-  for (const url of getProductImageUrls(item)) {
+  for (const url of getProductImageUrls(imageSource)) {
     try {
       urls.push(normalizeInboundSummaryProductImageUrl(url));
     } catch (error) {
-      // Skip a malformed Drive ID without losing the rest of the shipping list.
+      // Skip a malformed Drive ID without losing the rest of the list.
       if (!(error instanceof URIError)) throw error;
     }
   }
-  return `<span class="shipping-product-thumb">
+  return `<span class="list-product-thumb">
     <i class="ti ti-package" aria-hidden="true"></i>
-    ${urls.length ? `<button type="button" data-shipping-images="${escapeAttribute(JSON.stringify(urls))}"
+    ${urls.length ? `<button type="button" data-photo-name="${escapeAttribute(item.productName || "제품")}" data-list-images="${escapeAttribute(JSON.stringify(urls))}"
       aria-label="${escapeAttribute(item.productName || "제품")} 사진 크게 보기">
       <img src="${escapeAttribute(shippingThumbnailUrl(urls[0]))}" alt="" loading="lazy" decoding="async" />
     </button>` : ""}
@@ -8301,7 +8310,7 @@ function renderShippingTable(message = "") {
         <td><strong>${escapeHtml(item.managementId)}</strong></td>
         <td>${escapeHtml(item.clientName || "-")}</td>
         <td><div class="shipping-product">
-          ${renderShippingProductThumb(item)}
+          ${renderListProductThumb(item)}
           <span data-inbound="${item.inboundTotalQuantity ? `최초 입고 ${formatNumber(parseShippingSettlementNumber(item.inboundTotalQuantity))}개` : ""}">${escapeHtml(item.productName || "-")}${item.shippedShippingBoxes?.some(box => box.shippingAllocations?.length) ? `<small class="common-shipping-result">${escapeHtml(window.SeungjinCommonShipping.summary(item.shippedShippingBoxes))}</small>` : ""}</span>
         </div></td>
         <td>${escapeHtml(item.batch || "-")}</td>
@@ -10519,6 +10528,10 @@ function inboundListAmount(value, unit = "") {
 }
 
 function renderInboundListRow(item) {
+  const code = String(item.productId || item.productCode || "").trim();
+  const product = code
+    ? state.products.find(p => p.productId === code || p.productCode === code)
+    : findMasterProductForRegisteredRow(item);
   const text = value => escapeHtml(normalizeDisplayValue(value));
   const date = normalizeDisplayValue(item.inboundDate).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
   const time = normalizeDisplayValue(item.inboundTime);
@@ -10529,7 +10542,10 @@ function renderInboundListRow(item) {
     <tr>
       <td><div class="inbound-qr-select-cell"><input type="checkbox" data-inbound-qr-select="${escapeAttribute(getInboundQrSelectionKey(item))}" aria-label="${escapeAttribute(item.productName)} ${escapeAttribute(item.managementId)} QR 인쇄 선택" ${state.inboundQrSelection.has(getInboundQrSelectionKey(item)) ? "checked" : ""}>${renderQrActionButton(item, "inbound")}</div></td>
       <td>${escapeHtml(date)}<small>${text(registered)}</small></td>
-      <td><strong>${text(item.productName)}</strong><small>${text(item.clientName)}</small></td>
+      <td><div class="in-product">
+        ${renderListProductThumb(item, product || item)}
+        <div><strong>${text(item.productName)}</strong><small>${text(item.clientName)}</small></div>
+      </div></td>
       <td>${text(item.purchaseOrderRound)}<small>${text(item.batch)}</small></td>
       <td>${text(item.inboundType)}<small>${text(item.process)}</small></td>
       <td><div class="in-packing">
