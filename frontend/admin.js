@@ -101,6 +101,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"입고 목록 한 화면 보기", items:[
+    "제품명과 거래처, 발주명과 차수 등 관련 정보를 두 줄로 묶었습니다. 박스 구성은 500ea × 24box + 120ea 형식으로 표시하며 제목에서 박스당 수량, 완박스 수, 잔량을 선택해 정렬할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"거래처 YNJ 추가", items:[
     "제품 등록·복사·수정 시 거래처 목록에서 YNJ를 선택할 수 있습니다."
   ] },
@@ -1431,6 +1434,7 @@ const saveExistingStockButton = document.querySelector("#saveExistingStockButton
 const existingStockProductSearchButton = document.querySelector("#existingStockProductSearchButton");
 const existingStockCreateProductButton = document.querySelector("#existingStockCreateProductButton");
 const inboundSortButtons = document.querySelectorAll("[data-inbound-sort]");
+const inboundPackingSort = document.querySelector("#inboundPackingSort");
 const inboundNumberInputs = [
   ["#inboundBoxQty", "#calcBoxQty"],
   ["#inboundBoxCount", "#calcBoxCount"],
@@ -2123,8 +2127,12 @@ inboundRemainderList?.addEventListener("click", (event) => {
 
 inboundSortButtons.forEach((button) => {
   button.addEventListener("click", () => {
-    sortInboundRows(Number(button.dataset.inboundSort), button);
+    sortInboundRows(Number(button.dataset.inboundSort));
   });
+});
+inboundPackingSort?.addEventListener("change", () => {
+  const [column, direction] = inboundPackingSort.value.split(":");
+  sortInboundRows(Number(column), direction);
 });
 
 inboundDefectReasonButton?.addEventListener("click", () => {
@@ -9531,7 +9539,7 @@ function renderQrActionButton(item, context) {
         <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" />
         <path d="M14 14h2v2h-2zM18 14h2v6h-2zM14 18h2v2h-2z" />
       </svg>
-      <span>${label}</span>
+      <span>${context === "inbound" ? (isGenerated ? "보기" : "생성") : label}</span>
     </button>
   `;
 }
@@ -9562,6 +9570,44 @@ function renderInboundRowActionButton(item, label = "입고 관리") {
   `;
 }
 
+// Both gateways can send preformatted quantities. Keep missing values distinct from zero.
+function inboundListAmount(value, unit = "") {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "-" || raw === "—") return "—";
+  const digits = raw.replace(/\s*(ea|box|박스|개)$/i, "").replaceAll(",", "");
+  if (!/^\d+$/.test(digits)) return escapeHtml(raw);
+  const amount = formatNumber(digits);
+  if (unit === "박스") return `${amount}박스`;
+  return unit ? `${amount}<span class="in-unit">${unit}</span>` : amount;
+}
+
+function renderInboundListRow(item) {
+  const text = value => escapeHtml(normalizeDisplayValue(value));
+  const date = normalizeDisplayValue(item.inboundDate).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
+  const time = normalizeDisplayValue(item.inboundTime);
+  const registered = [time, normalizeDisplayValue(item.registrant)].filter(value => value !== "-").join(" · ");
+  const boxes = inboundListAmount(item.boxTotalCount, "박스");
+  const defects = parseShippingSettlementNumber(item.defectQuantity);
+  return `
+    <tr>
+      <td><div class="inbound-qr-select-cell"><input type="checkbox" data-inbound-qr-select="${escapeAttribute(getInboundQrSelectionKey(item))}" aria-label="${escapeAttribute(item.productName)} ${escapeAttribute(item.managementId)} QR 인쇄 선택" ${state.inboundQrSelection.has(getInboundQrSelectionKey(item)) ? "checked" : ""}>${renderQrActionButton(item, "inbound")}</div></td>
+      <td>${escapeHtml(date)}<small>${text(registered)}</small></td>
+      <td><strong>${text(item.productName)}</strong><small>${text(item.clientName)}</small></td>
+      <td>${text(item.purchaseOrderRound)}<small>${text(item.batch)}</small></td>
+      <td>${text(item.inboundType)}<small>${text(item.process)}</small></td>
+      <td><div class="in-packing">
+        <span>${inboundListAmount(item.boxQuantity, "ea")}</span>
+        <span>× ${inboundListAmount(item.inboundBoxCount, "box")}</span>
+        <span>+ ${inboundListAmount(item.remainQuantity, "ea")}</span>
+      </div></td>
+      <td><strong>${inboundListAmount(item.inboundTotalQuantity)}</strong><small>${boxes}</small></td>
+      <td>${inboundListAmount(item.inspectionQuantity)}</td>
+      <td${defects > 0 ? ' class="in-has-defect"' : ""}>${inboundListAmount(item.defectQuantity)}<small>${text(item.defectRate)}</small></td>
+      <td>${renderInboundRowActionButton(item)}</td>
+    </tr>
+  `;
+}
+
 function renderTodayInbounds(message = "") {
   if (!inboundTableBody || !inboundCountLabel) {
     return;
@@ -9583,40 +9629,17 @@ function renderTodayInbounds(message = "") {
   if (!sourceCount) {
     inboundTableBody.innerHTML = `
       <tr>
-        <td colspan="18" class="empty-cell">${escapeHtml(message || "입고 내역이 없습니다.")}</td>
+        <td colspan="10" class="empty-cell">${escapeHtml(message || "입고 내역이 없습니다.")}</td>
       </tr>
     `;
   } else if (!inbounds.length) {
     inboundTableBody.innerHTML = `
       <tr>
-        <td colspan="18" class="empty-cell">검색 결과가 없습니다.</td>
+        <td colspan="10" class="empty-cell">검색 결과가 없습니다.</td>
       </tr>
     `;
   } else {
-    inboundTableBody.innerHTML = visibleInbounds.map((item) => `
-      <tr>
-        <td><div class="inbound-qr-select-cell"><input type="checkbox" data-inbound-qr-select="${escapeAttribute(getInboundQrSelectionKey(item))}" aria-label="${escapeAttribute(item.productName)} ${escapeAttribute(item.managementId)} QR 인쇄 선택" ${state.inboundQrSelection.has(getInboundQrSelectionKey(item)) ? "checked" : ""}>${renderQrActionButton(item, "inbound")}</div></td>
-        <td>${escapeHtml(formatInboundDateTime(item.inboundDate, item.inboundTime))}</td>
-        <td>${escapeHtml(item.clientName)}</td>
-        <td>${escapeHtml(item.inboundType)}</td>
-        <td>${renderTableProductName(item.productName)}</td>
-        <td>${escapeHtml(item.batch)}</td>
-        <td>${escapeHtml(item.purchaseOrderRound || "-")}</td>
-        <td>${escapeHtml(item.process)}</td>
-        <td>${escapeHtml(item.boxQuantity)}</td>
-        <td>${escapeHtml(item.inboundBoxCount)}</td>
-        <td>${escapeHtml(item.remainQuantity)}</td>
-        <td>${escapeHtml(item.inboundTotalQuantity)}</td>
-        <td>${escapeHtml(item.boxTotalCount)}</td>
-        <td>${escapeHtml(item.inspectionQuantity)}</td>
-        <td>${escapeHtml(item.defectQuantity)}</td>
-        <td>${escapeHtml(item.defectRate)}</td>
-        <td>${escapeHtml(item.registrant)}</td>
-        <td>
-          ${renderInboundRowActionButton(item)}
-        </td>
-      </tr>
-    `).join("");
+    inboundTableBody.innerHTML = visibleInbounds.map(renderInboundListRow).join("");
   }
 
   inboundTableBody.querySelectorAll("[data-inbound-qr-select]").forEach((input) => {
@@ -9645,10 +9668,7 @@ function renderTodayInbounds(message = "") {
     ? `검색 ${inbounds.length.toLocaleString("ko-KR")}건 / 전체 ${sourceCount.toLocaleString("ko-KR")}건`
     : `전체 ${sourceCount.toLocaleString("ko-KR")}건`;
 
-  updateInboundSortButtons(
-    document.querySelector(`[data-inbound-sort="${state.inboundSort.column}"]`),
-    state.inboundSort.direction
-  );
+  updateInboundSortButtons();
   renderInboundPagination(pageCount);
   scheduleTableProductNameFit();
 }
@@ -9674,41 +9694,33 @@ function renderInboundPagination(pageCount) {
   });
 }
 
-function formatInboundDateTime(date, time) {
-  const dateText = normalizeDisplayValue(date);
-  const timeText = normalizeDisplayValue(time);
-  return timeText === "-" ? dateText : `${dateText} ${timeText}`;
-}
-
-function sortInboundRows(columnIndex, activeButton) {
-  if (!activeButton || Number.isNaN(columnIndex)) {
-    return;
-  }
-
-  const direction = state.inboundSort.column === columnIndex && state.inboundSort.direction === "asc"
-    ? "desc"
-    : "asc";
-  state.inboundSort = { column: columnIndex, direction };
+function sortInboundRows(column, direction) {
+  const repeatAsc = state.inboundSort.column === column && state.inboundSort.direction === "asc";
+  state.inboundSort = { column, direction: direction || (repeatAsc ? "desc" : "asc") };
   state.inboundPage = 1;
   renderTodayInbounds();
 }
 
-function updateInboundSortButtons(activeButton, direction) {
+function updateInboundSortButtons() {
+  const { column, direction } = state.inboundSort;
+  const order = direction === "asc" ? "ascending" : "descending";
+  let activeHeader;
   inboundSortButtons.forEach((button) => {
-    const isActive = button === activeButton;
+    const active = Number(button.dataset.inboundSort) === column;
     const th = button.closest("th");
-    const label = button.textContent.trim();
-
-    button.dataset.direction = isActive ? direction : "";
-    button.setAttribute(
-      "aria-label",
-      isActive ? `${label} ${direction === "asc" ? "오름차순" : "내림차순"} 정렬` : `${label} 정렬`
-    );
-
-    if (th) {
-      th.setAttribute("aria-sort", isActive ? (direction === "asc" ? "ascending" : "descending") : "none");
-    }
+    th.setAttribute("aria-sort", "none");
+    if (active) activeHeader = th;
+    button.dataset.direction = active ? direction : "";
+    const suffix = active ? (direction === "asc" ? " 오름차순" : " 내림차순") : "";
+    button.setAttribute("aria-label", `${button.textContent.trim()}${suffix} 정렬`);
   });
+  // Each pair of sort controls shares one column header.
+  activeHeader?.setAttribute("aria-sort", order);
+  if (inboundPackingSort) {
+    const packing = column >= 8 && column <= 10;
+    inboundPackingSort.value = packing ? `${column}:${direction}` : "";
+    inboundPackingSort.closest("th").setAttribute("aria-sort", packing ? order : "none");
+  }
 }
 
 function renderInboundFilePreview({ input, preview, tile, key, badge = null, clearButton = null }) {

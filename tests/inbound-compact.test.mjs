@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { adminSource, loadFunctions } from "./helpers/frontend-runtime.mjs";
+
+const ui = loadFunctions(adminSource, [
+  "renderInboundListRow", "inboundListAmount", "formatNumber", "normalizeDisplayValue",
+  "parseShippingSettlementNumber", "renderQrActionButton", "isQrGeneratedForItem",
+  "getInboundQrSelectionKey", "renderInboundRowActionButton", "escapeAttribute", "escapeHtml"
+], { state: { inboundQrSelection: new Set() } });
+
+test("입고 목록 10열에서 수량과 박스 구성, QR과 관리 대상이 일치한다", () => {
+  const row = ui.renderInboundListRow({
+    managementId: "IN-1", productId: "YNJ-0012", productName: "A <B>", clientName: "YNJ",
+    inboundDate: "2026-12-22", inboundTime: "10:25", registrant: "등록자", inboundType: "이관",
+    batch: "2차", purchaseOrderRound: "본생산", process: "박 인쇄",
+    boxQuantity: "500 ea", inboundBoxCount: "24 box", remainQuantity: "120ea",
+    inboundTotalQuantity: "12,120 ea", boxTotalCount: "25 box", inspectionQuantity: 12120,
+    defectQuantity: "12 ea", defectRate: "0.10%"
+  });
+  const cells = Array.from(row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g), m => m[1]);
+  assert.equal(cells.length, 10);
+  assert.match(cells[0], /data-qr-inbound="IN-1"/);
+  assert.match(cells[9], /data-inbound-record="IN-1" data-inbound-product="YNJ-0012"/);
+  assert.deepEqual(cells.slice(1, 9).map(cell => cell.replace(/<[^>]+>/g, " ").replace(/\s+/g, "")), [
+    "2026.12.2210:25·등록자", "A&lt;B&gt;YNJ", "본생산2차", "이관박인쇄",
+    "500ea×24box+120ea", "12,12025박스", "12,120", "120.10%"
+  ]);
+});
+
+test("0과 미입력 수량을 구분하고 단위나 HTML을 중복 삽입하지 않는다", () => {
+  for (const value of [0, "0 ea", "0개"]) assert.equal(ui.inboundListAmount(value, "ea").replace(/<[^>]+>/g, ""), "0ea");
+  for (const value of [null, undefined, "", "-"]) assert.equal(ui.inboundListAmount(value, "box"), "—");
+  assert.equal(ui.inboundListAmount("1,200 BOX", "박스"), "1,200박스");
+  assert.equal(ui.inboundListAmount("<img>"), "&lt;img&gt;");
+});
+
+test("묶은 입고 열에 16가지 정렬 기준이 모두 남아 있다", () => {
+  const html = readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
+  const head = html.split('class="product-table inbound-table">')[1].split("</thead>")[0];
+  assert.equal(head.match(/<th\b/g).length, 10);
+  const keys = Array.from(head.matchAll(/data-inbound-sort="(\d+)"/g), m => Number(m[1]));
+  for (const key of [8, 9, 10]) {
+    for (const dir of ["asc", "desc"]) assert.ok(head.includes(`value="${key}:${dir}"`));
+    keys.push(key);
+  }
+  assert.deepEqual(keys.sort((a,b) => a-b), Array.from({length: 16}, (_,i) => i+1));
+});
