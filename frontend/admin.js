@@ -101,6 +101,10 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"보관 장소별 재고 그래프 개선", items:[
+    "박스 수와 총수량별로 가장 많이 보관된 장소의 비중과 수량을 크게 표시합니다.",
+    "장소별 막대에 마우스를 올리거나 키보드로 이동하면 비율 대신 실제 박스 수와 수량을 확인할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"재고 목록 정리", items:[
     "입고·출고 목록과 같은 크기의 제품 사진을 추가하고 제품명 아래에 거래처, 재고 수량 아래에 박스 수를 표시합니다.",
     "여러 곳에 나뉜 재고는 위치별 수량을 표시하며 보류 수량도 바로 확인할 수 있습니다. 기존 열의 정렬 기능은 제목 옆 화살표에서 사용할 수 있습니다."
@@ -12162,11 +12166,6 @@ function renderInventoryBars(container, stats, unit) {
     return;
   }
 
-  if (!stats.length) {
-    container.innerHTML = '<div class="empty-cell">집계할 재고 데이터가 없습니다.</div>';
-    return;
-  }
-
   const hasOther = stats.length > 8;
   const topLimit = hasOther ? 7 : 8;
   const topStats = stats.slice(0, topLimit);
@@ -12174,52 +12173,43 @@ function renderInventoryBars(container, stats, unit) {
   const displayStats = otherValue > 0
     ? [...topStats, { label: "기타", value: otherValue, muted: true }]
     : topStats;
-  const maxValue = Math.max(...displayStats.map((item) => Number(item.value || 0)), 1);
-  const axisMax = getNiceInventoryAxisMax(maxValue);
-  const axisValues = Array.from({ length: 5 }, (_, index) => Math.round((axisMax / 4) * index));
+  const total = displayStats.reduce((sum, item) => sum + Number(item.value || 0), 0);
+  if (!total) {
+    container.innerHTML = '<div class="empty-cell">집계할 재고 데이터가 없습니다.</div>';
+    return;
+  }
 
-  const rowsMarkup = displayStats.map((item) => {
+  // The grouped remainder can be longer than the largest individual location.
+  const maxValue = Math.max(...displayStats.map(item => Number(item.value || 0)));
+  const share = value => {
+    const rounded = Math.round(value / total * 1000) / 10;
+    return value > 0 && !rounded ? "&lt;0.1%" : formatNumber(rounded) + "%";
+  };
+  const leading = topStats[0];
+  const rows = displayStats.map((item, index) => {
     const value = Number(item.value || 0);
-    const width = Math.max(4, Math.round((value / maxValue) * 100));
-    const className = item.muted ? "inventory-bar-row muted" : "inventory-bar-row";
-
+    const name = escapeHtml(item.label);
+    const count = `${formatNumber(value)} ${unit}`;
+    const percent = share(value);
     return `
-      <div class="${className}">
-        <span>${escapeHtml(item.label)}</span>
-        <i style="--value: ${width}%"></i>
-        <strong>${formatNumber(value)}${unit === "box" ? "" : ""}</strong>
-      </div>
-    `;
+      <li class="inventory-bar-row${item.muted ? " muted" : ""}" tabindex="0"
+          aria-label="${name} ${count}, ${percent}">
+        <span class="inventory-bar-name" title="${name}">${name}</span>
+        <span class="inventory-bar-track" aria-hidden="true">
+          <i style="width:${value / maxValue * 100}%; --order:${index}"></i>
+        </span>
+        <span class="inventory-bar-value" aria-hidden="true"><b>${percent}</b><em>${count}</em></span>
+      </li>`;
   }).join("");
 
   container.innerHTML = `
-    ${rowsMarkup}
-    <div class="inventory-bar-axis" aria-hidden="true">
-      ${axisValues.map((value) => `<span>${formatNumber(value)}</span>`).join("")}
+    <div class="inventory-bar-lead">
+      <span title="${escapeHtml(leading.label)}"><i class="ti ti-building-warehouse" aria-hidden="true"></i>${escapeHtml(leading.label)}</span>
+      <strong>${share(leading.value)}</strong>
+      <small>${formatNumber(leading.value)} ${unit}</small>
     </div>
+    <ul class="inventory-bar-list" aria-label="보관 장소별 ${unit === "box" ? "박스 수" : "수량"} 비중">${rows}</ul>
   `;
-}
-
-function getNiceInventoryAxisMax(value) {
-  const numericValue = Number(value || 0);
-
-  if (numericValue <= 0) {
-    return 4;
-  }
-
-  const magnitude = Math.pow(10, Math.floor(Math.log10(numericValue)));
-  const normalized = numericValue / magnitude;
-  const niceMultiplier = normalized <= 1
-    ? 1
-    : normalized <= 2
-      ? 2
-      : normalized <= 4
-        ? 4
-        : normalized <= 5
-          ? 5
-          : 10;
-
-  return niceMultiplier * magnitude;
 }
 
 function syncInventoryFilterState() {
