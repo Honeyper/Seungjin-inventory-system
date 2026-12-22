@@ -429,31 +429,67 @@
 }
 
 #productionPlanView .production-plan-table .production-plan-product-trigger {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.3rem;
-  width: auto;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: 100%;
   max-width: 100%;
-  min-height: 0;
-  padding: 0.12rem 0.36rem 0.12rem 0;
-  border: 1px solid transparent;
+  min-height: 1.85rem;
+  padding: 0.24rem 0.52rem;
+  border: 1px solid #d5dfec;
   border-radius: 6px;
-  background: transparent;
-  color: #082a62;
-  font-size: 0.8rem;
+  background: #ffffff;
+  color: #102042;
+  font-size: 0.78rem;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16, 32, 66, 0.04);
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 #productionPlanView .production-plan-table .production-plan-product-trigger > span {
+  flex: 1;
+  min-width: 0;
   text-align: left;
 }
 
-.production-plan-table .production-plan-product-trigger:hover {
-  border-color: #bfdbfe;
-  background: #eff6ff;
+#productionPlanView .production-plan-table .production-plan-product-trigger > i {
+  position: static;
+  right: auto;
+  flex: none;
+  font-size: 0.88rem;
+  color: #5b7297;
+  transition: color 0.14s ease;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger:hover,
+#productionPlanView .production-plan-table .production-plan-product-trigger:focus-visible {
+  border-color: #194ee9;
+  background: #f2f7ff;
+  box-shadow: 0 0 0 2px rgba(25, 78, 233, 0.12);
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger:hover > i {
+  color: #194ee9;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger.is-empty {
+  border: 1px dashed #60a5fa;
+  background: #f0f6ff;
+  color: #194ee9;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger.is-empty strong,
+#productionPlanView .production-plan-table .production-plan-product-trigger.is-empty > i {
+  color: #194ee9;
+}
+
+#productionPlanView .production-plan-table .production-plan-product-trigger.is-empty:hover {
+  border-style: solid;
+  border-color: #194ee9;
+  background: #e3efff;
 }
 
 .pp-prod-sub {

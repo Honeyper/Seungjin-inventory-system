@@ -5108,7 +5108,7 @@ function renderProductionPlanTable() {
           </div>
           <div class="pp-rate-line">
             <select class="pp-inline-select" data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${stageOptions.length < 2 ? "disabled" : ""}>
-              ${stageOptions.map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}
+              ${stageOptions.length ? stageOptions.map(option => `<option value="${option.stage}" ${option.stage === job.stage ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("") : `<option value="">공정 -</option>`}
             </select>
             <span>${job.hourlyRate ? `<b>${formatNumber(job.hourlyRate)}</b>/h` : "생산량 미등록"}</span>
           </div>
@@ -5117,7 +5117,7 @@ function renderProductionPlanTable() {
       <td class="production-plan-product">
         <div class="pp-prod-stack">
           <div class="pp-prod-head">
-            <button class="production-plan-product-trigger" type="button" data-plan-product-picker aria-label="${escapeAttribute(label)} 변경">
+            <button class="production-plan-product-trigger${!job.productId ? " is-empty" : ""}" type="button" data-plan-product-picker aria-label="${escapeAttribute(label)} 변경">
               <span><strong>${escapeHtml(order?.shippingProductName || baseLabel)}</strong>${order?.shippingProductName ? `<small class="plan-common-origin">공용: ${escapeHtml(baseLabel)}</small>` : ""}</span>
               <i class="ti ti-search" aria-hidden="true"></i>
             </button>
