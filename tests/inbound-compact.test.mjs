@@ -71,12 +71,12 @@ test("묶은 입고 열에 16가지 정렬 기준이 모두 남아 있다", () =
   assert.deepEqual(keys.sort((a,b) => a-b), Array.from({length: 16}, (_,i) => i+1));
 });
 
-test("입고 목록의 다섯 열은 기본 제목만 표시하고 보조 정렬에는 접근 가능한 이름을 둔다", () => {
+test("입고 목록의 여섯 열은 기본 제목만 표시하고 보조 정렬에는 접근 가능한 이름을 둔다", () => {
   const html = readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
   const groups = Array.from(html.matchAll(/<div class="in-sort-main">([\s\S]*?)<\/div>/g), m => m[1]);
   assert.deepEqual(groups.map(group => group.replace(/<[^>]+>/g, "").trim()),
-    ["입고일", "제품명", "입고 유형", "입고 수량", "불량 수량"]);
-  ["등록자", "거래처", "최종공정", "총 박스", "불량률"].forEach((name, i) => {
+    ["입고일", "제품명", "발주명", "입고 유형", "입고 수량", "불량 수량"]);
+  ["등록자", "거래처", "차수", "최종공정", "총 박스", "불량률"].forEach((name, i) => {
     assert.ok(groups[i].includes(`aria-label="${name} 정렬"`));
   });
 });

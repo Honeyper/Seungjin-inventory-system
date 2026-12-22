@@ -101,6 +101,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"입고 목록 발주명 열 제목 간소화", items:[
+    "열 제목에는 발주명만 표시합니다. 각 행의 차수는 그대로 확인할 수 있고 발주명 옆 화살표로 차수를 정렬할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"입고 목록 제품 사진", items:[
     "제품명 왼쪽에 등록된 제품 사진을 표시합니다. 사진을 누르면 확대해서 보고 여러 장을 넘겨볼 수 있습니다."
   ] },

@@ -11436,7 +11436,6 @@ small, em {
 .in-packing .in-unit { font-size: .75rem; color: #536787; font-weight: 500; }
 
 .inbound-table .in-sort-main,
-.inbound-table .in-sort-pair,
 .inbound-table .in-sort-stack {
   display: flex;
   align-items: center;
@@ -11457,7 +11456,6 @@ small, em {
 @media (hover: hover) {
   .inbound-table th:not(:hover, :focus-within) .in-sort-secondary[data-direction=""] { opacity: 0; }
 }
-.in-sort-pair button + button::before { content: "·"; color: #8898af; margin: 0 .28rem; }
 .inbound-table [data-inbound-sort],
 #inboundPackingSort {
   border: 0;
@@ -11502,8 +11500,6 @@ small, em {
   .in-col-packing { width: 10rem; }
   .in-col-total { width: 4.9rem; }
   .inbound-table .in-packing { gap: 0 .18rem; }
-  .inbound-table .in-sort-pair { flex-direction: column; align-items: flex-start; }
-  .in-sort-pair button + button::before { content: none; }
 }
 
 @media (max-width: 1080px) {
