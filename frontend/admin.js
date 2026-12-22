@@ -104,6 +104,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"재고 그래프 간격 및 정렬 개선", items:[
+    "최다 보관 장소의 비중과 수량을 원형 그래프 중앙에 배치했습니다. 그래프의 상하 여백을 줄이고 관리 필요 재고의 항목명과 건수를 한 줄에 정리했습니다."
+  ] },
   { date:"2026-12-22", title:"보관 장소별 재고 그래프 개선", items:[
     "박스 수와 총수량별로 가장 많이 보관된 장소의 비중과 수량을 크게 표시합니다.",
     "장소별 막대에 마우스를 올리거나 키보드로 이동하면 비율 대신 실제 박스 수와 수량을 확인할 수 있습니다."
@@ -13187,7 +13190,11 @@ function renderInventoryBars(container, stats, unit) {
 
   container.innerHTML = `
     <div class="inventory-bar-lead">
-      <span title="${escapeHtml(leading.label)}"><i class="ti ti-building-warehouse" aria-hidden="true"></i>${escapeHtml(leading.label)}</span>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" />
+        <circle cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="${leading.value / total * 100} 100" />
+      </svg>
+      <span title="${escapeHtml(leading.label)}">${escapeHtml(leading.label)}</span>
       <strong>${share(leading.value)}</strong>
       <small>${formatNumber(leading.value)} ${unit}</small>
     </div>

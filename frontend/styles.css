@@ -2746,22 +2746,32 @@ small, em {
 
 .inventory-chart-card,
 .inventory-attention-card {
-  min-height: 20.2rem;
-  padding: 1.1rem 1.15rem;
+  display: grid;
+  overflow: hidden;
 }
 
 .inventory-chart-card {
-  display: grid;
   grid-template-rows: auto 1fr;
   container-type: inline-size;
 }
 
-.inventory-card-title {
+.inventory-card-title,
+.inventory-attention-card > h2 {
   display: flex;
   align-items: center;
+  min-height: 2.875rem;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--dev-line, #e5ebf2);
+}
+
+.inventory-card-title {
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.85rem;
+}
+
+.inventory-card-title h2,
+.inventory-attention-card > h2 {
+  margin: 0;
 }
 
 .inventory-link-button {
@@ -2792,17 +2802,18 @@ small, em {
 /* Distribution layout inspired by Lucian UX/UI Prompt #446, MIT License (c) 2026 Seokwoooo
    https://lucianlabs.dev/uxui-prompt/#446 */
 .inventory-bars {
-  --bar-color: #f5a524;
+  --bar-color: #3477e8;
+  --bar-track: #ecf0f6;
   display: grid;
-  grid-template-columns: 29% minmax(0, 1fr);
+  grid-template-columns: minmax(0, 33%) minmax(0, 1fr);
   align-items: center;
-  gap: 4%;
-  min-height: 12.4rem;
+  column-gap: 2.5%;
+  margin: 0.65rem 1rem;
   font-variant-numeric: tabular-nums;
 }
 
 .inventory-bars.green-bars {
-  --bar-color: #10ae89;
+  --bar-color: #0ba58c;
 }
 
 .inventory-bars .empty-cell {
@@ -2810,11 +2821,32 @@ small, em {
 }
 
 .inventory-bar-lead {
+  position: relative;
   display: grid;
+  justify-self: center;
+  align-content: center;
+  text-align: center;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.33rem;
-  padding-left: 0.35rem;
+  width: min(100%, 10rem);
+  aspect-ratio: 1;
+  padding-inline: min(11%, 1.1rem);
+  gap: 0.18rem;
   color: var(--navy-dark);
+}
+
+.inventory-bar-lead svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--bar-track);
+  stroke-width: 5;
+  transform: rotate(-90deg);
+}
+
+.inventory-bar-lead circle:last-child {
+  stroke: var(--bar-color);
 }
 
 .inventory-bar-lead span,
@@ -2825,30 +2857,25 @@ small, em {
 }
 
 .inventory-bar-lead span {
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 600;
 }
 
-.inventory-bar-lead i {
-  margin-right: 0.28rem;
-  vertical-align: -0.2em;
-  color: var(--bar-color);
-}
-
 .inventory-bar-lead strong {
-  font-size: clamp(1.55rem, 8.1cqi, 2.75rem);
-  line-height: 1.14;
-  letter-spacing: -0.055em;
+  font-size: clamp(1.35rem, 5.8cqi, 1.95rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 
 .inventory-bar-lead small {
-  color: #566982;
-  font-size: 0.86rem;
+  color: #526681;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .inventory-bar-list {
   display: grid;
-  gap: 0.12rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2859,18 +2886,30 @@ small, em {
   grid-template-columns: 4.7rem minmax(0, 1fr) 4.95rem;
   gap: 0.45rem;
   align-items: center;
-  min-height: 1.54rem;
-  padding: 0 0.28rem;
+  min-height: 1.5rem;
+  padding: 0 0.25rem;
   color: #374864;
   font-size: 0.8rem;
   font-weight: 500;
   border-radius: 0.4rem;
 }
 
+@supports (grid-template-columns: subgrid) {
+  .inventory-bar-list {
+    grid-template-columns: 4.7rem minmax(0, 1fr) minmax(4.95rem, max-content);
+    column-gap: 0.45rem;
+  }
+
+  .inventory-bar-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+
 .inventory-bar-track {
-  height: 0.5rem;
+  height: 0.44rem;
   border-radius: 1rem;
-  background: #edf0f5;
+  background: var(--bar-track);
 }
 
 .inventory-bar-track i {
@@ -2912,7 +2951,8 @@ small, em {
 }
 
 .inventory-bar-row:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 1px solid #456ba5;
+  outline-offset: -1px;
 }
 
 .inventory-bar-row:is(:hover, :focus) em {
@@ -2939,60 +2979,69 @@ small, em {
   }
 }
 
-@container (max-width: 23rem) {
+@container (max-width: 24rem) {
   .inventory-bars {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.45rem;
-    align-content: center;
+    gap: 0.5rem;
+    margin-inline: 0.75rem;
   }
 
   .inventory-bar-lead {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    width: 100%;
+    aspect-ratio: auto;
+    grid-template-columns: minmax(0, auto) auto auto;
+    justify-content: center;
     align-items: center;
     gap: 0.5rem;
+    padding: 0;
+  }
+
+  .inventory-bar-lead svg {
+    display: none;
   }
 }
 
 .inventory-attention-card {
-  display: grid;
   grid-template-rows: auto repeat(4, minmax(0, 1fr));
-  gap: 0.68rem;
 }
 
 .attention-item {
   display: grid;
-  grid-template-columns: 2.55rem minmax(0, 1fr) 1rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 1rem;
   align-items: center;
-  gap: 0.72rem;
-  min-height: 0;
-  padding: 0.62rem 0.8rem;
-  color: var(--navy-dark);
+  gap: 0.6rem;
+  min-height: 2.9rem;
+  padding: 0.45rem 0.85rem;
+  color: #24476f;
   text-align: left;
   border: 0;
-  border-radius: 0.45rem;
-  background: linear-gradient(135deg, #f8faff, #eef3fa);
+  background: #fff;
   cursor: pointer;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
+}
+
+.attention-item + .attention-item {
+  border-top: 1px solid #edf1f6;
 }
 
 .attention-item:hover,
 .attention-item:focus-visible {
-  box-shadow: 0 0.85rem 1.6rem rgba(8, 42, 98, 0.09);
-  outline: 2px solid rgba(10, 102, 214, 0.16);
-  transform: translateY(-1px);
+  background: #f6f9fe;
+}
+
+.attention-item > span:not(.attention-icon) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }
 
 .attention-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.28rem;
-  height: 2.28rem;
-  border-radius: 0.5rem;
-  background: #fff;
+  width: 1.4rem;
+  height: 1.4rem;
 }
 
 .attention-icon img {
@@ -3018,7 +3067,7 @@ small, em {
 }
 
 .attention-item b {
-  margin-bottom: 0.14rem;
+  white-space: nowrap;
   color: #34435a;
   font-size: 0.84rem;
   font-weight: 500;
@@ -3026,7 +3075,8 @@ small, em {
 
 .attention-item strong {
   color: var(--navy-dark);
-  font-size: 1.24rem;
+  white-space: nowrap;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -3376,6 +3426,20 @@ small, em {
 
   .inventory-attention-card h2 {
     grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 951px) and (max-width: 1360px) {
+  .attention-item + .attention-item {
+    border-top: 0;
+    border-left: 1px solid #edf1f6;
+  }
+}
+
+@media (min-width: 951px) and (max-width: 1100px) {
+  .inventory-attention-card .attention-item {
+    padding-inline: 0.5rem;
+    gap: 0.35rem;
   }
 }
 
@@ -13274,21 +13338,6 @@ small, em {
     margin-bottom: 0.65rem;
   }
 
-  .inventory-chart-card,
-  .inventory-attention-card {
-    min-height: 16.5rem;
-    padding: 0.9rem;
-  }
-
-  .inventory-bars {
-    min-height: 9.3rem;
-  }
-
-  .attention-item {
-    border: 1px solid #e2e7ee;
-    background: #fafbfd;
-  }
-
   .inventory-list-totals {
     padding: 0.65rem 0.95rem;
     background: #f8fafc;
@@ -13923,45 +13972,6 @@ small, em {
     line-height: 1;
   }
 
-  .inventory-chart-card,
-  .inventory-attention-card {
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .inventory-card-title,
-  .inventory-attention-card > h2 {
-    min-height: 3.15rem;
-    margin: 0;
-    padding: 0.8rem 0.95rem;
-    border-bottom: 1px solid var(--dev-line);
-    background: #fff;
-  }
-
-  .inventory-bars {
-    margin: 0.8rem 0.95rem;
-  }
-
-  .inventory-attention-card {
-    gap: 0;
-  }
-
-  .inventory-attention-card .attention-item {
-    margin: 0.42rem 0.72rem 0;
-    border-radius: 0.42rem;
-    background: #fff;
-  }
-
-  .inventory-attention-card .attention-item:last-child {
-    margin-bottom: 0.65rem;
-  }
-
-  @media (max-width: 1360px) {
-    .inventory-attention-card .attention-item {
-      margin-bottom: 0.65rem;
-    }
-  }
-
   .inventory-filter-panel,
   .shipping-filter-panel {
     border: 0;
@@ -14325,18 +14335,6 @@ small, em {
   .inventory-summary-card.violet .inventory-stat-icon {
     color: #183968;
     background: transparent;
-  }
-
-  .attention-icon {
-    width: 2.2rem;
-    height: 2.2rem;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .inventory-attention-card .attention-item {
-    color: #24476f;
   }
 
   .inventory-attention-card .attention-item > svg {
