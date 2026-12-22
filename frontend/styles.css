@@ -11421,7 +11421,7 @@ small, em {
   word-break: keep-all;
 }
 .product-table.inbound-table th {
-  height: 3.4rem;
+  height: 2.9rem;
   padding-block: .25rem;
   font-size: .75rem;
   font-weight: 600;
@@ -11457,6 +11457,7 @@ small, em {
 .in-packing > span { white-space: nowrap; }
 .in-packing .in-unit { font-size: .75rem; color: #536787; font-weight: 500; }
 
+.inbound-table .in-sort-main,
 .inbound-table .in-sort-pair,
 .inbound-table .in-sort-stack {
   display: flex;
@@ -11464,7 +11465,20 @@ small, em {
   flex-wrap: wrap;
 }
 .inbound-table .in-sort-stack { flex-direction: column; align-items: flex-end; }
-.inbound-table th:nth-child(5) .in-sort-stack { align-items: flex-start; }
+.inbound-table th:nth-child(n+7) .in-sort-main { justify-content: flex-end; }
+.inbound-table th:nth-child(n+7) .in-sort-secondary { order: -1; }
+.inbound-table .in-sort-main { flex-wrap: nowrap; }
+.inbound-table button.in-sort-secondary {
+  width: 1.15rem;
+  font-size: .8rem;
+}
+.inbound-table .in-sort-secondary:not([data-direction="asc"], [data-direction="desc"])::after {
+  content: "⇅";
+  color: #72839b;
+}
+@media (hover: hover) {
+  .inbound-table th:not(:hover, :focus-within) .in-sort-secondary[data-direction=""] { opacity: 0; }
+}
 .in-sort-pair button + button::before { content: "·"; color: #8898af; margin: 0 .28rem; }
 .inbound-table [data-inbound-sort],
 #inboundPackingSort {

@@ -104,6 +104,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"입고 목록 열 제목 간소화", items:[
+    "입고일, 제품명, 입고 유형, 입고 수량, 불량 수량만 제목에 표시합니다. 각 항목의 보조 정보는 행에 그대로 표시하며 제목 옆 화살표로 정렬할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"입고 목록 한 화면 보기", items:[
     "제품명과 거래처, 발주명과 차수 등 관련 정보를 두 줄로 묶었습니다. 박스 구성은 500ea × 24box + 120ea 형식으로 표시하며 제목에서 박스당 수량, 완박스 수, 잔량을 선택해 정렬할 수 있습니다."
   ] },
@@ -10643,7 +10646,8 @@ function updateInboundSortButtons() {
     if (active) activeHeader = th;
     button.dataset.direction = active ? direction : "";
     const suffix = active ? (direction === "asc" ? " 오름차순" : " 내림차순") : "";
-    button.setAttribute("aria-label", `${button.textContent.trim()}${suffix} 정렬`);
+    const label = button.dataset.sortLabel || button.textContent.trim();
+    button.setAttribute("aria-label", `${label}${suffix} 정렬`);
   });
   // Each pair of sort controls shares one column header.
   activeHeader?.setAttribute("aria-sort", order);
