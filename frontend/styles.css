@@ -11376,7 +11376,7 @@ small, em {
   font-variant-numeric: tabular-nums;
   letter-spacing: -.018em;
 }
-.in-col-qr { width: 5.25rem; }
+.in-col-qr { width: 8.5rem; }
 .in-col-date { width: 7.25rem; }
 .in-col-order { width: 7.25rem; }
 .in-col-type { width: 5.3rem; }
@@ -11476,17 +11476,10 @@ small, em {
   justify-content: center;
   gap: .4rem;
 }
-.inbound-table .qr-action {
-  min-width: 0;
-  height: 1.8rem;
-  padding-inline: .45rem;
-  font-size: .75rem;
-}
-.inbound-table .qr-action svg { display: none; }
 
 @media (max-width: 1220px) {
   .product-table.inbound-table :is(th, td) { padding-inline: .25rem; }
-  .in-col-qr { width: 4.75rem; }
+  .in-col-qr { width: 8rem; }
   .in-col-date { width: 6.5rem; }
   .in-col-order { width: 6.1rem; }
   .in-col-type, .in-col-defect, .in-col-checked { width: 4.6rem; }

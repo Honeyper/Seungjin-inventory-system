@@ -101,6 +101,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"입고 목록 QR 버튼 복원", items:[
+    "입고 목록의 QR 생성과 QR 보기 버튼을 기존 크기로 복원하고 QR 아이콘과 전체 문구를 다시 표시합니다."
+  ] },
   { date:"2026-12-22", title:"입고 목록 열 제목 간소화", items:[
     "입고일, 제품명, 입고 유형, 입고 수량, 불량 수량만 제목에 표시합니다. 각 항목의 보조 정보는 행에 그대로 표시하며 제목 옆 화살표로 정렬할 수 있습니다."
   ] },
@@ -9542,7 +9545,7 @@ function renderQrActionButton(item, context) {
         <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" />
         <path d="M14 14h2v2h-2zM18 14h2v6h-2zM14 18h2v2h-2z" />
       </svg>
-      <span>${context === "inbound" ? (isGenerated ? "보기" : "생성") : label}</span>
+      <span>${label}</span>
     </button>
   `;
 }

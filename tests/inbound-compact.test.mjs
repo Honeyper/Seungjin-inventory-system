@@ -9,6 +9,15 @@ const ui = loadFunctions(adminSource, [
   "getInboundQrSelectionKey", "renderInboundRowActionButton", "escapeAttribute", "escapeHtml"
 ], { state: { inboundQrSelection: new Set() } });
 
+test("입고 목록 QR 버튼에 아이콘과 상태별 전체 문구를 표시한다", () => {
+  for (const [qrPrintStatus, label] of [["", "QR 생성"], ["QR 생성", "QR 보기"]]) {
+    const button = ui.renderQrActionButton({ qrPrintStatus }, "inbound");
+    assert.match(button, /<svg /);
+    assert.ok(button.includes(`<span>${label}</span>`));
+    assert.ok(button.includes(`aria-label="${label}"`));
+  }
+});
+
 test("입고 목록 10열에서 수량과 박스 구성, QR과 관리 대상이 일치한다", () => {
   const row = ui.renderInboundListRow({
     managementId: "IN-1", productId: "YNJ-0012", productName: "A <B>", clientName: "YNJ",
