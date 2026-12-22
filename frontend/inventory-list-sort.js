@@ -1,12 +1,9 @@
 (function (root) {
-  const columns = [
-    [1, 'inboundDate', '입고일'], [2, 'managementId', '관리ID'],
-    [3, 'clientName', '거래처명'], [4, 'productName', '제품명'],
-    [5, 'batch', '차수'], [6, 'purchaseOrderRound', '발주명'],
-    [7, 'finalProcess', '최종공정'], [8, 'currentBoxCount', '현재 박스 수'],
-    [9, 'currentTotalQuantity', '현재 총 수량 (EA)'], [10, 'storage', '보관 위치'],
-    [11, 'processStatus', '공정 상태'], [12, 'dueDate', '납기일']
-  ];
+  const labels = {
+    inboundDate: '입고일', managementId: '관리 ID', productName: '제품명', clientName: '거래처명',
+    purchaseOrderRound: '발주명', batch: '차수', currentTotalQuantity: '재고 수량', currentBoxCount: '박스 수',
+    storage: '보관 위치', processStatus: '공정 상태', finalProcess: '최종공정', dueDate: '납기일'
+  };
   const collator = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
   const numericKeys = new Set(['currentBoxCount', 'currentTotalQuantity']);
   const dateKeys = new Set(['inboundDate', 'dueDate']);
@@ -34,7 +31,7 @@
     return result || null;
   }
   function sort(rows, key = 'inboundDate', direction = 'desc') {
-    if (!columns.some(column => column[1] === key)) { key = 'inboundDate'; direction = 'desc'; }
+    if (!Object.hasOwn(labels, key)) { key = 'inboundDate'; direction = 'desc'; }
     return rows.map(row => ({ row, value: value(row, key) })).sort((a, b) => {
       let comparison = 0;
       if (a.value === null && b.value !== null) return 1;
@@ -53,30 +50,40 @@
     let key = 'inboundDate', direction = 'desc';
     const buttons = [];
     function refresh() {
+      headers.forEach(th => th.removeAttribute('aria-sort'));
       buttons.forEach(({button, arrow, field, label, th}) => {
         const active = field === key;
         const order = direction === 'asc' ? '오름차순' : '내림차순';
-        th.removeAttribute('aria-sort');
         button.classList.toggle('is-sorted', active);
-        arrow.textContent = active ? (direction === 'asc' ? '↑' : '↓') : '↕';
+        arrow.textContent = active ? (direction === 'asc' ? '↑' : '↓') : button.classList.contains('stock-secondary-sort') ? '⇅' : '';
         button.setAttribute('aria-label', `${label}, ${active ? order + ' 정렬 중, ' : ''}클릭하여 ${active && direction === 'asc' ? '내림차순' : '오름차순'} 정렬`);
         if (active) th.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
       });
-      const label = columns.find(column => column[1] === key)[2];
+      const label = labels[key];
       if (hint) hint.textContent = `${label} ${direction === 'asc' ? '오름차순' : '내림차순'} · 같은 값은 관리 ID순 · 열 제목을 클릭해 정렬하세요.`;
     }
-    columns.forEach(([index, field, label]) => {
-      const th = table.tHead.rows[0].cells[index];
-      if (!th) return;
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'inventory-column-sort-button';
-      button.append(document.createTextNode(label));
-      const arrow = document.createElement('span'); arrow.setAttribute('aria-hidden','true'); button.append(arrow);
-      button.addEventListener('click', () => {
-        direction = key === field && direction === 'asc' ? 'desc' : 'asc';
-        key = field; refresh(); onChange?.();
+    const headers = table.tHead.querySelectorAll('th[data-fields]');
+    headers.forEach(th => {
+      th.replaceChildren();
+      th.dataset.fields.split(' ').forEach((field, index) => {
+        const label = labels[field];
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'inventory-column-sort-button';
+        button.dataset.sortKey = field;
+        button.title = `${label} 정렬`;
+        if (index === 0) button.append(document.createTextNode(label));
+        else button.classList.add('stock-secondary-sort');
+        const arrow = document.createElement('span');
+        arrow.setAttribute('aria-hidden','true');
+        button.append(arrow);
+        button.addEventListener('click', () => {
+          direction = key === field && direction === 'asc' ? 'desc' : 'asc';
+          key = field; refresh(); onChange?.();
+        });
+        th.append(button);
+        buttons.push({button,arrow,field,label,th});
       });
-      th.replaceChildren(button); buttons.push({button,arrow,field,label,th});
     });
     refresh();
     return { sort: rows => sort(rows, key, direction) };

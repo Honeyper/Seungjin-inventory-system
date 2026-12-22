@@ -104,6 +104,10 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-22", title:"재고 목록 정리", items:[
+    "입고·출고 목록과 같은 크기의 제품 사진을 추가하고 제품명 아래에 거래처, 재고 수량 아래에 박스 수를 표시합니다.",
+    "여러 곳에 나뉜 재고는 위치별 수량을 표시하며 보류 수량도 바로 확인할 수 있습니다. 기존 열의 정렬 기능은 제목 옆 화살표에서 사용할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"공용용기 통합 입고와 가용 재고 표시", items:[
     "공용용기를 개별 발주에 연결하지 않고 입고한 경우 입고 수정창과 목록에 공용용기 통합 입고로 표시합니다.",
     "발주 목록에서 여러 발주가 함께 쓰는 공용 가용 재고를 직접 입고 실적과 구분하고, 가용 재고가 있는 발주는 미입고에서 제외합니다."
@@ -2623,6 +2627,8 @@ function openListPhoto(event) {
 
 inboundTableBody?.addEventListener("error", handleListPhotoError, true);
 inboundTableBody?.addEventListener("click", openListPhoto);
+inventoryTableBody?.addEventListener("error", handleListPhotoError, true);
+inventoryTableBody?.addEventListener("click", openListPhoto);
 shippingTable?.addEventListener("error", handleListPhotoError, true);
 shippingTable?.addEventListener("click", (event) => {
   if (openListPhoto(event)) return;
@@ -10538,11 +10544,22 @@ function inboundListAmount(value, unit = "") {
   return unit ? `${amount}<span class="in-unit">${unit}</span>` : amount;
 }
 
-function renderInboundListRow(item) {
+function listProductForRow(item) {
   const code = String(item.productId || item.productCode || "").trim();
-  const product = code
+  return code
     ? state.products.find(p => p.productId === code || p.productCode === code)
     : findMasterProductForRegisteredRow(item);
+}
+
+function renderListProductCell(item, product) {
+  return `<div class="in-product">
+    ${renderListProductThumb(item, product || item)}
+    <div><strong>${escapeHtml(normalizeDisplayValue(item.productName))}</strong><small>${escapeHtml(normalizeDisplayValue(item.clientName))}</small></div>
+  </div>`;
+}
+
+function renderInboundListRow(item) {
+  const product = listProductForRow(item);
   const text = value => escapeHtml(normalizeDisplayValue(value));
   const date = normalizeDisplayValue(item.inboundDate).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
   const time = normalizeDisplayValue(item.inboundTime);
@@ -10553,10 +10570,7 @@ function renderInboundListRow(item) {
     <tr>
       <td><div class="inbound-qr-select-cell"><input type="checkbox" data-inbound-qr-select="${escapeAttribute(getInboundQrSelectionKey(item))}" aria-label="${escapeAttribute(item.productName)} ${escapeAttribute(item.managementId)} QR 인쇄 선택" ${state.inboundQrSelection.has(getInboundQrSelectionKey(item)) ? "checked" : ""}>${renderQrActionButton(item, "inbound")}</div></td>
       <td>${escapeHtml(date)}<small>${text(registered)}</small></td>
-      <td><div class="in-product">
-        ${renderListProductThumb(item, product || item)}
-        <div><strong>${text(item.productName)}</strong><small>${text(item.clientName)}</small></div>
-      </div></td>
+      <td>${renderListProductCell(item, product)}</td>
       <td>${text(inboundOrderName(item, product))}<small>${text(item.batch)}</small></td>
       <td>${text(item.inboundType)}<small>${text(item.process)}</small></td>
       <td><div class="in-packing">
@@ -12264,7 +12278,7 @@ function renderInventoryLoading() {
 
   inventoryTableBody.innerHTML = `
     <tr>
-      <td colspan="14" class="empty-cell">재고 정보를 불러오는 중입니다.</td>
+      <td colspan="9" class="empty-cell">재고 정보를 불러오는 중입니다.</td>
     </tr>
   `;
 }
@@ -13434,11 +13448,11 @@ function renderInventoryListTotals(rows) {
       <strong>${formatNumber(stats.totalRows)}건</strong>
     </div>
     <div class="inventory-total-chip">
-      <span>현재 박스 수</span>
+      <span>현재 박스</span>
       <strong>${formatNumber(stats.totalBoxes)} box</strong>
     </div>
     <div class="inventory-total-chip">
-      <span>현재 총 수량</span>
+      <span>재고 수량</span>
       <strong>${formatNumber(stats.totalQuantity)} ea</strong>
     </div>
     <div class="inventory-total-chip">
@@ -13450,6 +13464,49 @@ function renderInventoryListTotals(rows) {
       <strong>${formatNumber(stats.productCount)}개</strong>
     </div>
   `;
+}
+
+function inventoryListLocations(item) {
+  const category = normalizeInventoryCategory(state.inventoryFilters.stock);
+  let groups = item.storageGroups || getInventoryStorageGroups(item);
+  if (INVENTORY_CATEGORY_FILTERS.includes(category)) {
+    const boxes = item.allShippingBoxes || item.activeShippingBoxes || [];
+    groups = getInventoryStorageGroups({ allShippingBoxes: boxes.filter(box =>
+      normalizeInventoryCategory(box.inventoryCategory) === category
+      && normalizeInventoryStockStatus(box.status) !== "출고완료") });
+  }
+  const selected = state.inventoryFilters.storage;
+  if (selected && groups.length > 1) {
+    groups = [...groups].sort((a, b) => Number(b.storage === selected) - Number(a.storage === selected));
+  }
+  const held = groups.reduce((total, group) => total + group.boxes.reduce((sum, box) =>
+    normalizeInventoryStockStatus(box.rawStatus || box.status) === "보류"
+      ? sum + parseShippingSettlementNumber(box.quantity) : sum, 0), 0);
+  const lines = groups.map(group => `<span class="stock-place"><span>${escapeHtml(group.storage)}</span>${groups.length > 1
+    ? `<span>${formatNumber(group.quantity)} ea</span>` : ""}</span>`);
+  const more = lines.length > 2
+    ? `<details><summary>외 ${lines.length - 2}곳</summary>${lines.slice(2).join("")}</details>` : "";
+  const locations = lines.length ? lines.slice(0, 2).join("") + more : escapeHtml(normalizeDisplayValue(item.storage));
+  return `<div class="stock-places">${locations}${held > 0 ? `<small class="stock-held">보류 ${formatNumber(held)} ea</small>` : ""}</div>`;
+}
+
+function renderInventoryListRow(item) {
+  const product = listProductForRow(item);
+  const text = value => escapeHtml(normalizeDisplayValue(value));
+  const round = normalizeEditableValue(inboundOrderName(item, product));
+  const batch = normalizeEditableValue(item.batch);
+  const date = normalizeDisplayValue(item.inboundDate).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
+  return `<tr>
+    <td>${renderQrActionButton(item, "inventory")}</td>
+    <td>${escapeHtml(date)}<small>${text(item.managementId)}</small></td>
+    <td>${renderListProductCell(item, product)}</td>
+    <td>${text(round || batch)}${round && batch ? `<small>${text(batch)}</small>` : ""}</td>
+    <td><strong>${inboundListAmount(item.currentTotalQuantity, "ea")}</strong><small>${inboundListAmount(item.currentBoxCount, "box")}</small></td>
+    <td>${inventoryListLocations(item)}</td>
+    <td>${renderInventoryProcessBadge(item)}<small>${text(item.finalProcess)}</small></td>
+    <td>${normalizeDisplayValue(item.dueLabel) === "-" ? "—" : renderInventoryDueBadge(item)}</td>
+    <td>${renderInboundRowActionButton(item, "재고 관리")}</td>
+  </tr>`;
 }
 
 function renderInventoryTable(message = "") {
@@ -13470,30 +13527,11 @@ function renderInventoryTable(message = "") {
   if (message || !rows.length) {
     inventoryTableBody.innerHTML = `
       <tr>
-        <td colspan="14" class="empty-cell">${escapeHtml(message || "재고 목록이 없습니다.")}</td>
+        <td colspan="9" class="empty-cell">${escapeHtml(message || "재고 목록이 없습니다.")}</td>
       </tr>
     `;
   } else {
-    inventoryTableBody.innerHTML = [
-      ...rows.map((item) => `
-      <tr>
-        <td>${renderQrActionButton(item, "inventory")}</td>
-        <td>${escapeHtml(item.inboundDate)}</td>
-        <td><strong>${escapeHtml(item.managementId)}</strong></td>
-        <td>${escapeHtml(item.clientName)}</td>
-        <td>${renderTableProductName(item.productName)}</td>
-        <td>${escapeHtml(item.batch)}</td>
-        <td>${escapeHtml(item.purchaseOrderRound || "-")}</td>
-        <td>${escapeHtml(item.finalProcess)}</td>
-        <td>${escapeHtml(item.currentBoxCount)}</td>
-        <td>${escapeHtml(item.currentTotalQuantity)}</td>
-        <td>${escapeHtml(item.storage)}</td>
-        <td>${renderInventoryProcessBadge(item)}</td>
-        <td>${renderInventoryDueBadge(item)}</td>
-        <td>${renderInboundRowActionButton(item, "재고 관리")}</td>
-      </tr>
-    `)
-    ].join("");
+    inventoryTableBody.innerHTML = rows.map(renderInventoryListRow).join("");
   }
 
   inventoryTableBody.querySelectorAll("[data-inventory-qr]").forEach((button) => {
