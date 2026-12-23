@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="512" viewBox="0 0 1024 512">
+  <defs>
+    <linearGradient id="enamel" x2=".4" y2="1"><stop stop-color="#fffbee"/><stop offset="1" stop-color="#ddd5bb"/></linearGradient>
+    <linearGradient id="steel" x2="1" y2=".35"><stop stop-color="#888d91"/><stop offset=".45" stop-color="#e3e3dc"/><stop offset="1" stop-color="#8f9294"/></linearGradient>
+    <linearGradient id="lcd" x2="1" y2=".8"><stop stop-color="#253343"/><stop offset=".5" stop-color="#607280"/><stop offset="1" stop-color="#283341"/></linearGradient>
+    <g id="handle" stroke="#414448" stroke-width="2">
+      <rect width="14" height="48" rx="2" fill="url(#steel)"/>
+      <rect x="5" y="5" width="4" height="38" rx="2" fill="#42454a"/>
+    </g>
+    <g id="hatch" stroke="#6a675e" stroke-width="2">
+      <rect width="226" height="94" rx="2" fill="url(#enamel)"/>
+      <use href="#handle" x="197" y="22"/>
+    </g>
+    <pattern id="vents" width="9" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0 5h9" stroke="#595958" stroke-width="4"/>
+    </pattern>
+  </defs>
+  <!-- Control cabinet side and touch panel -->
+  <path fill="url(#enamel)" d="M0 0h256v256H0z"/>
+  <rect x="10" y="10" width="236" height="236" stroke="#564e40" fill="none" stroke-width="3"/>
+  <use href="#handle" x="23" y="100"/>
+  <path d="M61 90h34v28H61v30h41m13-68v93m0-54h15m13-34v36h28V85m-28 17h28m1 4h15m0-23v44m16-44v45m-53 8h53v15h-53v15h56"
+        fill="none" stroke="#1c7357" stroke-width="7" stroke-linejoin="round"/>
+  <g transform="translate(260 0)">
+    <rect width="196" height="256" fill="url(#steel)"/>
+    <rect x="6" y="5" width="184" height="246" rx="4" fill="#c6c1af" stroke="#575656" stroke-width="3"/>
+    <rect x="14" y="101" width="168" height="136" rx="4" fill="#444951" stroke="#232526" stroke-width="3"/>
+    <rect x="24" y="111" width="148" height="108" rx="4" fill="url(#lcd)" stroke="#191c21" stroke-width="2"/>
+    <path d="M30 114h100L50 216H28z" fill="#fff" opacity=".13"/>
+    <path d="M68 23h38m22 0h29M12 94h174" stroke="#676357" stroke-width="4"/>
+    <circle cx="98" cy="229" r="4" fill="#a8b3c0"/>
+  </g>
+  <!-- Cabinet front doors and end service panels -->
+  <g transform="translate(0 260)">
+    <rect width="512" height="250" fill="url(#enamel)"/>
+    <path d="M8 8h496v234H8zM176 8v234M340 8v234" stroke="#5e5a51" fill="none" stroke-width="2"/>
+    <use href="#handle" x="148" y="102"/><use href="#handle" x="311" y="102"/><use href="#handle" x="357" y="102"/>
+    <path d="M8 28v26m0 140v26M504 28v26m0 140v26M176 28v26m0 140v26" stroke="#626366" stroke-width="9"/>
+  </g>
+  <g transform="translate(516 260)">
+    <rect width="256" height="250" fill="url(#enamel)"/>
+    <use href="#hatch" x="15" y="18"/><use href="#hatch" x="15" y="138"/>
+  </g>
+  <g transform="translate(776 260)">
+    <rect width="246" height="250" fill="url(#enamel)"/>
+    <rect x="25" y="30" width="196" height="65" fill="url(#vents)"/>
+    <rect x="25" y="155" width="196" height="65" fill="url(#vents)"/>
+  </g>
+  <!-- Printed stock, repeated across the backing web -->
+  <g transform="translate(462 0)">
+    <path fill="#faf7f1" d="M0 0h556v132H0z"/>
+    <g id="stock">
+      <rect x="7" y="9" width="124" height="114" rx="7" fill="#e9e8f3" stroke="#c6bed4" stroke-width="2"/>
+      <circle cx="69" cy="49" r="22" fill="#c58399"/>
+      <path d="M31 85h76M43 100h52" stroke="#a37c8a" stroke-width="6"/>
+    </g>
+    <use href="#stock" x="139"/><use href="#stock" x="278"/><use href="#stock" x="417"/>
+  </g>
+</svg>

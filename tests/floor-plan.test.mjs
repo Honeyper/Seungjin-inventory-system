@@ -2391,3 +2391,72 @@ test("카트 라인은 꼭짓점·박스 1/4·격자 1/4 스냅과 Shift 일직�
   const cartAnchor = labelAnchors.find((a) => a.item.id === "cl-l");
   assert.equal(cartAnchor?.stripPolys?.length, 2);
 });
+
+test("라벨작업기는 배치 후 치수와 반전을 보존하고 저장한 이름으로 인쇄한다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const spec = api.ASSET_CATALOG.find(a => a.type === "labeler");
+  assert.equal(spec.name, "라벨작업기");
+  assert.equal(spec.category, "machine");
+  assert.deepEqual([spec.w, spec.h, spec.z], [1365, 910, 1820]);
+  assert.ok(api.build3dModelParts(spec, 90, 60, 120).length > 5);
+  const item = { ...spec, id: "label-1", name: "라벨작업기 2", x: 910, y: 910,
+    w: 1550, h: 830, z: 1650, angle: 90, flipX: true };
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 15, rows: 12, items: [item] }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  for (const key of ["type", "name", "w", "h", "z", "angle", "flipX", "shape"]) {
+    assert.equal(restored.items[0][key], item[key], key);
+  }
+  assert.match(api.buildPrintDocumentHtml(restored), /라벨작업기 2/);
+});
+
+test("라벨작업기 회전과 반전 시 투명 가이드, 라벨 롤과 뒷판의 앞뒤 순서가 바뀐다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const spec = sandbox.SeungjinFloorPlan.ASSET_CATALOG.find(a => a.type === "labeler");
+  for (const angle of [0, 90, 180, 270]) {
+    for (const flipY of [true, false]) {
+      const item = { ...spec, id: "labeler", angle, flipY, x: 910, y: 910 };
+      const layout = { cols: 12, rows: 12, items: [item] };
+      const cam = createCamera(layout, 800, 500, { yaw: -40, tilt: 55 }, 2);
+      const scene = buildSceneGeometry(layout, cam);
+      const parts = scene.primitives;
+      const guide = parts.findIndex(p => p.kind === "wheel" && p.fill);
+      const roll = parts.findIndex(p => p.kind === "cylinder" && p.color === "#faf7ed");
+      const back = parts.findIndex(p => p.kind === "cylinder" && p.color === "#969a9d");
+      assert.ok(Math.min(guide, roll, back) >= 0);
+      const front = (angle === 0 || angle === 90) !== flipY;
+      assert.ok(front ? guide > roll && roll > back : guide < roll && roll < back);
+      assert.ok(parts.every(p => Number.isFinite(p.sortKey) && p.itemId === item.id));
+      const web = parts.find(p => p.textures?.bottom);
+      assert.ok(web.pts[7].rz > web.pts[3].rz);
+      assert.equal(scene.shadows.length, 1);
+      assert.equal(scene.labelAnchors.length, 1);
+    }
+  }
+});
+
+test("라벨작업기 전용 재질은 처음 배치할 때 한 번 불러오고 조작반과 라벨지에 적용한다", async () => {
+  const { layout, images, draw, calls } = textureScene();
+  draw(-40);
+  assert.equal(images.length, 0);
+  layout.items.push({ id: "label", type: "labeler", name: "라벨작업기", w: 1365, h: 910, z: 1820, x: 1300, y: 1800 });
+  draw(-40);
+  assert.equal(images[0].src, "https://example.org/app/assets/labeler-uv-v1.svg");
+  images[0].onload();
+  await Promise.resolve();
+  draw(-40);
+  for (const x of [2, 262, 464]) assert.ok(calls.some(([img, u, v]) => img === images[0] && u === x && v === 2));
+  draw(140);
+  assert.equal(images.length, 1);
+});

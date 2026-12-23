@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-23", title:"현장 도면에 라벨작업기 추가", items:[
+    "인쇄 · 생산 기계에서 라벨작업기를 선택해 배치할 수 있습니다. 3D에서 라벨 롤과 조작반, 이송 장치를 확인하고 선택 항목 속성에서 실제 치수에 맞게 조절할 수 있습니다."
+  ] },
   { date:"2026-12-22", title:"재고 그래프 간격 및 정렬 개선", items:[
     "최다 보관 장소의 비중과 수량을 원형 그래프 중앙에 배치했습니다. 그래프의 상하 여백을 줄이고 관리 필요 재고의 항목명과 건수를 한 줄에 정리했습니다."
   ] },
