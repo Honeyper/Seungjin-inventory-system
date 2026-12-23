@@ -1,6 +1,7 @@
 /* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
 (function initSeungjinFloorPlan(global) {
   const GRID_MM = 455;
+  const POWDER_BENCH_MM = 3 * GRID_MM;
   const QUARTER_GRID_MM = GRID_MM / 4;
   const FINE_STEP_MM = 150;
   const MIN_WALL_MM = 20;
@@ -1147,6 +1148,7 @@
 
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
+        ${item.type === "powder_bench" ? powderBenchPlan(item, x, y, w, h) : ""}
         ${item.showName === false ? "" : labelSvg}
       </g>${lbl.mode === "pill" ? symbolName : ""}`;
     }).join("");
@@ -1287,6 +1289,7 @@
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
+    { type: "powder_bench", category: "machine", name: "박가루 작업대", w: POWDER_BENCH_MM, h: 2 * GRID_MM, z: 1600, color: "#478A70", shape: "machine", icon: "ti-table" },
     // 공간 · 구조 (#105 도면 스타일)
     { type: "office", category: "structure", name: "사무실", w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
     { type: "swing_door", category: "structure", name: "문", w: 900, h: 900, z: 2100, color: "#475569", shape: "entry" },
@@ -1307,6 +1310,7 @@
   ];
 
   const ASSET_ICONS = {
+    powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
     labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
     machine: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V4h8v2M8 14h8"/></svg>',
     room: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/></svg>',
@@ -1335,6 +1339,85 @@
       + `<div class="fp-3d-face fp-3d-left"></div>`
       + `<div class="fp-3d-face fp-3d-top"></div>`
       + `</div>`;
+  }
+
+  // Keep one editable footprint. The same station boundaries drive plan, print and 3D.
+  function powderBenchLayout(item) {
+    const vertical = item.h > item.w;
+    const length = vertical ? item.h : item.w;
+    const depth = vertical ? item.w : item.h;
+    const count = Math.max(1, Math.floor(length / POWDER_BENCH_MM));
+    return { vertical, count, span: length / count, depth };
+  }
+
+  function powderBenchHint(item) {
+    const { count } = powderBenchLayout(item);
+    const next = (count + 1) * POWDER_BENCH_MM;
+    return '작업대 ' + count + '대 · ' + next.toLocaleString("ko-KR") + 'mm부터 ' + (count + 1) + '대';
+  }
+
+  function powderBenchPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
+    const { vertical, count } = powderBenchLayout(item);
+    const viewW = vertical ? 100 : 100 * count, viewH = vertical ? 100 * count : 100;
+    const stations = Array.from({ length: count }, (_, i) => `
+      <g data-fp-station="${i + 1}" transform="translate(${100 * i} 0)">
+        <rect x="3" y="4" width="94" height="16" rx="2" fill="#faf6e8" stroke="#b9b4a4" stroke-width="1"/>
+        <rect x="25" y="34" width="50" height="53" rx="2" fill="#3b8ac7" opacity="0.24"/>
+        ${i ? '<path d="M0 0V100" stroke="currentColor" stroke-opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke"/>' : ""}
+      </g>`).join("");
+    return `<svg class="fp-powder-plan" data-count="${count}" data-vertical="${vertical}" aria-hidden="true" x="${x}" y="${y}" width="${width}" height="${height}"
+      viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none"
+      color="${escapeHtml(item.color)}">
+      <g transform="translate(${item.flipX ? viewW : 0} ${item.flipY ? viewH : 0}) scale(${item.flipX ? -1 : 1} ${item.flipY ? -1 : 1})">
+        <g${vertical ? ' transform="matrix(0 1 1 0 0 0)"' : ""}>${stations}</g>
+      </g>
+    </svg>`;
+  }
+
+  function buildPowderBenchParts(item) {
+    const { vertical, count, span, depth } = powderBenchLayout(item);
+    const height = item.z;
+    const leg = Math.min(54, span * 0.12, depth * 0.12);
+    const inset = Math.min(32, span * 0.04, depth * 0.04);
+    const gap = Math.min(6, span * 0.01);
+    const deck = height * 0.52;
+    const shelf = height * 0.15;
+    const cream = "#eae3cf";
+    const modules = Array.from({ length: count }, (_, index) => {
+      const parts = [];
+      // u follows the long edge, v runs from the light supports towards the operator.
+      function part(role, layer, u, v, z0, du, dv, zh, color, topColor) {
+        u += index * span;
+        parts.push({
+          role, layer, x: vertical ? v : u, y: vertical ? u : v, z0,
+          w: vertical ? dv : du, h: vertical ? du : dv, zh, color, topColor
+        });
+      }
+      const hoodDepth = Math.min(340, depth * 0.4);
+      const lampLength = Math.min(1050, span * 0.77);
+      for (const u of [inset, span - inset - leg]) {
+        for (const v of [inset, depth - inset - leg]) {
+          part("foot", 0, u, v, 0, leg, leg, height * 0.016, "#4a5056");
+          part("stud", 0, u + leg * 0.33, v + leg * 0.33, height * 0.016,
+            leg * 0.34, leg * 0.34, height * 0.029, "#96999c");
+          part("leg", 1, u, v, height * 0.045, leg, leg, deck - height * 0.068, cream);
+        }
+        part("rail", 1, u, inset + leg, shelf - height * 0.03, leg, depth - 2 * (inset + leg), height * 0.03, cream);
+        part("post", 6, u, inset, deck, leg, leg, height - deck, cream, "#777974");
+        part("bracket", 7, u, inset + leg, deck, leg, depth * 0.12, height * 0.068, cream);
+      }
+      part("shelf", 2, inset, inset + leg, shelf, span - 2 * inset, depth * 0.51, height * 0.018, cream);
+      part("apron", 3, inset + leg, depth - inset - leg, deck - height * 0.056,
+        span - 2 * (inset + leg), leg, height * 0.033, cream);
+      part("deck", 4, gap, 0, deck - height * 0.023, span - gap * 2, depth, height * 0.023, cream, item.color || "#488c72");
+      const matW = Math.min(680, span * 0.58), matD = Math.min(455, depth * 0.54);
+      part("mat", 5, (span - matW) / 2, depth * 0.61 - matD / 2, deck, matW, matD, 5, "#478fc5", "#468bc1");
+      part("lamp", 8, (span - lampLength) / 2, inset + leg + hoodDepth * 0.74, height * 0.893,
+        lampLength, hoodDepth * 0.23, height * 0.042, "#bfc7ce");
+      part("hood", 9, gap, inset + leg, height * 0.935, span - gap * 2, hoodDepth, height * 0.031, cream, "#f5efdf");
+      return parts;
+    });
+    return { vertical, modules, parts: modules.flat(), labelZ: height };
   }
 
   // Workbench components use physical dimensions in millimetres. Long benches
@@ -1632,8 +1715,8 @@
       return parts;
     }
 
-    if (item.type === "workbench") {
-      const model = buildWorkbenchParts(item);
+    if (item.type === "workbench" || item.type === "powder_bench") {
+      const model = item.type === "powder_bench" ? buildPowderBenchParts(item) : buildWorkbenchParts(item);
       const sx = bw / item.w, sy = bh / item.h, sz = bz / item.z;
       for (const part of model.parts) {
         add({ x: part.x * sx, y: part.y * sy, w: part.w * sx, h: part.h * sy,
@@ -3346,6 +3429,7 @@
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>
               ${item.showName === true ? `<span class="fp-item-label"><span class="fp-item-name">${escapeHtml(item.name)}</span></span>` : ""}` : `
+              ${item.type === "powder_bench" ? powderBenchPlan(item) : ""}
               ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
                 ${hazard ? `<defs><pattern id="fp-tape-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="12" height="12" fill="#18181b"/><rect width="6" height="12" fill="#facc15"/>
@@ -3832,6 +3916,7 @@
           </div>
         </div>
         ` : `
+        ${item.type === "powder_bench" ? `<small class="fp-move-hint" data-fp-bench-count>${powderBenchHint(item)}</small>` : ""}
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
@@ -5214,6 +5299,15 @@
             Object.assign(item, next);
             el.style.width = `${displaySize(item, "w", mmToPx(item.w), 8)}px`;
             el.style.height = `${displaySize(item, "h", mmToPx(item.h), 8)}px`;
+            if (item.type === "powder_bench") {
+              const current = powderBenchLayout(item);
+              const plan = el.querySelector(".fp-powder-plan");
+              if (plan && (current.count !== Number(plan.dataset.count) || current.vertical !== (plan.dataset.vertical === "true"))) {
+                plan.outerHTML = powderBenchPlan(item);
+              }
+              const hint = rootEl.querySelector("[data-fp-bench-count]");
+              if (hint) hint.textContent = powderBenchHint(item);
+            }
             if (original.tapeWidthMm) {
               item.tapeWidthMm = Math.min(original.tapeWidthMm, maxTapeWidth(item));
               el.style.setProperty("--fp-tape-width", `${mmToPx(item.tapeWidthMm)}px`);
@@ -5546,6 +5640,8 @@
     snapDoor,
     doorOpenings,
     buildWorkbenchParts,
+    powderBenchLayout,
+    buildPowderBenchParts,
     build3dModelParts,
     mount,
     activate

@@ -3060,6 +3060,50 @@
         pushCylinder(w * 0.30, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         pushCylinder(w * 0.70, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         labelZ = z * 1.12 + 200;
+      } else if (item.type === "powder_bench") {
+        const bench = global.SeungjinFloorPlan.buildPowderBenchParts(item);
+        const { vertical } = bench;
+        const front = camera.rotateNormal(...xf.dirWorld(vertical ? 1 : 0, vertical ? 0 : 1, 0))[1] > 0;
+        pushShadowRect(0, 0, w, h, z * 0.52, 0.09, 1);
+        for (const station of bench.modules) {
+          const first = primitives.length;
+          const deck = station.find(part => part.role === "deck");
+          for (const part of station) {
+            const { x, y, z0, w: dx, h: dy, zh, role } = part;
+            const cx = x + dx / 2, cy = y + dy / 2;
+            if (role === "foot" || role === "stud") {
+              pushCylinder(cx, cy, z0, dx / 2, zh, "z", { color: part.color, minRadius: 2, layer: 0 });
+              continue;
+            }
+            const opts = { ...part, strokeWidth: 0.32, stroke: "rgba(39,45,48,.82)" };
+            if (role === "leg") {
+              const atFront = vertical ? cx > w / 2 : cy > h / 2;
+              opts.layer = front === atFront ? 3 : 1;
+            }
+            if (role === "bracket") {
+              if (vertical) opts.topRise = -zh * 0.87;
+              else opts.drop = zh * 0.87;
+            }
+            pushBox(x, y, z0, dx, dy, zh, opts);
+            if (role === "lamp") {
+              const radius = Math.min(22, zh * 0.38, dx * 0.28, dy * 0.28);
+              pushCylinder(cx, cy, z0 - radius, radius, vertical ? dy : dx, vertical ? "y" : "x",
+                { minRadius: 2, color: "#e0eaf2", layer: 7.5 });
+            }
+            if (role === "post" && front) {
+              // The slots face the operator. Keep them on the post when flipped.
+              for (let i = 0; i < 9; i++) {
+                const start = z0 + zh * (0.17 + 0.074 * i);
+                const px = vertical ? x + dx : cx;
+                const py = vertical ? cy : y + dy;
+                pushTube([[px, py, start], [px, py, start + zh * 0.035]], dx * 0.095,
+                  "#69665d", { layer: 6.5, fine: true, outline: false });
+              }
+            }
+          }
+          finishAssembly(first, deck.x, deck.y, 0, deck.w, deck.h);
+        }
+        labelZ = bench.labelZ;
       } else if (item.type === "workbench") {
         const bench = global.SeungjinFloorPlan.buildWorkbenchParts(item);
         pushShadowRect(0, 0, w, h, bench.gantryH * 0.72, 0.13);
@@ -3958,7 +4002,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {

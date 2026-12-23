@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-23", title:"현장 도면에 박가루 작업대 추가", items:[
+    "박가루 작업대는 긴 변이 2,730mm가 되면 2대, 4,095mm가 되면 3대로 늘어납니다. 이후에도 1,365mm마다 한 대씩 추가되며 길이를 줄이면 대수가 다시 줄어듭니다."
+  ] },
   { date:"2026-12-23", title:"현장 도면에 라벨작업기 추가", items:[
     "인쇄 · 생산 기계에서 라벨작업기를 선택해 배치할 수 있습니다. 3D에서 라벨 롤과 조작반, 이송 장치를 확인하고 선택 항목 속성에서 실제 치수에 맞게 조절할 수 있습니다."
   ] },

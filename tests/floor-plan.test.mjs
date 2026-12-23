@@ -2460,3 +2460,61 @@ test("라벨작업기 전용 재질은 처음 배치할 때 한 번 불러오고
   draw(140);
   assert.equal(images.length, 1);
 });
+
+test("박가루 작업대는 긴 변 3칸마다 독립된 상판, 매트, 조명과 다리를 추가한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const spec = api.ASSET_CATALOG.find(a => a.type === "powder_bench");
+  assert.deepEqual([spec.name, spec.w, spec.h, spec.z], ["박가루 작업대", 1365, 910, 1600]);
+  for (const [length, n] of [[1365, 1], [2729, 1], [2730, 2], [4094, 2], [4095, 3], [5460, 4], [150, 1]]) {
+    for (const vertical of [false, true]) {
+      const depth = Math.min(length, 910);
+      const item = { ...spec, id: "bench", x: 455, y: 455, angle: 90, flipX: true,
+        w: vertical ? depth : length, h: vertical ? length : depth };
+      const model = api.buildPowderBenchParts(item);
+      assert.equal(model.modules.length, n);
+      for (const station of model.modules) {
+        for (const role of ["deck", "lamp", "hood", "mat", "shelf"]) {
+          assert.equal(station.filter(p => p.role === role).length, 1, role);
+        }
+        assert.equal(station.filter(p => p.role === "leg").length, 4);
+        const mat = station.find(p => p.role === "mat");
+        if (length >= 1365) assert.equal(vertical ? mat.h : mat.w, 680);
+        for (const p of station) {
+          assert.ok(p.w > 0 && p.h > 0 && p.zh > 0 && p.x >= 0 && p.y >= 0 && p.z0 >= 0);
+          assert.ok(p.x + p.w <= item.w + 1e-6 && p.y + p.h <= item.h + 1e-6 && p.z0 + p.zh <= item.z + 1e-6);
+        }
+      }
+      const layout = { cols: 40, rows: 40, items: [item] };
+      const scene = buildSceneGeometry(layout, createCamera(layout, 960, 640, { yaw: -40, tilt: 54 }, 1));
+      assert.equal(scene.primitives.filter(p => p.kind === "box" && p.color === "#478fc5").length, n);
+      assert.equal(scene.primitives.filter(p => p.kind === "cylinder" && p.color === "#e0eaf2").length, n);
+      assert.equal(scene.labelAnchors.length, 1);
+      assert.equal(scene.shadows.length, 1);
+    }
+  }
+});
+
+test("세로로 늘린 박가루 작업대는 하나로 저장되고 인쇄 시 세 대가 보인다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const spec = api.ASSET_CATALOG.find(a => a.type === "powder_bench");
+  const item = { ...spec, id: "bench", name: "박가루 A", w: 910, h: 4095, x: 2275, y: 2275, angle: 90, flipX: true };
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 30, rows: 30, items: [item] }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  assert.equal(restored.items.length, 1);
+  for (const key of ["type", "name", "w", "h", "z", "angle", "flipX"]) assert.equal(restored.items[0][key], item[key], key);
+  assert.equal(api.powderBenchLayout(restored.items[0]).count, 3);
+  assert.equal((api.buildPrintDocumentHtml(restored).match(/data-fp-station=/g) || []).length, 3);
+});

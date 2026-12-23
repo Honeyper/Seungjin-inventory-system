@@ -761,6 +761,17 @@
   transition: box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.fp-powder-plan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fp-item[data-type="powder_bench"] .fp-item-name,
+.fp-item[data-type="powder_bench"] .fp-item-dim {
+  text-shadow: 0 0 2px white, 0 0 3px white;
+}
+
 .fp-item:hover {
   box-shadow: 0 6px 16px -10px rgba(15, 42, 98, 0.3);
 }
