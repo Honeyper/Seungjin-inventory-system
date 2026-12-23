@@ -2930,7 +2930,10 @@ productShippingProductNames?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-shipping-product-name]");
   if (button) removeCommonContainerProductName(Number(button.dataset.removeShippingProductName));
 });
-productShippingProductNames?.addEventListener("input", () => syncProductShippingOverrideOptions());
+productShippingProductNames?.addEventListener("input", () => {
+  clearCommonContainerNameErrors();
+  syncProductShippingOverrideOptions();
+});
 addProductShippingOverride?.addEventListener("click", () => {
   const name = String(productShippingOverrideSelect?.value || "").trim();
   if (!name || state.isSavingProduct) return;
@@ -18413,6 +18416,48 @@ function normalizeCommonContainerProductNames(value) {
   return normalized.split(/\r?\n|\|/).map((name) => name.trim()).filter(Boolean);
 }
 
+function clearCommonContainerNameErrors() {
+  if (typeof productShippingProductNames === "undefined" || !productShippingProductNames?.querySelectorAll) return;
+  productShippingProductNames.querySelectorAll("input.is-validation-error").forEach((input) => {
+    input.classList.remove("is-validation-error");
+    input.removeAttribute("aria-invalid");
+  });
+}
+
+function highlightCommonContainerNameErrors(indices = []) {
+  if (typeof productShippingProductNames === "undefined" || !productShippingProductNames?.querySelectorAll) return null;
+  clearCommonContainerNameErrors();
+  const targetSet = new Set(indices);
+  let lastTarget = null;
+  productShippingProductNames.querySelectorAll("input").forEach((input, index) => {
+    if (!targetSet.has(index)) return;
+    input.classList.add("is-validation-error");
+    input.setAttribute("aria-invalid", "true");
+    lastTarget = input;
+  });
+  return lastTarget;
+}
+
+function findDuplicateShippingProductNames(names = []) {
+  const indexMap = new Map();
+  const allDuplicateIndices = [];
+  let firstDuplicate = null;
+  names.forEach((raw, index) => {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return;
+    const list = indexMap.get(trimmed) || [];
+    list.push(index);
+    indexMap.set(trimmed, list);
+  });
+  for (const [name, indices] of indexMap.entries()) {
+    if (indices.length > 1) {
+      if (!firstDuplicate) firstDuplicate = { name, indices };
+      allDuplicateIndices.push(...indices);
+    }
+  }
+  return firstDuplicate ? { ...firstDuplicate, allDuplicateIndices } : null;
+}
+
 function getCommonContainerProductNameValues() {
   return Array.from(productShippingProductNames.querySelectorAll("input"))
     .map((input) => input.value.trim());
@@ -18635,6 +18680,16 @@ async function saveProduct() {
 
   if (validationMessage) {
     setFormMessage(validationMessage);
+    if (typeof showToast === "function") showToast(validationMessage, { type: "error" });
+    const highlighted = typeof productShippingProductNames !== "undefined"
+      ? Array.from(productShippingProductNames?.querySelectorAll?.("input.is-validation-error") || []).at(-1)
+      : null;
+    if (highlighted) {
+      highlighted.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      highlighted.focus?.({ preventScroll: true });
+    } else if (typeof productFormMessage !== "undefined") {
+      productFormMessage?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
     return;
   }
 
@@ -18701,7 +18756,14 @@ async function saveProduct() {
     showToast(isEdit ? `제품 정보가 수정되었습니다.${productId}` : `신규 제품이 등록되었습니다.${productId}`);
   } catch (error) {
     if (saved) { closeProductModal(); showToast("제품은 저장됐습니다. 최신 목록을 다시 불러와주세요."); }
-    else setFormMessage(error.message || "제품 저장에 실패했습니다.");
+    else {
+      const errorMessage = error.message || "제품 저장에 실패했습니다.";
+      setFormMessage(errorMessage);
+      if (typeof showToast === "function") showToast(errorMessage, { type: "error" });
+      if (typeof productFormMessage !== "undefined") {
+        productFormMessage?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      }
+    }
   } finally {
     setProductSaving(false);
   }
@@ -18797,20 +18859,32 @@ function validateProductPayload(payload) {
     return "시간당 평균 생산량은 0보다 큰 숫자로 입력해주세요.";
   }
 
+  clearCommonContainerNameErrors();
   if (payload["공용용기 제품"] === "유") {
+    const rawInputs = typeof productShippingProductNames !== "undefined" && productShippingProductNames?.querySelectorAll
+      ? Array.from(productShippingProductNames.querySelectorAll("input")).map((input) => input.value.trim())
+      : null;
     const shippingProductTypeCount = Number(payload["출고시 제품 종류 수"]) || 0;
     const shippingProductNames = normalizeCommonContainerProductNames(payload["출고시 제품명 목록"]);
+    const inspectionList = rawInputs && rawInputs.length ? rawInputs : shippingProductNames;
+
+    const emptyIndices = inspectionList
+      .map((name, index) => (!name ? index : -1))
+      .filter((index) => index >= 0);
+    if (emptyIndices.length) {
+      highlightCommonContainerNameErrors(emptyIndices);
+      return `출고 시 제품명 ${emptyIndices.map((i) => `${i + 1}번`).join(" · ")}을 입력해주세요.`;
+    }
 
     if (!shippingProductTypeCount || shippingProductNames.length !== shippingProductTypeCount) {
       return "추가한 출고 제품명을 모두 입력해주세요.";
     }
 
-    if (shippingProductNames.some((name) => !name)) {
-      return "출고 시 제품명을 모두 입력해주세요.";
-    }
-
-    if (new Set(shippingProductNames).size !== shippingProductNames.length) {
-      return "출고 시 제품명은 서로 다르게 입력해주세요.";
+    const duplicate = findDuplicateShippingProductNames(inspectionList);
+    if (duplicate) {
+      highlightCommonContainerNameErrors(duplicate.allDuplicateIndices);
+      const numbers = duplicate.indices.map((index) => `${index + 1}번`).join(" · ");
+      return `출고 시 제품명이 중복되었습니다: ${numbers} ("${duplicate.name}")`;
     }
   }
 
