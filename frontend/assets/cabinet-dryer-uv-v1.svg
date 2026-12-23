@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">
+  <defs>
+    <linearGradient id="cream" x2=".6" y2="1">
+      <stop stop-color="#fff9e5"/><stop offset=".3" stop-color="#ece5cf"/><stop offset=".85" stop-color="#e9e2cb"/><stop offset="1" stop-color="#dfd6bd"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="1" y2=".35">
+      <stop stop-color="#c8c0a9"/><stop offset=".5" stop-color="#d9d2bd"/><stop offset="1" stop-color="#d2cbb8"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="1" y2=".3">
+      <stop stop-color="#999e9f"/><stop offset=".44" stop-color="#e4e4df"/><stop offset="1" stop-color="#b8bab9"/>
+    </linearGradient>
+    <radialGradient id="red" cx=".3" cy=".25" r=".8">
+      <stop stop-color="#ffccc1"/><stop offset=".42" stop-color="#ec4641"/><stop offset="1" stop-color="#9c2425"/>
+    </radialGradient>
+    <g id="screw" stroke="#494840" stroke-width="1.6">
+      <circle r="4" fill="#bfbeb2"/><path d="M-2 1L2 -1"/>
+    </g>
+    <g id="meter" stroke="#262b32" stroke-width="3">
+      <rect width="75" height="72" rx="4" fill="#55585c"/>
+      <rect x="5" y="6" width="65" height="43" rx="3" fill="#fcfbf6"/>
+      <path d="M12 31Q38 3 64 31" stroke-dasharray="2 4" fill="none"/>
+      <path d="M38 46L27 21" stroke="#852e27"/>
+      <circle cx="38" cy="59" r="5" fill="url(#steel)"/>
+    </g>
+    <g id="lamp" stroke="#2c2e32" stroke-width="3">
+      <circle r="20" fill="#767776"/><circle cx="-3" cy="-2" r="16" fill="url(#red)"/>
+    </g>
+    <g id="toggle" stroke="#2b3035" stroke-width="3">
+      <circle r="17" fill="#c2c1b8"/><path d="M-6 -7L-24 16L-13 23L6 6Q10 -6 -6 -7" fill="#4b4f50"/>
+    </g>
+  </defs>
+  <!-- Panel with two analogue meters, thermostats and switch banks. -->
+  <g stroke="#353637" stroke-width="3">
+    <rect width="216" height="630" fill="#eee9da"/>
+    <rect x="6" y="5" width="204" height="620" rx="3" fill="url(#steel)"/>
+    <use href="#screw" x="17" y="17"/><use href="#screw" x="199" y="17"/>
+    <use href="#screw" x="17" y="613"/><use href="#screw" x="199" y="613"/>
+    <use href="#lamp" x="108" y="65"/>
+    <use href="#meter" x="22" y="123"/><use href="#meter" x="119" y="123"/>
+    <rect x="24" y="228" width="72" height="58" rx="4" fill="#2f3236"/>
+    <path d="M37 243H49V259H37ZM56 243H68V259H56ZM76 243V259" stroke="#e35548" fill="none"/>
+    <rect x="125" y="228" width="60" height="58" fill="#d1cdbc"/>
+    <circle cx="155" cy="257" r="19" fill="#555653"/><path d="M155 245V266" stroke="white" stroke-width="5"/>
+    <use href="#lamp" x="47" y="342"/><use href="#toggle" x="109" y="342"/>
+    <circle cx="167" cy="342" r="19" fill="#737476"/><circle cx="164" cy="340" r="14" fill="#2c8963"/>
+    <use href="#toggle" x="61" y="429"/><use href="#toggle" x="119" y="429"/>
+    <circle cx="172" cy="429" r="13" fill="#649670"/>
+    <rect x="68" y="487" width="80" height="56" fill="#faf8ef" stroke-width="1.5"/>
+    <path d="M72 495H144" stroke="#b74530" stroke-width="8"/>
+    <path d="M76 508H136M76 518H140M76 528H117"/>
+    <g fill="#c7c9c5"><circle cx="48" cy="580" r="7"/><circle cx="78" cy="580" r="7"/><circle cx="108" cy="580" r="7"/><circle cx="138" cy="580" r="7"/><circle cx="168" cy="580" r="7"/></g>
+  </g>
+  <g font-family="sans-serif" font-size="11" font-weight="bold" fill="#303131" text-anchor="middle">
+    <text x="108" y="35">POWER</text><text x="60" y="116">VOLT</text><text x="155" y="116">AMP</text>
+    <text x="60" y="222">TEMP</text><text x="155" y="222">TIMER</text>
+    <text x="47" y="314">STOP</text><text x="109" y="314">FAN</text><text x="167" y="314">RUN</text>
+    <text x="61" y="400">HEATER</text><text x="119" y="400">AUTO</text>
+  </g>
+  <!-- Electrical enclosure. -->
+  <g transform="translate(222 0)">
+    <rect width="394" height="470" fill="url(#shade)"/>
+    <path d="M13 0V470" stroke="#797567" stroke-width="2"/>
+    <g stroke="#353634" stroke-width="2">
+      <rect x="22" y="22" width="42" height="53" fill="#e1e1df"/>
+      <path d="M24 29H62" stroke="#c97c34" stroke-width="9"/>
+      <path d="M28 41H57M28 48H53M28 55H58M28 62H47"/>
+      <rect x="36" y="197" width="25" height="82" rx="7" fill="#a6aaad"/>
+      <rect x="43" y="207" width="12" height="60" rx="5" fill="#575b60"/>
+      <path d="M217 194Q221 187 225 194L255 251Q258 257 252 257H190Q184 257 187 251Z" fill="#eac138" stroke-width="4"/>
+      <path d="M221 211V235" stroke-width="7"/><circle cx="221" cy="245" r="3" fill="#252729"/>
+    </g>
+  </g>
+  <g transform="translate(630 0)">
+    <rect width="388" height="354" fill="#f9f3df"/>
+    <rect x="18" y="18" width="352" height="318" fill="url(#cream)" stroke="#776f5e" stroke-width="1.8"/>
+    <use href="#screw" x="32" y="31"/><use href="#screw" x="356" y="31"/>
+    <use href="#screw" x="32" y="323"/><use href="#screw" x="356" y="323"/>
+  </g>
+  <g transform="translate(630 364)">
+    <rect width="388" height="396" fill="url(#shade)"/>
+    <rect x="19" y="28" width="350" height="347" fill="none" stroke="#766f60" stroke-width="1.5"/>
+    <path d="M0 28H388M0 375H388" stroke="#766f60"/>
+    <use href="#screw" x="30" y="39"/><use href="#screw" x="358" y="39"/>
+    <use href="#screw" x="30" y="365"/><use href="#screw" x="358" y="365"/>
+  </g>
+  <g transform="translate(222 480)">
+    <rect width="215" height="280" fill="url(#cream)"/>
+    <path d="M2 278V2H213" stroke="#fffcef" stroke-width="2" fill="none"/>
+    <path d="M8 265L9 251M202 261L204 275M199 273L198 267" stroke="#bfb49d" opacity=".55"/>
+    <path d="M151 151L202 157 210 151V145L146 140Z" fill="#433d30" opacity=".2"/>
+  </g>
+</svg>

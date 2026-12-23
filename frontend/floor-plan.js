@@ -1151,6 +1151,7 @@
         ${item.type === "powder_bench" ? powderBenchPlan(item, x, y, w, h) : ""}
         ${item.type === "air_conditioner_2" ? acPlan(item, x, y, w, h) : ""}
         ${item.type === "screw_compressor" ? compressorPlan(item, x, y, w, h) : ""}
+        ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item, x, y, w, h) : ""}
         ${item.showName === false ? "" : labelSvg}
       </g>${lbl.mode === "pill" ? symbolName : ""}`;
     }).join("");
@@ -1289,6 +1290,7 @@
     { type: "flame_treater", category: "machine", name: "화염 처리기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#5C8A6E", shape: "machine", icon: "ti-flame" },
     { type: "uv_dryer", category: "machine", name: "UV 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 1400, color: "#D97706", shape: "machine", icon: "ti-sun" },
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
+    { type: "cabinet_dryer", category: "machine", name: "열풍 건조기 1", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 5 * GRID_MM, color: "#AB793E", shape: "machine", icon: "ti-flame" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
     { type: "powder_bench", category: "machine", name: "박가루 작업대", w: POWDER_BENCH_MM, h: 2 * GRID_MM, z: 1600, color: "#478A70", shape: "machine", icon: "ti-table" },
@@ -1314,6 +1316,7 @@
   ];
 
   const ASSET_ICONS = {
+    cabinet_dryer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h14v15H3zM17 8h4v9h-4M6 9h8v10H6zM11 14h3M8 6V3h5V1M6 21v2m8-2v2"/></svg>',
     screw_compressor: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM12 8v12M5 11h5v3H5zm0 6h4m6-6h3M6 8V6H3V3h3a4 4 0 014 4v1M5 20v2m14-2v2"/></svg>',
     air_conditioner_2: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="1"/><path d="M8 5h8M8 8h8M11 11h2m-5 5h8m-8 3h8"/></svg>',
     powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
@@ -1360,6 +1363,16 @@
     const { count } = powderBenchLayout(item);
     const next = (count + 1) * POWDER_BENCH_MM;
     return '작업대 ' + count + '대 · ' + next.toLocaleString("ko-KR") + 'mm부터 ' + (count + 1) + '대';
+  }
+
+  function cabinetDryerPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
+    return `<svg class="fp-cabinet-plan" x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 120 100" preserveAspectRatio="none" aria-hidden="true">
+      <g transform="translate(${item.flipX ? 120 : 0} ${item.flipY ? 100 : 0}) scale(${item.flipX ? -1 : 1} ${item.flipY ? -1 : 1})" fill="${escapeHtml(item.color)}">
+        <rect x="99" y="30" width="18" height="48" rx="2" opacity=".32"/>
+        <path d="M99 73H117V78H99ZM9 90H87V95H9ZM64 96H85V99H64Z"/>
+        <circle cx="49" cy="10" r="6" fill="none" stroke="${escapeHtml(item.color)}" stroke-width="2"/>
+      </g>
+    </svg>`;
   }
 
   function compressorPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
@@ -1708,6 +1721,16 @@
         add({ x: bw * 0.06, y: bh * 0.23, w: bw * 0.88, h: bh * 0.54, z0: bz * 0.6, zh: bz * 0.34, color: c });
         add({ x: bw * 0.36, y: bh * 0.44, w: bw * 0.28, h: bh * 0.12, z0: bz * 0.94, zh: bz * 0.18, tone: "steel" });
       }
+      return parts;
+    }
+
+    if (item.type === "cabinet_dryer") {
+      const cream = "#efe8d3";
+      add({ x: 0, y: bh * 0.18, w: bw * 0.805, h: bh * 0.725, zh: bz * 0.73, color: cream });
+      add({ x: bw * 0.073, y: bh * 0.905, w: bw * 0.654, h: bh * 0.057, z0: bz * 0.083, zh: bz * 0.596, color: cream });
+      add({ x: bw * 0.805, y: bh * 0.30, w: bw * 0.195, h: bh * 0.48, z0: bz * 0.355, zh: bz * 0.314, color: cream, tone: "dryer-controls" });
+      add({ x: bw * 0.34, y: bh * 0.07, w: bw * 0.13, h: bh * 0.5, z0: bz * 0.73, zh: bz * 0.115, tone: "steel" });
+      add({ x: bw * 0.35, y: 0, w: bw * 0.11, h: bh * 0.14, z0: bz * 0.79, zh: bz * 0.21, tone: "steel" });
       return parts;
     }
 
@@ -3469,6 +3492,7 @@
               ${item.type === "powder_bench" ? powderBenchPlan(item) : ""}
               ${item.type === "air_conditioner_2" ? acPlan(item) : ""}
               ${item.type === "screw_compressor" ? compressorPlan(item) : ""}
+              ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item) : ""}
               ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
                 ${hazard ? `<defs><pattern id="fp-tape-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="12" height="12" fill="#18181b"/><rect width="6" height="12" fill="#facc15"/>

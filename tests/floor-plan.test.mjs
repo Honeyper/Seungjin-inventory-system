@@ -2649,3 +2649,87 @@ test("컴프레셔는 전용 재질을 한 번만 읽고 반전 여부와 시점
   }
   assert.equal(images.length, 1);
 });
+
+test("기존 열풍 건조기와 단문형 열풍 건조기 1은 배치와 이름 설정을 별도로 저장한다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const old = api.ASSET_CATALOG.find(a => a.type === "hot_dryer");
+  const oven = api.ASSET_CATALOG.find(a => a.type === "cabinet_dryer");
+  assert.deepEqual([old.name, old.w, old.h, old.z], ["열풍 건조기", 2275, 1365, 1900]);
+  assert.deepEqual([oven.name, oven.category, oven.w, oven.h, oven.z], ["열풍 건조기 1", "machine", 1365, 1365, 2275]);
+  assert.match(api.build3dModelParts(oven, 90, 75, 150).join(""), /dryer-controls/);
+  const items = [
+    { ...old, id: "existing", name: "건조실 A", x: 455, y: 455, angle: 0, locked: true },
+    { ...oven, id: "cabinet", x: 3640, y: 1820, w: 1420, h: 980, z: 2110, angle: 90, flipX: true, showName: false }
+  ];
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 20, rows: 20, items }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  assert.equal(restored.items.length, 2);
+  for (const item of items) {
+    const saved = restored.items.find(it => it.id === item.id);
+    for (const key of ["type", "name", "x", "y", "w", "h", "z", "angle", "color"]) assert.equal(saved[key], item[key], key);
+  }
+  assert.ok(restored.items.find(it => it.id === "existing").locked);
+  const print = api.buildPrintDocumentHtml(restored);
+  assert.equal((print.match(/fp-cabinet-plan/g) || []).length, 1);
+  assert.match(print, /scale\(-1 1\)/);
+  assert.doesNotMatch(print, /열풍 건조기 1/);
+});
+
+test("단문형 건조기는 회전과 반전 후에도 문과 제어함이 분리되고 덕트가 지정 높이 내에 있다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const oven = sandbox.SeungjinFloorPlan.ASSET_CATALOG.find(it => it.type === "cabinet_dryer");
+  for (const angle of [0, 90, 180, 270]) {
+    for (const flipX of [true, false]) {
+      const item = { ...oven, id: "oven", angle, flipX, x: 1820, y: 1820 };
+      const layout = { cols: 16, rows: 16, items: [item] };
+      const cam = createCamera(layout, 960, 600, { yaw: 39, tilt: 68 }, flipX ? 1 : 4);
+      const scene = buildSceneGeometry(layout, cam);
+      const faces = scene.primitives.filter(p => p.textures?.front);
+      assert.equal(faces.length, 2);
+      const duct = scene.primitives.find(p => p.duct && p.corrugated);
+      assert.ok(duct.pts.length > 10);
+      const top = cam.project(0, 0, item.z).rz;
+      for (const part of scene.primitives) {
+        assert.ok(Number.isFinite(part.sortKey));
+        const pts = part.pts || [...part.pA, ...part.pB];
+        assert.ok(pts.every(p => Number.isFinite(p.x + p.y) && p.rz >= -1e-6 && p.rz <= top + 1e-6));
+      }
+      assert.equal(scene.labelAnchors.length, 1);
+      assert.equal(scene.shadows.length, 1);
+    }
+  }
+});
+
+test("단문형 열풍 건조기는 전용 재질을 한 번만 불러오고 뒤쪽에서 조작반을 그리지 않는다", async () => {
+  const { layout, images, draw, calls } = textureScene();
+  draw(39);
+  assert.equal(images.length, 0);
+  layout.items.push({ id: "oven", type: "cabinet_dryer", name: "열풍 건조기 1", w: 1365, h: 1365, z: 2275, x: 1500, y: 1500 });
+  draw(39);
+  assert.equal(images[0].src, "https://example.org/app/assets/cabinet-dryer-uv-v1.svg");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, flipY, front] of [[39, false, true], [145, false, false], [145, true, true]]) {
+    calls.length = 0;
+    layout.items[0].flipY = flipY;
+    draw(yaw);
+    const painted = (x, y) => calls.some(([image, u, v]) => image === images[0] && u === x && v === y);
+    assert.equal(painted(0, 0), front);
+    assert.equal(painted(222, 480), front);
+    assert.ok(painted(630, 0));
+    assert.ok(painted(222, 0));
+  }
+  assert.equal(images.length, 1);
+});

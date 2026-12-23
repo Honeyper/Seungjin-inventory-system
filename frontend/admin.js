@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-23", title:"현장 도면에 열풍 건조기 1 추가", items:[
+    "인쇄 · 생산 기계에서 단문형 열풍 건조기 1을 선택할 수 있습니다. 평면도와 인쇄물에는 문과 제어함 위치를, 3D에는 모터와 상부 배기 덕트까지 표시합니다. 기존 열풍 건조기는 그대로 유지됩니다."
+  ] },
   { date:"2026-12-23", title:"현장 도면에 컴프레셔 추가", items:[
     "설비 · 기타에서 상단 덕트와 파란색 점검문이 있는 컴프레셔를 선택할 수 있습니다. 기존 컴프레셔 / 집진기는 그대로 유지됩니다."
   ] },
