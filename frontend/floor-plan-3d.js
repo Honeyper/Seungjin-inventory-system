@@ -3278,6 +3278,84 @@
           { ...edge, color: "#f4f3ee", topColor: "#faf9f4", material: ac2, textures: AC2_UV });
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = z;
+      } else if (item.type === "screw_compressor") {
+        const first = primitives.length;
+        const { box, pt, pipe, scale } = machineParts(1820, compressor, 1365);
+        const steel = "#434850";
+        const leftVisible = camera.rotateNormal(...xf.dirWorld(-1, 0, 0))[1] > 0;
+        pushShadowRect(w * 0.08, h * 0.02, w * 0.91, h * 0.96, z * 0.72, 0.12, 1);
+        layer = 1;
+        for (const x of [0.065, 0.87]) {
+          for (const y of [0.055, 0.82]) {
+            box(x, y, 0, 0.13, 0.125, 0.009, steel);
+            box(x + 0.026, y, 0.009, 0.079, 0.125, 0.029, steel);
+          }
+        }
+        layer = 2;
+        box(0.08, 0.02, 0.038, 0.91, 0.96, 0.053, steel);
+        layer = 3;
+        box(0.08, 0.02, 0.091, 0.91, 0.96, 0.60, "#2f78ae",
+          xf.mirrored ? { ...COMPRESSOR_UV, front: [0, 490, 544, 480] } : COMPRESSOR_UV);
+        layer = 4;
+        box(0.08, 0.02, 0.691, 0.91, 0.96, 0.03, steel, { top: COMPRESSOR_UV.top });
+
+        // Brass air tap and return elbow on the left panel.
+        if (leftVisible) {
+          layer = 5;
+          pipe([pt(0.08, 0.24, 0.632), pt(0.022, 0.24, 0.632)], 17, "#bc975b");
+          for (const x of [0.04, 0.073]) {
+            pushCylinder(...pt(x, 0.24, 0.632), 26 * scale, 16 * scale, "x",
+              { color: "#b49a72", minRadius: 2, layer });
+          }
+          pipe([pt(0.026, 0.24, 0.632), pt(0.014, 0.22, 0.632), pt(0.014, 0.075, 0.632)], 16, "#adb2b4");
+          pipe([pt(0.051, 0.24, 0.632), pt(0.051, 0.24, 0.655)], 9, steel);
+          box(0.005, 0.226, 0.655, 0.056, 0.028, 0.009, "#c84532");
+        }
+
+        // Project shared cross-sections around a quarter turn so the ribs meet at the bend.
+        const cx = w * 0.32, cy = h * 0.57;
+        const r = Math.min(w * 0.14, h * 0.205, z * 0.105);
+        const bend = r * 1.25, elbowZ = z - r - bend;
+        layer = 6;
+        box(0.15, 0.315, 0.721, 0.34, 0.51, 0.007, "#c7c8c6");
+        const detail = camera.zoom > 1.5;
+        const segments = detail ? 20 : 12;
+        pushCylinder(cx, cy, z * 0.728, r * 1.055, elbowZ - z * 0.728, "z",
+          { color: "#616974", segments, layer: 7 });
+        pushCylinder(cx, cy, z * 0.728 + (elbowZ - z * 0.728) * 0.43,
+          r * 1.07, Math.min(20 * scale, (elbowZ - z * 0.728) * 0.25), "z",
+          { color: "#c4c7c9", segments, layer: 7.5 });
+        let previous;
+        function rib(angle, extension, rim = false) {
+          const sin = Math.sin(angle), cos = Math.cos(angle);
+          const ring = Array.from({ length: segments }, (_, i) => {
+            const a = i * Math.PI * 2 / segments;
+            const sweep = bend + r * Math.sin(a);
+            return camera.project(...xf.toWorld(cx + r * Math.cos(a),
+              cy - bend + sweep * cos - extension, elbowZ + sweep * sin));
+          });
+          if (previous) {
+            const depth = camera.project(...xf.toWorld(cx, cy - bend + bend * cos - extension,
+              elbowZ + bend * sin)).depth;
+            primitives.push({ kind: "cylinder", itemId: item.id, pA: previous, pB: ring,
+              color: rim ? "#c4c6c9" : "#535c66", stroke: "rgba(24,30,39,.76)",
+              layer: 8, sortKey: depth, axis: "duct" });
+          }
+          previous = ring;
+        }
+        const turns = detail ? 13 : 7, runs = detail ? 10 : 5;
+        for (let i = 0; i <= turns; i++) rib(i * Math.PI / (2 * turns), 0);
+        const straight = cy - bend - h * 0.045;
+        for (let i = 1; i <= runs; i++) rib(Math.PI / 2, straight * i / runs, i === runs);
+        const outletVisible = camera.rotateNormal(...xf.dirWorld(0, -1, 0))[1] > 0;
+        pushCylinder(cx, h * 0.026, z - r, r, h * 0.038, "y",
+          { color: "#313943", segments, layer: outletVisible ? 9 : 7 });
+        if (outletVisible) {
+          pushCylinder(cx, h * 0.01, z - r, r * 0.91, h * 0.019, "y",
+            { color: "#090f17", segments, layer: 10, stroke: "#15191d" });
+        }
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z;
       } else if (item.type === "compressor") {
         pushShadowRect(0, 0, w, h, z, 0.13);
         pushBox(w * 0.08, h * 0.12, 0, w * 0.84, h * 0.76, z * 0.18, { color: "#475569" });
@@ -4000,6 +4078,11 @@
   }
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+  const COMPRESSOR_UV = {
+    front: [0, 0, 544, 480], left: [554, 0, 396, 480], back: [554, 490, 258, 226],
+    right: [820, 490, 192, 226], top: [554, 728, 440, 290]
+  };
+  const compressor = createAtlas("compressor-uv-v1.svg", ["screw_compressor"]);
   const AC2_UV = {
     front: [0, 0, 448, 960], right: [452, 0, 224, 960], left: [680, 0, 224, 960],
     top: [908, 0, 112, 56], back: [908, 60, 112, 240]
@@ -4019,7 +4102,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_2", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_2", "screw_compressor", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -4248,7 +4331,7 @@
   function drawCylinderPrimitive(ctx, prim, camera) {
     const { pA, pB } = prim;
     const n = pA.length;
-    const lw = clamp(0.8 * camera.zoom, 0.5, 1.2);
+    const lw = prim.axis === "duct" ? clamp(0.2 * camera.zoom, 0.35, 0.85) : clamp(0.8 * camera.zoom, 0.5, 1.2);
     // Draw side quads sorted back-to-front
     const quads = [];
     for (let i = 0; i < n; i++) {
@@ -4534,7 +4617,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, labeler, ac2, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, ac2, compressor, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
