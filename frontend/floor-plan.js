@@ -2713,7 +2713,7 @@
             <div class="fp-3d-box${isSel ? " is-sel" : ""}" data-fp-id="${escapeHtml(item.id)}" data-fp-3d-type="${escapeHtml(item.type)}" style="left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${escapeHtml(item.color)};--lbl-z:${labelZ}px;--angle:${item.angle || 0}deg;transform:rotateZ(var(--angle));">
               <div class="fp-3d-sel-ring"></div>
               <div class="fp-3d-parts-wrap" style="position:absolute;inset:0;transform-style:preserve-3d;transform:scaleX(${item.flipX ? -1 : 1}) scaleY(${item.flipY ? -1 : 1});">${partsHtml}</div>
-              ${showLabel ? `<span class="fp-3d-label">${item.locked ? lockIcon(true) : ""}${escapeHtml(item.name)}</span>` : ""}
+              ${showLabel ? `<span class="fp-3d-label">${escapeHtml(item.name)}</span>` : ""}
             </div>
           `;
         }).join("");
@@ -2816,7 +2816,7 @@
               <span class="fp-resize-corner is-sw" data-fp-resize="sw" title="왼쪽 아래 모서리 크기 조절"></span>
               <span class="fp-resize-corner is-se" data-fp-resize="se" title="오른쪽 아래 모서리 크기 조절"></span>`}
           </div>
-          ${lockButton(item, `left:${lockX}px;top:${lockY}px`)}
+          ${item.locked ? "" : lockButton(item, `left:${lockX}px;top:${lockY}px`)}
         `;
       }).join("");
 
@@ -3635,7 +3635,8 @@
           markDirty();
           renderAll();
           if (event.detail === 0) {
-            rootEl.querySelector(`${scope} [data-fp-lock="${CSS.escape(item.id)}"]`)?.focus({ preventScroll: true });
+            const focusScope = scope === ".fp-canvas" && item.locked ? ".fp-inspector" : scope;
+            rootEl.querySelector(`${focusScope} [data-fp-lock="${CSS.escape(item.id)}"]`)?.focus({ preventScroll: true });
           }
           setStatus(`${item.name} · ${item.locked ? "잠금" : "잠금 해제"} · 저장을 누르면 반영됩니다.`);
           return;

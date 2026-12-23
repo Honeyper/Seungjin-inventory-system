@@ -1288,10 +1288,14 @@
   pointer-events: none;
 }
 
-.fp-item:is(:hover, :focus-visible, .is-sel, .is-locked):not(.is-drag) + .fp-lock,
-.fp-item + .fp-lock:is(:hover, :focus-visible) {
+.fp-item:is(:hover, :focus-visible, .is-sel):not(.is-drag, .is-locked) + .fp-lock,
+.fp-item:not(.is-locked) + .fp-lock:is(:hover, :focus-visible) {
   opacity: 1;
   pointer-events: auto;
+}
+
+.fp-item.is-locked + .fp-lock {
+  display: none !important;
 }
 
 @media (pointer: coarse) {
