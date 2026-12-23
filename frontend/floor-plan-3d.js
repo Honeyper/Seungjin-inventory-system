@@ -3166,11 +3166,12 @@
         pushCylinder(w * 0.30, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         pushCylinder(w * 0.70, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         labelZ = z * 1.12 + 200;
-      } else if (item.type === "powder_bench") {
-        const bench = global.SeungjinFloorPlan.buildPowderBenchParts(item);
+      } else if (item.type === "powder_bench" || item.type === "general_bench") {
+        const plain = item.type === "general_bench";
+        const bench = global.SeungjinFloorPlan.buildBenchParts(item);
         const { vertical } = bench;
         const front = camera.rotateNormal(...xf.dirWorld(vertical ? 1 : 0, vertical ? 0 : 1, 0))[1] > 0;
-        pushShadowRect(0, 0, w, h, z * 0.52, 0.09, 1);
+        pushShadowRect(0, 0, w, h, plain ? z : z * 0.52, 0.09, 1);
         for (const station of bench.modules) {
           const first = primitives.length;
           const deck = station.find(part => part.role === "deck");
@@ -3182,6 +3183,10 @@
               continue;
             }
             const opts = { ...part, strokeWidth: 0.32, stroke: "rgba(39,45,48,.82)" };
+            if (plain && role === "deck") {
+              opts.material = benchWood;
+              opts.textures = vertical ? BENCH_WOOD_VERTICAL : BENCH_WOOD;
+            }
             if (role === "leg") {
               const atFront = vertical ? cx > w / 2 : cy > h / 2;
               opts.layer = front === atFront ? 3 : 1;
@@ -4195,6 +4200,10 @@
     right: [820, 490, 192, 226], top: [554, 728, 440, 290]
   };
   const compressor = createAtlas("compressor-uv-v1.svg", ["screw_compressor"]);
+  const benchWood = createAtlas("general-bench-uv-v1.svg", ["general_bench"]);
+  const woodEdge = [0, 516, 768, 26];
+  const BENCH_WOOD = { top: [0, 0, 768, 512], front: woodEdge, back: woodEdge, left: woodEdge, right: woodEdge };
+  const BENCH_WOOD_VERTICAL = { ...BENCH_WOOD, top: [...BENCH_WOOD.top] };
   const AC1_UV = {
     front: [0, 0, 640, 960], right: [648, 0, 208, 960], left: [648, 0, 208, 960],
     top: [864, 0, 156, 52], back: [864, 60, 156, 240]
@@ -4219,7 +4228,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_1", "air_conditioner_2", "screw_compressor", "cabinet_dryer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "general_bench", "air_conditioner_1", "air_conditioner_2", "screw_compressor", "cabinet_dryer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -4331,7 +4340,10 @@
       }
 
       if (uv) {
-        if (uv === UV.runner) {
+        if (uv === BENCH_WOOD_VERTICAL.top) {
+          // Keep the grain parallel to the long edge of the work surface.
+          paintTexture(ctx, atlas, uv, p1, p2, p3, p0);
+        } else if (uv === UV.runner) {
           const [a, b, c, d] = prim.molding === "runnerY" ? [p1, p2, p3, p0] : [p0, p1, p2, p3];
           const tiles = prim.molding === "runnerY" ? 3 : 4;
           const lerp = (v, w, t) => ({x: v.x + (w.x - v.x) * t, y: v.y + (w.y - v.y) * t});
@@ -4734,7 +4746,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, labeler, ac1, ac2, compressor, cabinetDryer, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, benchWood, ac1, ac2, compressor, cabinetDryer, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

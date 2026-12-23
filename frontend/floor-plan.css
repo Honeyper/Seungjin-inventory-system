@@ -764,12 +764,15 @@
 .fp-cabinet-plan,
 .fp-compressor-plan,
 .fp-ac-plan,
+.fp-general-plan,
 .fp-powder-plan {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
+.fp-item[data-type="general_bench"] .fp-item-name,
+.fp-item[data-type="general_bench"] .fp-item-dim,
 .fp-item[data-type="powder_bench"] .fp-item-name,
 .fp-item[data-type="powder_bench"] .fp-item-dim {
   text-shadow: 0 0 2px white, 0 0 3px white;
@@ -1768,6 +1771,10 @@
   background: #10b981;
   border-color: #047857;
 }
+.fp-3d-part[data-tone="maple"] .fp-3d-top {
+  background: #f6dfbc url("./assets/general-bench-uv-v1.svg") 0 0 / 100% 106.25% no-repeat;
+}
+
 .fp-3d-part[data-tone="box"] .fp-3d-top {
   background: #fde68a;
   border-color: #b45309;
