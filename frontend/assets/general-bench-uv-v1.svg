@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="768" height="544" viewBox="0 0 768 544">
+  <defs>
+    <linearGradient id="maple" x2=".14" y2="1">
+      <stop stop-color="#f8e4c3"/><stop offset=".35" stop-color="#f3d9b1"/>
+      <stop offset=".63" stop-color="#f9e5c5"/><stop offset="1" stop-color="#f4dbb6"/>
+    </linearGradient>
+    <g id="grain" fill="none" stroke="#c3823e" stroke-opacity=".2" stroke-width="1.6">
+      <path d="M-60 6Q120 16 264 5T581 8T840 4M-60 17Q75 21 263 13T573 12T850 13
+               M-50 24C184 32 215 17 328 17S544 36 834 20M-48 31C178 42 211 18 336 24S585 52 840 29"/>
+      <path d="M-52 40C180 54 235 16 360 34S603 61 820 35M-40 57C90 47 201 48 294 38S458 78 824 49
+               M-40 68Q94 56 237 50C352 33 487 88 845 58M-50 73Q151 57 203 59T506 76T825 65"/>
+      <path stroke-width="3" stroke="#fff4d6" d="M-60 33C103 43 249 14 357 30S682 39 845 31M-60 63Q137 54 259 46T512 67T840 50"/>
+      <path d="M-42 81C173 67 226 63 337 75S592 88 845 72M-51 89Q206 68 344 81T820 79M-53 95Q155 80 356 90T855 88"/>
+    </g>
+  </defs>
+  <rect width="768" height="516" fill="url(#maple)"/>
+  <use xlink:href="#grain"/>
+  <use xlink:href="#grain" transform="translate(807 201) scale(-1.12 -1.03)"/>
+  <use xlink:href="#grain" transform="translate(-66 200) scale(1.18 .76)"/>
+  <use xlink:href="#grain" transform="translate(804 276) scale(-1.03 1.19)"/>
+  <use xlink:href="#grain" transform="translate(-18 516) scale(1.06 -1.19)"/>
+  <rect y="516" width="768" height="28" fill="#d3ab82"/>
+  <path stroke="#ad7a4f" stroke-width="2" d="M0 521H768M0 529H768M0 538H768"/>
+  <path stroke="#f3d5a3" stroke-width="2" d="M0 518H768M0 525H768M0 533H768"/>
+</svg>

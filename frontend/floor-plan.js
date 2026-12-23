@@ -1,7 +1,7 @@
 /* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
 (function initSeungjinFloorPlan(global) {
   const GRID_MM = 455;
-  const POWDER_BENCH_MM = 3 * GRID_MM;
+  const BENCH_MODULE_MM = 3 * GRID_MM;
   const QUARTER_GRID_MM = GRID_MM / 4;
   const FINE_STEP_MM = 150;
   const MIN_WALL_MM = 20;
@@ -1148,7 +1148,7 @@
 
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
-        ${item.type === "powder_bench" ? powderBenchPlan(item, x, y, w, h) : ""}
+        ${isModularBench(item) ? benchPlan(item, x, y, w, h) : ""}
         ${isAirConditioner(item) ? acPlan(item, x, y, w, h) : ""}
         ${item.type === "screw_compressor" ? compressorPlan(item, x, y, w, h) : ""}
         ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item, x, y, w, h) : ""}
@@ -1292,8 +1292,9 @@
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
     { type: "cabinet_dryer", category: "machine", name: "열풍 건조기 1", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 5 * GRID_MM, color: "#AB793E", shape: "machine", icon: "ti-flame" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
+    { type: "general_bench", category: "machine", name: "일반 작업대", w: BENCH_MODULE_MM, h: 2 * GRID_MM, z: 850, color: "#B28048", shape: "machine", icon: "ti-table" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
-    { type: "powder_bench", category: "machine", name: "박가루 작업대", w: POWDER_BENCH_MM, h: 2 * GRID_MM, z: 1600, color: "#478A70", shape: "machine", icon: "ti-table" },
+    { type: "powder_bench", category: "machine", name: "박가루 작업대", w: BENCH_MODULE_MM, h: 2 * GRID_MM, z: 1600, color: "#478A70", shape: "machine", icon: "ti-table" },
     // 공간 · 구조 (#105 도면 스타일)
     { type: "office", category: "structure", name: "사무실", w: 10 * GRID_MM, h: 8 * GRID_MM, z: 2600, color: "#475569", shape: "room", icon: "ti-door" },
     { type: "swing_door", category: "structure", name: "문", w: 900, h: 900, z: 2100, color: "#475569", shape: "entry" },
@@ -1321,6 +1322,7 @@
     screw_compressor: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM12 8v12M5 11h5v3H5zm0 6h4m6-6h3M6 8V6H3V3h3a4 4 0 014 4v1M5 20v2m14-2v2"/></svg>',
     air_conditioner_1: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="1"/><path d="M6 5h12M6 7h12M10 10h4M4 13h16M12 13v9M7 16h2m6 0h2M7 19h2m6 0h2"/></svg>',
     air_conditioner_2: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="1"/><path d="M8 5h8M8 8h8M11 11h2m-5 5h8m-8 3h8"/></svg>',
+    general_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v3H2zM4 8v12M20 8v12M4 15h16v2H4zM3 20h2m14 0h2"/></svg>',
     powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
     labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
     machine: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V4h8v2M8 14h8"/></svg>',
@@ -1352,18 +1354,22 @@
       + `</div>`;
   }
 
+  function isModularBench(item) {
+    return item.type === "powder_bench" || item.type === "general_bench";
+  }
+
   // Keep one editable footprint. The same station boundaries drive plan, print and 3D.
-  function powderBenchLayout(item) {
+  function benchLayout(item) {
     const vertical = item.h > item.w;
     const length = vertical ? item.h : item.w;
     const depth = vertical ? item.w : item.h;
-    const count = Math.max(1, Math.floor(length / POWDER_BENCH_MM));
+    const count = Math.max(1, Math.floor(length / BENCH_MODULE_MM));
     return { vertical, count, span: length / count, depth };
   }
 
-  function powderBenchHint(item) {
-    const { count } = powderBenchLayout(item);
-    const next = (count + 1) * POWDER_BENCH_MM;
+  function benchHint(item) {
+    const { count } = benchLayout(item);
+    const next = (count + 1) * BENCH_MODULE_MM;
     return '작업대 ' + count + '대 · ' + next.toLocaleString("ko-KR") + 'mm부터 ' + (count + 1) + '대';
   }
 
@@ -1399,16 +1405,21 @@
     </svg>`;
   }
 
-  function powderBenchPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
-    const { vertical, count } = powderBenchLayout(item);
+  function benchPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
+    const { vertical, count } = benchLayout(item);
     const viewW = vertical ? 100 : 100 * count, viewH = vertical ? 100 * count : 100;
+    const plain = item.type === "general_bench";
+    const surface = plain
+      ? `<rect x="1" y="2" width="98" height="96" rx="3" fill="#f2d5a8" opacity=".65"/>
+         <path d="M5 10Q25 8 47 11T95 10M5 90Q32 92 57 89T95 90" stroke="currentColor" opacity=".46" fill="none"/>`
+      : `<rect x="3" y="4" width="94" height="16" rx="2" fill="#faf6e8" stroke="#b9b4a4" stroke-width="1"/>
+        <rect x="25" y="34" width="50" height="53" rx="2" fill="#3b8ac7" opacity="0.24"/>`;
     const stations = Array.from({ length: count }, (_, i) => `
       <g data-fp-station="${i + 1}" transform="translate(${100 * i} 0)">
-        <rect x="3" y="4" width="94" height="16" rx="2" fill="#faf6e8" stroke="#b9b4a4" stroke-width="1"/>
-        <rect x="25" y="34" width="50" height="53" rx="2" fill="#3b8ac7" opacity="0.24"/>
+        ${surface}
         ${i ? '<path d="M0 0V100" stroke="currentColor" stroke-opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke"/>' : ""}
       </g>`).join("");
-    return `<svg class="fp-powder-plan" data-count="${count}" data-vertical="${vertical}" aria-hidden="true" x="${x}" y="${y}" width="${width}" height="${height}"
+    return `<svg class="${plain ? "fp-general-plan" : "fp-powder-plan"}" data-count="${count}" data-vertical="${vertical}" aria-hidden="true" x="${x}" y="${y}" width="${width}" height="${height}"
       viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none"
       color="${escapeHtml(item.color)}">
       <g transform="translate(${item.flipX ? viewW : 0} ${item.flipY ? viewH : 0}) scale(${item.flipX ? -1 : 1} ${item.flipY ? -1 : 1})">
@@ -1417,14 +1428,17 @@
     </svg>`;
   }
 
-  function buildPowderBenchParts(item) {
-    const { vertical, count, span, depth } = powderBenchLayout(item);
+  function buildBenchParts(item) {
+    const { vertical, count, span, depth } = benchLayout(item);
     const height = item.z;
     const leg = Math.min(54, span * 0.12, depth * 0.12);
     const inset = Math.min(32, span * 0.04, depth * 0.04);
     const gap = Math.min(6, span * 0.01);
-    const deck = height * 0.52;
-    const shelf = height * 0.15;
+    // A plain bench ends at the work surface. The powder bench includes its light.
+    const plain = item.type === "general_bench";
+    const deck = plain ? height : height * 0.52;
+    const frameScale = plain ? deck / 0.52 : height;
+    const shelf = frameScale * 0.15;
     const cream = "#eae3cf";
     const modules = Array.from({ length: count }, (_, index) => {
       const parts = [];
@@ -1440,19 +1454,30 @@
       const lampLength = Math.min(1050, span * 0.77);
       for (const u of [inset, span - inset - leg]) {
         for (const v of [inset, depth - inset - leg]) {
-          part("foot", 0, u, v, 0, leg, leg, height * 0.016, "#4a5056");
-          part("stud", 0, u + leg * 0.33, v + leg * 0.33, height * 0.016,
-            leg * 0.34, leg * 0.34, height * 0.029, "#96999c");
-          part("leg", 1, u, v, height * 0.045, leg, leg, deck - height * 0.068, cream);
+          part("foot", 0, u, v, 0, leg, leg, frameScale * 0.016, "#4a5056");
+          part("stud", 0, u + leg * 0.33, v + leg * 0.33, frameScale * 0.016,
+            leg * 0.34, leg * 0.34, frameScale * 0.029, "#96999c");
+          part("leg", 1, u, v, frameScale * 0.045, leg, leg, deck - frameScale * 0.068, cream);
         }
-        part("rail", 1, u, inset + leg, shelf - height * 0.03, leg, depth - 2 * (inset + leg), height * 0.03, cream);
-        part("post", 6, u, inset, deck, leg, leg, height - deck, cream, "#777974");
-        part("bracket", 7, u, inset + leg, deck, leg, depth * 0.12, height * 0.068, cream);
+        part("rail", 1, u, inset + leg, shelf - frameScale * 0.03, leg, depth - 2 * (inset + leg), frameScale * 0.03, cream);
+        if (plain) {
+          part("apron", 3, u, inset + leg, deck - frameScale * 0.056,
+            leg, depth - 2 * (inset + leg), frameScale * 0.033, cream);
+        } else {
+          part("post", 6, u, inset, deck, leg, leg, height - deck, cream, "#777974");
+          part("bracket", 7, u, inset + leg, deck, leg, depth * 0.12, height * 0.068, cream);
+        }
       }
-      part("shelf", 2, inset, inset + leg, shelf, span - 2 * inset, depth * 0.51, height * 0.018, cream);
-      part("apron", 3, inset + leg, depth - inset - leg, deck - height * 0.056,
-        span - 2 * (inset + leg), leg, height * 0.033, cream);
-      part("deck", 4, gap, 0, deck - height * 0.023, span - gap * 2, depth, height * 0.023, cream, item.color || "#488c72");
+      part("shelf", 2, inset, inset + leg, shelf, span - 2 * inset, depth * 0.51, frameScale * 0.018, cream);
+      part("apron", 3, inset + leg, depth - inset - leg, deck - frameScale * 0.056,
+        span - 2 * (inset + leg), leg, frameScale * 0.033, cream);
+      if (plain) {
+        part("apron", 3, inset + leg, inset, deck - frameScale * 0.056,
+          span - 2 * (inset + leg), leg, frameScale * 0.033, cream);
+      }
+      part("deck", 4, gap, 0, deck - frameScale * 0.023, span - gap * 2, depth, frameScale * 0.023,
+        plain ? "#c49565" : cream, plain ? "#f6dfbc" : item.color || "#488c72");
+      if (plain) return parts;
       const matW = Math.min(680, span * 0.58), matD = Math.min(455, depth * 0.54);
       part("mat", 5, (span - matW) / 2, depth * 0.61 - matD / 2, deck, matW, matD, 5, "#478fc5", "#468bc1");
       part("lamp", 8, (span - lampLength) / 2, inset + leg + hoodDepth * 0.74, height * 0.893,
@@ -1768,12 +1793,12 @@
       return parts;
     }
 
-    if (item.type === "workbench" || item.type === "powder_bench") {
-      const model = item.type === "powder_bench" ? buildPowderBenchParts(item) : buildWorkbenchParts(item);
+    if (item.type === "workbench" || isModularBench(item)) {
+      const model = isModularBench(item) ? buildBenchParts(item) : buildWorkbenchParts(item);
       const sx = bw / item.w, sy = bh / item.h, sz = bz / item.z;
       for (const part of model.parts) {
         add({ x: part.x * sx, y: part.y * sy, w: part.w * sx, h: part.h * sy,
-          z0: part.z0 * sz, zh: part.zh * sz, color: part.color, tone: part.tape ? "box" : "" });
+          z0: part.z0 * sz, zh: part.zh * sz, color: part.color, tone: item.type === "general_bench" && part.role === "deck" ? "maple" : part.tape ? "box" : "" });
       }
       return parts;
     }
@@ -3496,7 +3521,7 @@
                 <path d="M100 0V100" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
               </svg>
               ${item.showName === true ? `<span class="fp-item-label"><span class="fp-item-name">${escapeHtml(item.name)}</span></span>` : ""}` : `
-              ${item.type === "powder_bench" ? powderBenchPlan(item) : ""}
+              ${isModularBench(item) ? benchPlan(item) : ""}
               ${isAirConditioner(item) ? acPlan(item) : ""}
               ${item.type === "screw_compressor" ? compressorPlan(item) : ""}
               ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item) : ""}
@@ -3986,7 +4011,7 @@
           </div>
         </div>
         ` : `
-        ${item.type === "powder_bench" ? `<small class="fp-move-hint" data-fp-bench-count>${powderBenchHint(item)}</small>` : ""}
+        ${isModularBench(item) ? `<small class="fp-move-hint" data-fp-bench-count>${benchHint(item)}</small>` : ""}
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
@@ -5369,14 +5394,14 @@
             Object.assign(item, next);
             el.style.width = `${displaySize(item, "w", mmToPx(item.w), 8)}px`;
             el.style.height = `${displaySize(item, "h", mmToPx(item.h), 8)}px`;
-            if (item.type === "powder_bench") {
-              const current = powderBenchLayout(item);
-              const plan = el.querySelector(".fp-powder-plan");
+            if (isModularBench(item)) {
+              const current = benchLayout(item);
+              const plan = el.querySelector(".fp-general-plan, .fp-powder-plan");
               if (plan && (current.count !== Number(plan.dataset.count) || current.vertical !== (plan.dataset.vertical === "true"))) {
-                plan.outerHTML = powderBenchPlan(item);
+                plan.outerHTML = benchPlan(item);
               }
               const hint = rootEl.querySelector("[data-fp-bench-count]");
-              if (hint) hint.textContent = powderBenchHint(item);
+              if (hint) hint.textContent = benchHint(item);
             }
             if (original.tapeWidthMm) {
               item.tapeWidthMm = Math.min(original.tapeWidthMm, maxTapeWidth(item));
@@ -5710,8 +5735,10 @@
     snapDoor,
     doorOpenings,
     buildWorkbenchParts,
-    powderBenchLayout,
-    buildPowderBenchParts,
+    benchLayout,
+    buildBenchParts,
+    powderBenchLayout: benchLayout,
+    buildPowderBenchParts: buildBenchParts,
     build3dModelParts,
     mount,
     activate

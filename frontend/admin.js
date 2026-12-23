@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-23", title:"현장 도면에 일반 작업대 추가", items:[
+    "인쇄 · 생산 기계에서 나무 상판과 하단 선반이 있는 일반 작업대를 배치할 수 있습니다. 긴 변을 6칸으로 늘리면 2대, 9칸으로 늘리면 3대가 표시됩니다."
+  ] },
   { date:"2026-12-23", title:"현장 도면에 에어컨 1호기 추가", items:[
     "설비 · 기타에서 에어컨 1호기와 2호기를 각각 배치할 수 있습니다. 1호기는 검은 송풍구와 하단 양문형 흡입구가 있으며, 평면도와 인쇄물에서는 송풍구 쪽을 세 줄로 표시합니다."
   ] },
