@@ -2569,3 +2569,83 @@ test("에어컨 2호기 재질은 한 번만 로드하고 회전과 반전 시 �
   }
   assert.equal(images.length, 1);
 });
+
+test("새 컴프레셔와 기존 컴프레셔 / 집진기는 한 도면에 별도로 저장된다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const legacy = api.ASSET_CATALOG.find(a => a.type === "compressor");
+  const spec = api.ASSET_CATALOG.find(a => a.type === "screw_compressor");
+  assert.deepEqual([legacy.name, legacy.w, legacy.h, legacy.z], ["컴프레셔 / 집진기", 910, 910, 1300]);
+  assert.deepEqual([spec.category, spec.name, spec.w, spec.h, spec.z], ["utility", "컴프레셔", 1365, 910, 1820]);
+  assert.match(api.build3dModelParts(spec, 90, 60, 120).join(""), /data-tone="compressor"/);
+  const items = [
+    { ...legacy, name: "집진기 A", id: "old", x: 0, y: 0, angle: 0, locked: true },
+    { ...spec, id: "new", x: 1820, y: 1820, w: 1500, h: 940, z: 1750, angle: 90, flipX: true, showName: false }
+  ];
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 20, rows: 20, items }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  assert.equal(restored.items.length, 2);
+  for (const item of items) {
+    const saved = restored.items.find(it => it.id === item.id);
+    for (const key of ["type", "name", "w", "h", "z", "angle", "x", "y", "color"]) assert.equal(saved[key], item[key], key);
+  }
+  assert.ok(restored.items[0].locked);
+  const print = api.buildPrintDocumentHtml(restored);
+  assert.equal((print.match(/fp-compressor-plan/g) || []).length, 1);
+  assert.match(print, /scale\(-1 1\)/);
+  assert.doesNotMatch(print, /컴프레셔/);
+});
+
+test("컴프레셔 덕트의 굽은 부분이 회전과 반전 후에도 연결되고 설정 높이를 지킨다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const spec = sandbox.SeungjinFloorPlan.ASSET_CATALOG.find(it => it.type === "screw_compressor");
+  for (const angle of [0, 90, 180, 270]) {
+    for (const flipY of [true, false]) {
+      const item = { ...spec, id: "unit", angle, flipY, x: 910, y: 910 };
+      const layout = { cols: 12, rows: 12, items: [item] };
+      const cam = createCamera(layout, 800, 500, { yaw: -42, tilt: 66 }, flipY ? 1 : 4);
+      const scene = buildSceneGeometry(layout, cam);
+      const duct = scene.primitives.filter(p => p.axis === "duct");
+      assert.ok(duct.length >= 10);
+      const ends = new Set(duct.map(p => p.pB));
+      assert.equal(duct.filter(p => !ends.has(p.pA)).length, 1);
+      const height = cam.project(0, 0, item.z).rz;
+      const points = duct.flatMap(p => [...p.pA, ...p.pB]);
+      assert.ok(points.every(p => Number.isFinite(p.x + p.y) && p.rz <= height + 1e-6));
+      assert.ok(Math.abs(Math.max(...points.map(p => p.rz)) - height) < 1e-6);
+      assert.equal(scene.labelAnchors.length, 1);
+      assert.equal(scene.shadows.length, 1);
+    }
+  }
+});
+
+test("컴프레셔는 전용 재질을 한 번만 읽고 반전 여부와 시점에 맞는 조작반을 그린다", async () => {
+  const { layout, images, draw, calls } = textureScene();
+  const unit = { id: "c", type: "compressor", name: "기존", w: 1365, h: 910, z: 1820, x: 1450, y: 1800 };
+  layout.items.push(unit);
+  draw(-42);
+  assert.equal(images.length, 0);
+  layout.items[0] = { ...unit, type: "screw_compressor" };
+  draw(-42);
+  assert.equal(images[0].src, "https://example.org/app/assets/compressor-uv-v1.svg");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, flipX, x, y] of [[-42, false, 0, 0], [42, true, 0, 490], [145, false, 554, 490]]) {
+    calls.length = 0;
+    layout.items[0].flipX = flipX;
+    draw(yaw);
+    assert.ok(calls.some(([image, u, v]) => image === images[0] && u === x && v === y));
+  }
+  assert.equal(images.length, 1);
+});

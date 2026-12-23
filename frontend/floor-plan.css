@@ -761,6 +761,7 @@
   transition: box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.fp-compressor-plan,
 .fp-ac-plan,
 .fp-powder-plan {
   position: absolute;
@@ -1682,6 +1683,10 @@
   background: color-mix(in srgb, var(--c, #2563eb) 36%, #e2e8f0);
   transform-origin: bottom center;
   transform: rotateX(-90deg);
+}
+
+.fp-3d-part[data-tone="compressor"] .fp-3d-front {
+  background: #236aa9 url("./assets/compressor-uv-v1.svg") 0 0 / 188.2353% 213.3333% no-repeat;
 }
 
 .fp-3d-part[data-tone="ac-cabinet"] .fp-3d-front {

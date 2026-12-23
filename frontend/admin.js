@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-23", title:"현장 도면에 컴프레셔 추가", items:[
+    "설비 · 기타에서 상단 덕트와 파란색 점검문이 있는 컴프레셔를 선택할 수 있습니다. 기존 컴프레셔 / 집진기는 그대로 유지됩니다."
+  ] },
   { date:"2026-12-23", title:"현장 도면에 에어컨 2호기 추가", items:[
     "설비 · 기타에서 에어컨 2호기를 배치할 수 있습니다. 평면도와 인쇄물에서는 두 줄로 송풍 방향을 표시하고 3D에서는 송풍구와 중앙 조작부를 확인할 수 있습니다."
   ] },
