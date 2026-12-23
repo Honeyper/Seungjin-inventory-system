@@ -1149,6 +1149,7 @@
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
         ${item.type === "powder_bench" ? powderBenchPlan(item, x, y, w, h) : ""}
+        ${item.type === "air_conditioner_2" ? acPlan(item, x, y, w, h) : ""}
         ${item.showName === false ? "" : labelSvg}
       </g>${lbl.mode === "pill" ? symbolName : ""}`;
     }).join("");
@@ -1305,11 +1306,13 @@
     // 설비 · 기타
     { type: "pallet", category: "utility", name: "파레트", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
     { type: "stacked_pallet", category: "utility", name: "적재 파레트 (6층)", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 1650, color: "#D97706", shape: "zone", icon: "ti-box" },
+    { type: "air_conditioner_2", category: "utility", name: "에어컨 2호기", w: 2 * GRID_MM, h: GRID_MM, z: 2100, color: "#4185A7", shape: "machine", icon: "ti-air-conditioning" },
     { type: "compressor", category: "utility", name: "컴프레셔 / 집진기", w: 2 * GRID_MM, h: 2 * GRID_MM, z: 1300, color: "#DC2626", shape: "machine", icon: "ti-wind" },
     { type: "custom_zone", category: "utility", name: "자유 구역", w: 5 * GRID_MM, h: 4 * GRID_MM, z: 1200, color: "#7C3AED", shape: "room", icon: "ti-layout" }
   ];
 
   const ASSET_ICONS = {
+    air_conditioner_2: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="1"/><path d="M8 5h8M8 8h8M11 11h2m-5 5h8m-8 3h8"/></svg>',
     powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
     labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
     machine: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V4h8v2M8 14h8"/></svg>',
@@ -1354,6 +1357,13 @@
     const { count } = powderBenchLayout(item);
     const next = (count + 1) * POWDER_BENCH_MM;
     return '작업대 ' + count + '대 · ' + next.toLocaleString("ko-KR") + 'mm부터 ' + (count + 1) + '대';
+  }
+
+  // A narrow grille marks the discharge edge in both the editor and the printout.
+  function acPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
+    return `<svg class="fp-ac-plan" x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M9 43H91 M9 46H91" fill="none" stroke="${escapeHtml(item.color)}" stroke-width="1.6" ${item.flipY ? 'transform="translate(0 50) scale(1 -1)"' : ""}/>
+    </svg>`;
   }
 
   function powderBenchPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
@@ -1789,6 +1799,12 @@
     if (item.type === "pallet") {
       add({ x: 0, y: 0, w: bw, h: bh, z0: 0, zh: bz * 0.22, tone: "foil" });
       add({ x: bw * 0.12, y: bh * 0.12, w: bw * 0.76, h: bh * 0.76, z0: bz * 0.22, zh: bz * 0.72, tone: "box" });
+      return parts;
+    }
+
+    if (item.type === "air_conditioner_2") {
+      add({ x: bw * 0.015, y: bh * 0.025, w: bw * 0.97, h: bh * 0.95, zh: bz * 0.03, color: "#bcbab4" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.03, zh: bz * 0.97, color: "#f4f3ee", tone: "ac-cabinet" });
       return parts;
     }
 
@@ -3430,6 +3446,7 @@
               </svg>
               ${item.showName === true ? `<span class="fp-item-label"><span class="fp-item-name">${escapeHtml(item.name)}</span></span>` : ""}` : `
               ${item.type === "powder_bench" ? powderBenchPlan(item) : ""}
+              ${item.type === "air_conditioner_2" ? acPlan(item) : ""}
               ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
                 ${hazard ? `<defs><pattern id="fp-tape-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="12" height="12" fill="#18181b"/><rect width="6" height="12" fill="#facc15"/>

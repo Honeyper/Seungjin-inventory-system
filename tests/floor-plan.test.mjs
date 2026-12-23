@@ -2518,3 +2518,54 @@ test("세로로 늘린 박가루 작업대는 하나로 저장되고 인쇄 시 
   assert.equal(api.powderBenchLayout(restored.items[0]).count, 3);
   assert.equal((api.buildPrintDocumentHtml(restored).match(/data-fp-station=/g) || []).length, 3);
 });
+
+test("에어컨 2호기는 배치한 치수와 방향으로 저장되고 인쇄물에 송풍구가 표시된다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const spec = api.ASSET_CATALOG.find(a => a.type === "air_conditioner_2");
+  assert.deepEqual([spec.category, spec.name, spec.w, spec.h, spec.z], ["utility", "에어컨 2호기", 910, 455, 2100]);
+  assert.match(api.build3dModelParts(spec, 90, 45, 210).join(""), /ac-cabinet/);
+  const item = { ...spec, id: "ac2", x: 910, y: 910, w: 850, h: 550, z: 1950, angle: 90, flipY: true, showName: true };
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 12, rows: 14, items: [item] }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  for (const key of ["type", "name", "w", "h", "z", "angle", "flipY", "showName"]) {
+    assert.equal(restored.items[0][key], item[key], key);
+  }
+  const print = api.buildPrintDocumentHtml(restored);
+  assert.match(print, /fp-ac-plan[^]*?scale\(1 -1\)/);
+  assert.match(print, /에어컨 2호기/);
+  restored.items[0].showName = false;
+  const hidden = api.buildPrintDocumentHtml(restored);
+  assert.doesNotMatch(hidden, /에어컨 2호기/);
+  assert.match(hidden, /fp-ac-plan/);
+});
+
+test("에어컨 2호기 재질은 한 번만 로드하고 회전과 반전 시 앞면과 뒷면을 구분한다", async () => {
+  const { layout, images, draw, calls } = textureScene();
+  draw(34);
+  assert.equal(images.length, 0);
+  const unit = { id: "ac2", type: "air_conditioner_2", name: "에어컨 2호기", w: 910, h: 455, z: 2100, x: 1800, y: 2000 };
+  layout.items.push(unit);
+  draw(34);
+  assert.equal(images[0].src, "https://example.org/app/assets/ac-2-uv-v1.svg");
+  images[0].onload();
+  await Promise.resolve();
+  for (const [yaw, angle, flipY, front] of [[34, 0, false, true], [145, 0, false, false], [145, 0, true, true], [34, 180, false, false]]) {
+    calls.length = 0;
+    layout.items[0] = { ...unit, angle, flipY };
+    draw(yaw);
+    const seen = (x, y) => calls.some(([image, u, v]) => image === images[0] && u === x && v === y);
+    assert.equal(seen(0, 0), front);
+    assert.equal(seen(908, 60), !front);
+    assert.ok(seen(908, 0));
+  }
+  assert.equal(images.length, 1);
+});

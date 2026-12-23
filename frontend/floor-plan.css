@@ -761,6 +761,7 @@
   transition: box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.fp-ac-plan,
 .fp-powder-plan {
   position: absolute;
   inset: 0;
@@ -1681,6 +1682,11 @@
   background: color-mix(in srgb, var(--c, #2563eb) 36%, #e2e8f0);
   transform-origin: bottom center;
   transform: rotateX(-90deg);
+}
+
+.fp-3d-part[data-tone="ac-cabinet"] .fp-3d-front {
+  /* Front face occupies the top-left 448 × 960 pixels of the 1024px atlas. */
+  background: #f4f3ee url("./assets/ac-2-uv-v1.svg") 0 0 / 228.5714% 106.6667% no-repeat;
 }
 
 .fp-3d-back {

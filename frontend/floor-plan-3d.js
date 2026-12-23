@@ -3266,6 +3266,18 @@
         }
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = stackH;
+      } else if (item.type === "air_conditioner_2") {
+        // Keep the slats on the cabinet face to avoid dozens of tiny meshes at room scale.
+        const first = primitives.length;
+        const baseH = Math.max(4, z * 0.03);
+        const edge = { stroke: "#454645", strokeWidth: 0.28 };
+        pushShadowRect(0, 0, w, h, z, 0.11, 1);
+        pushBox(w * 0.015, h * 0.025, 0, w * 0.97, h * 0.95, baseH,
+          { ...edge, color: "#c5c4be", layer: 0 });
+        pushBox(0, 0, baseH, w, h, z - baseH,
+          { ...edge, color: "#f4f3ee", topColor: "#faf9f4", material: ac2, textures: AC2_UV });
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z;
       } else if (item.type === "compressor") {
         pushShadowRect(0, 0, w, h, z, 0.13);
         pushBox(w * 0.08, h * 0.12, 0, w * 0.84, h * 0.76, z * 0.18, { color: "#475569" });
@@ -3988,6 +4000,11 @@
   }
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+  const AC2_UV = {
+    front: [0, 0, 448, 960], right: [452, 0, 224, 960], left: [680, 0, 224, 960],
+    top: [908, 0, 112, 56], back: [908, 60, 112, 240]
+  };
+  const ac2 = createAtlas("ac-2-uv-v1.svg", ["air_conditioner_2"]);
   const LABELER_UV = {
     brand: [2, 2, 252, 252], panel: [262, 2, 192, 252], web: [464, 2, 552, 128],
     doors: [2, 262, 508, 246], hatches: [518, 262, 252, 246], vents: [778, 262, 242, 246]
@@ -4002,7 +4019,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_2", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -4125,7 +4142,7 @@
             left = right;
             bottom = end;
           }
-        } else if (prim.xf.mirrored && (uv === LABELER_UV.brand || uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
+        } else if (prim.xf.mirrored && (uv === AC2_UV.front || uv === LABELER_UV.brand || uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
           // The station number and lettering stay readable on reflected equipment.
           paintTexture(ctx, atlas, uv, p1, p0, p3, p2);
         } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
@@ -4517,7 +4534,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, labeler, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, ac2, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

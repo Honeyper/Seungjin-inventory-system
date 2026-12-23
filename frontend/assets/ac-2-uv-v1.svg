@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="enamel" x2=".45" y2="1">
+      <stop stop-color="#fffefa"/><stop offset=".54" stop-color="#f1f0eb"/><stop offset="1" stop-color="#e7e6e0"/>
+    </linearGradient>
+    <linearGradient id="blade" x2="0" y2="1">
+      <stop stop-color="#fffef8"/><stop offset=".14" stop-color="#f6f5ef"/><stop offset=".94" stop-color="#e8e7e1"/><stop offset="1" stop-color="#d4d3ce"/>
+    </linearGradient>
+    <linearGradient id="inside" x2="0" y2="1">
+      <stop stop-color="#393c3d"/><stop offset=".22" stop-color="#747673"/><stop offset="1" stop-color="#cbcbc7"/>
+    </linearGradient>
+    <linearGradient id="shell" x2="1" y2=".25">
+      <stop stop-color="#cecec9"/><stop offset=".5" stop-color="#dcdcd7"/><stop offset="1" stop-color="#c9c9c5"/>
+    </linearGradient>
+    <g id="outlet">
+      <rect width="410" height="58" fill="url(#inside)"/>
+      <path d="M5 6H405L408 57H2Z" fill="url(#blade)" stroke="#434446" stroke-width="2"/>
+      <path d="M7 8H404" stroke="white" stroke-width="2"/>
+    </g>
+    <g id="intake">
+      <rect width="410" height="65" fill="url(#inside)"/>
+      <path d="M0 0L14 1 2 17M410 0L399 1 409 17" fill="#888985" stroke="#444544" stroke-width="1.4"/>
+      <path d="M1 16H409V64H1Z" fill="url(#blade)" stroke="#4f504e" stroke-width="1.8"/>
+      <path d="M3 19H407" stroke="white" stroke-width="2"/>
+    </g>
+    <g id="button">
+      <circle r="6" fill="#d9dad6" stroke="#757a79" stroke-width="1.4"/>
+      <circle r="2.8" fill="white"/>
+    </g>
+    <g id="side">
+      <rect width="224" height="960" fill="url(#shell)"/>
+      <path d="M0 0H29V960H0Z" fill="#e2e1db"/>
+      <path d="M29 0V960M0 33H224M0 546H29" fill="none" stroke="#676966" stroke-width="1.5"/>
+      <path d="M31 0V960" stroke="white"/>
+    </g>
+  </defs>
+  <!-- Front, with three outlet vanes and a six-slot lower intake. -->
+  <rect width="448" height="960" fill="url(#enamel)"/>
+  <path d="M19 0V960M429 0V960M0 546H448M19 270H429" stroke="#666864" stroke-width="1.6"/>
+  <path d="M22 0V960M426 0V960M1 548H447M22 272H426" stroke="white" stroke-width="2"/>
+  <g fill="#737672" font-family="sans-serif" font-size="13">
+    <circle cx="33" cy="14" r="7"/><path d="M33 10V17H36" fill="none" stroke="white"/>
+    <text x="42" y="19" font-weight="bold">LG</text>
+    <text x="354" y="259" font-size="9">Smart Inverter</text>
+  </g>
+  <use href="#outlet" x="19" y="27"/><use href="#outlet" x="19" y="85"/><use href="#outlet" x="19" y="143"/>
+  <rect x="19" y="27" width="410" height="174" fill="none" stroke="#373936" stroke-width="2.5"/>
+  <rect x="177" y="213" width="94" height="25" rx="3" fill="#a3abaa" stroke="#7c8484"/>
+  <g stroke="#efffff" stroke-width="2" fill="none">
+    <path d="M213 218H222V225H213V233H222M231 218V226H241M239 218V233"/>
+    <circle cx="247" cy="220" r="2"/>
+    <path d="M188 225H202M195 218V232M190 220L200 230M190 230L200 220"/>
+  </g>
+  <use href="#button" x="178" y="252"/><use href="#button" x="201" y="252"/><use href="#button" x="224" y="252"/>
+  <use href="#button" x="247" y="252"/><use href="#button" x="270" y="252"/>
+  <use href="#intake" x="19" y="603"/><use href="#intake" x="19" y="668"/><use href="#intake" x="19" y="733"/>
+  <use href="#intake" x="19" y="798"/><use href="#intake" x="19" y="863"/>
+  <rect x="19" y="928" width="410" height="15" fill="url(#inside)"/>
+  <path d="M19 943H429" stroke="#575958" stroke-width="2"/>
+  <use href="#side" x="452"/><use href="#side" transform="translate(904 0) scale(-1 1)"/>
+  <!-- Top cover and rear access panel. -->
+  <g transform="translate(908 0)">
+    <rect width="112" height="56" fill="#faf9f4"/>
+    <path d="M5 0V56M107 0V56M0 49H112" stroke="#979892" stroke-width=".5"/>
+    <rect y="60" width="112" height="240" fill="url(#shell)"/>
+    <path d="M0 68H112M5 75H107V294H5Z" fill="none" stroke="#8b8c88" stroke-width=".5"/>
+  </g>
+</svg>
