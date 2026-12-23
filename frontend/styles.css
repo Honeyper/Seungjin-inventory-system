@@ -16074,3 +16074,9 @@ small, em {
   color: #1d4ed8;
   font-size: 0.74rem;
 }
+
+.common-container-name-row input.is-validation-error {
+  border-color: #dc2626 !important;
+  background: #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
+}
