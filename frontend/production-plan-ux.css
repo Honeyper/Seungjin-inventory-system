@@ -403,6 +403,7 @@
 .pp-rate-line {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
   color: #64748b;
   font-size: 0.69rem;
@@ -429,21 +430,22 @@
 }
 
 #productionPlanView .production-plan-table .production-plan-product-trigger {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 0.45rem;
   width: 100%;
   max-width: 100%;
   min-height: 1.85rem;
-  padding: 0.24rem 0.52rem;
+  padding: 0.24rem 1.7rem;
   border: 1px solid #d5dfec;
   border-radius: 6px;
   background: #ffffff;
   color: #102042;
   font-size: 0.78rem;
   font-weight: 700;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(16, 32, 66, 0.04);
   transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
@@ -452,15 +454,18 @@
 #productionPlanView .production-plan-table .production-plan-product-trigger > span {
   flex: 1;
   min-width: 0;
-  text-align: left;
+  text-align: center;
 }
 
 #productionPlanView .production-plan-table .production-plan-product-trigger > i {
-  position: static;
-  right: auto;
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
   flex: none;
   font-size: 0.88rem;
   color: #5b7297;
+  pointer-events: none;
   transition: color 0.14s ease;
 }
 
@@ -496,6 +501,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.26rem;
   font-size: 0.7rem;
   color: #64748b;
@@ -540,6 +546,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   margin-top: 0.1rem;
 }
@@ -566,6 +573,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.28rem;
   margin-top: 0.1rem;
 }
