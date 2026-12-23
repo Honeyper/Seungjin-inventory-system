@@ -1694,6 +1694,11 @@
   background: #236aa9 url("./assets/compressor-uv-v1.svg") 0 0 / 188.2353% 213.3333% no-repeat;
 }
 
+.fp-3d-part[data-tone="ac-wide"] .fp-3d-front {
+  /* Front face occupies the top-left 640 × 960 pixels. */
+  background: #f4f3ee url("./assets/ac-1-uv-v1.svg") 0 0 / 160% 106.6667% no-repeat;
+}
+
 .fp-3d-part[data-tone="ac-cabinet"] .fp-3d-front {
   /* Front face occupies the top-left 448 × 960 pixels of the 1024px atlas. */
   background: #f4f3ee url("./assets/ac-2-uv-v1.svg") 0 0 / 228.5714% 106.6667% no-repeat;

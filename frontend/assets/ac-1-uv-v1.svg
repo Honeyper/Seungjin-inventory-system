@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="enamel" x2=".48" y2="1">
+      <stop stop-color="#fffef9"/><stop offset=".56" stop-color="#edede9"/><stop offset="1" stop-color="#e4e3df"/>
+    </linearGradient>
+    <linearGradient id="side" x2="1" y2=".2">
+      <stop stop-color="#c4c4c1"/><stop offset=".62" stop-color="#d6d6d2"/><stop offset="1" stop-color="#cacac6"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".14" y2="1">
+      <stop stop-color="#fdfcf2"/><stop offset=".58" stop-color="#e6e2d4"/><stop offset="1" stop-color="#b8b6ab"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".72" y2=".65">
+      <stop stop-color="#222429"/><stop offset=".47" stop-color="#585959"/><stop offset=".56" stop-color="#414346"/><stop offset="1" stop-color="#2c2c30"/>
+    </linearGradient>
+    <pattern id="baffles" width="33" height="180" patternUnits="userSpaceOnUse">
+      <rect width="33" height="180" fill="#25262b"/>
+      <path d="M7 0V180" stroke="#101114" stroke-width="6"/>
+      <path d="M9 0V180" stroke="#6f7073" stroke-width="2"/>
+    </pattern>
+    <g id="vane">
+      <path d="M0 0H591L598 9V13H-6V9Z" stroke="#111315" stroke-width="2" fill="#606267"/>
+      <path d="M-5 10H597" stroke="#919296" stroke-width="1.6"/>
+    </g>
+    <pattern id="louver" width="67" height="10" patternUnits="userSpaceOnUse">
+      <path d="M2 7V3Q2 1 5 1H52Q55 1 55 4V7" fill="#777873" stroke="#494a49" stroke-width="1.6"/>
+      <path d="M1 9L4 5H54L57 9Z" fill="#cfceca"/>
+      <path d="M4 6H54" stroke="#fffef7" stroke-width="2"/>
+    </pattern>
+    <g id="filter">
+      <rect width="300" height="456" fill="url(#enamel)" stroke="#4f504e" stroke-width="2"/>
+      <path d="M2 453V3H298" stroke="white" stroke-width="3" fill="none"/>
+      <rect x="123" y="19" width="53" height="16" rx="2" fill="#777875" stroke="#464746" stroke-width="1.5"/>
+      <path d="M125 34L131 26H172L175 34Z" fill="#cdcdc9"/>
+      <path transform="translate(21 59)" d="M0 0H268V110H0ZM0 120H268V230H0ZM0 240H268V350H0Z" fill="url(#louver)"/>
+    </g>
+    <g id="key" fill="#e2e3df"><rect width="9" height="3" rx="1.5"/></g>
+  </defs>
+
+  <!-- Wide cabinet face. The discharge grille sits above the oval control panel. -->
+  <rect width="640" height="960" fill="url(#enamel)"/>
+  <path d="M20 0V960M620 0V960" stroke="#4f514e" stroke-width="2"/>
+  <path d="M17 0V960M623 0V960" stroke="white" stroke-width="2"/>
+  <path d="M21 17H619V196H21Z" fill="url(#baffles)" stroke="#16191d" stroke-width="3"/>
+  <use href="#vane" x="24" y="34"/><use href="#vane" x="24" y="63"/>
+  <use href="#vane" x="24" y="92"/><use href="#vane" x="24" y="121"/>
+  <use href="#vane" x="24" y="150"/>
+  <path d="M21 196L33 186H608L619 196Z" fill="#b6b5ae" stroke="#393938" stroke-width="1.5"/>
+  <path d="M22 199H618" stroke="white" stroke-width="3"/>
+  <g transform="translate(76 237)">
+    <ellipse rx="37" ry="17" fill="#284483" stroke="#213562" stroke-width="2"/>
+    <ellipse rx="35" ry="15" fill="none" stroke="#d9e4ff" stroke-width="1.4"/>
+    <text y="6" fill="white" font-size="18" font-family="serif" text-anchor="middle" font-style="italic" font-weight="bold">Carrier</text>
+  </g>
+  <g transform="translate(320 259)">
+    <ellipse cy="4" rx="125" ry="29" fill="#33342f" opacity=".22"/>
+    <ellipse rx="125" ry="29" fill="url(#rim)" stroke="#494945" stroke-width="2"/>
+    <rect x="-89" y="-21" width="178" height="42" rx="21" fill="url(#glass)" stroke="#27282c" stroke-width="1.5"/>
+    <g fill="none" stroke="#bcbdb7" stroke-width="1.6">
+      <path d="M-72 -8H-60M-72 -2H-60M-72 4H-60M-72 10H-60M60 -8H72M60 -2H72M60 4H72M60 10H72"/>
+      <path d="M-39 -11H-32V1H-39ZM-24 -11H-17V1H-24ZM17 -11H24V1H17ZM32 -11H39V1H32Z" opacity=".38"/>
+    </g>
+    <path d="M-11 -11H-3V-5H-11V2H-3M4 -11V-5H12M11 -11V2" stroke="#ff8977" fill="none" stroke-width="2.2"/>
+    <use href="#key" x="-38" y="11"/><use href="#key" x="-21" y="11"/><use href="#key" x="-4" y="11"/>
+    <use href="#key" x="13" y="11"/><use href="#key" x="30" y="11"/>
+  </g>
+  <use href="#filter" x="20" y="504"/><use href="#filter" x="320" y="504"/>
+
+  <!-- Side, top and rear panels. -->
+  <rect x="648" width="208" height="960" fill="url(#side)"/>
+  <rect x="864" width="156" height="52" fill="#f9f8f3"/>
+  <path d="M869 0V52M1015 0V52" stroke="#60615f" stroke-width=".65"/>
+  <rect x="864" y="60" width="156" height="240" fill="url(#side)"/>
+  <rect x="870" y="67" width="144" height="226" fill="none" stroke="#828482" stroke-width=".7"/>
+  <path d="M870 189H1014" stroke="#828482" stroke-width=".7"/>
+</svg>
