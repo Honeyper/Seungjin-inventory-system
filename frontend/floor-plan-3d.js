@@ -3313,6 +3313,138 @@
         pushBox(0, 0, 0, w, h, 140, { color: "#94a3b8" });
         pushBox(w * 0.08, h * 0.08, 140, w * shaftScale, h * shaftScale, pilH - 140, { color: "#cbd5e1", topColor: "#e2e8f0" });
         labelZ = pilH + 220;
+      } else if ((item.type === "cart_line" || item.shape === "line") && Array.isArray(item.points) && item.points.length >= 2) {
+        const tapeW = clamp(Number(item.tapeWidthMm) || 50, 10, 300);
+        const halfW = tapeW * 0.5;
+        const isHazard = item.lineStyle === "hazard";
+        const isDashed = item.lineStyle === "dashed";
+        const worldPts = item.points.map((pt) => [
+          item.x + (Number(pt?.x) || 0),
+          item.y + (Number(pt?.y) || 0)
+        ]);
+        const strips = [];
+        let bestLen = -1;
+        let bestSeg = null;
+
+        for (let i = 1; i < worldPts.length; i++) {
+          const [ax, ay] = worldPts[i - 1];
+          const [bx, by] = worldPts[i];
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len = Math.hypot(dx, dy);
+          if (len < 1) continue;
+          const ux = dx / len;
+          const uy = dy / len;
+          const nx = -uy;
+          const ny = ux;
+          if (len > bestLen) {
+            bestLen = len;
+            bestSeg = { ax, ay, bx, by, ux, uy, nx, ny, len };
+          }
+
+          const emitStrip = (u0, u1) => {
+            const sx = ax + ux * u0;
+            const sy = ay + uy * u0;
+            const ex = ax + ux * u1;
+            const ey = ay + uy * u1;
+            const pts = [
+              camera.project(sx - nx * halfW, sy - ny * halfW, 3),
+              camera.project(ex - nx * halfW, ey - ny * halfW, 3),
+              camera.project(ex + nx * halfW, ey + ny * halfW, 3),
+              camera.project(sx + nx * halfW, sy + ny * halfW, 3)
+            ];
+            const hazardStripes = [];
+            if (isHazard) {
+              const pitch = Math.max(150, tapeW * 3.6);
+              const stripeW = pitch * 0.5;
+              const slant = tapeW * 0.95;
+              for (let u = u0 - slant; u < u1 + slant; u += pitch) {
+                const poly = [
+                  [ax + ux * u - nx * halfW, ay + uy * u - ny * halfW],
+                  [ax + ux * (u + stripeW) - nx * halfW, ay + uy * (u + stripeW) - ny * halfW],
+                  [ax + ux * (u + stripeW - slant) + nx * halfW, ay + uy * (u + stripeW - slant) + ny * halfW],
+                  [ax + ux * (u - slant) + nx * halfW, ay + uy * (u - slant) + ny * halfW]
+                ].map(([px, py]) => camera.project(px, py, 3.5));
+                hazardStripes.push(poly);
+              }
+            }
+            strips.push({ pts, hazardStripes });
+          };
+
+          if (isDashed) {
+            const dashLen = Math.max(160, tapeW * 3);
+            const gapLen = Math.max(100, tapeW * 1.8);
+            const period = dashLen + gapLen;
+            for (let u = 0; u < len; u += period) {
+              emitStrip(u, Math.min(len, u + dashLen));
+            }
+          } else {
+            emitStrip(-halfW, len + halfW);
+          }
+        }
+
+        const labelText = item.showName === true ? String(item.name || "").trim() : "";
+        let label = null;
+        if (labelText && bestSeg) {
+          const mx = (bestSeg.ax + bestSeg.bx) / 2;
+          const my = (bestSeg.ay + bestSeg.by) / 2;
+          const sizeScale = 0.72;
+          const badgeH = clamp(tapeW * 3.1, 200, 280) * sizeScale;
+          const estTextW = Math.max(480, labelText.length * 190 + 210);
+          const badgeW = Math.min(estTextW, Math.max(300, bestSeg.len - tapeW)) * sizeScale;
+          const oPt = camera.project(mx, my, 4.5);
+          const forward = camera.project(mx + bestSeg.ux * 100, my + bestSeg.uy * 100, 4.5);
+          const dirSign = forward.x < oPt.x ? -1 : 1;
+          const uPt = camera.project(mx + bestSeg.ux * 100 * dirSign, my + bestSeg.uy * 100 * dirSign, 4.5);
+          const vPt = camera.project(mx + bestSeg.nx * 100 * dirSign, my + bestSeg.ny * 100 * dirSign, 4.5);
+          label = {
+            text: labelText,
+            align: "center",
+            position: "center",
+            sizeScale,
+            badgeW,
+            badgeH,
+            ox: oPt.x,
+            oy: oPt.y,
+            ux: (uPt.x - oPt.x) / 100,
+            uy: (uPt.y - oPt.y) / 100,
+            vx: (vPt.x - oPt.x) / 100,
+            vy: (vPt.y - oPt.y) / 100
+          };
+        }
+
+        floorPads.push({
+          kind: "taped-zone",
+          itemId: item.id,
+          zoneType: "cart_line",
+          isHazard,
+          tapeColor: isHazard ? "#facc15" : itemColor,
+          fill: null,
+          pts: [
+            camera.project(item.x, item.y, 2),
+            camera.project(item.x + w, item.y, 2),
+            camera.project(item.x + w, item.y + h, 2),
+            camera.project(item.x, item.y + h, 2)
+          ],
+          strips,
+          label
+        });
+
+        const anchorPt = camera.project(item.x + w / 2, item.y + h / 2, 120);
+        labelAnchors.push({
+          item,
+          x: anchorPt.x,
+          y: anchorPt.y,
+          depth: anchorPt.depth,
+          floorCorners: [
+            camera.project(item.x, item.y, 4),
+            camera.project(item.x + w, item.y, 4),
+            camera.project(item.x + w, item.y + h, 4),
+            camera.project(item.x, item.y + h, 4)
+          ],
+          stripPolys: strips.map((s) => s.pts)
+        });
+        continue;
       } else if (TAPED_ZONE_TYPES.has(item.type)) {
         // Industrial floor-taping zone: solid colored tape (작업대기/작업완료) or black-yellow hazard tape (구획)
         // with a perspective-projected floor label on the selected edge or center.
@@ -4421,15 +4553,27 @@
       for (const anchor of labelAnchors) {
         if (!selectedIds?.has(anchor.item.id)) continue;
         ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(anchor.floorCorners[0].x, anchor.floorCorners[0].y);
-        for (let i = 1; i < 4; i++) ctx.lineTo(anchor.floorCorners[i].x, anchor.floorCorners[i].y);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
-        ctx.fill();
-        ctx.strokeStyle = "#2563eb";
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
+        if (anchor.stripPolys?.length) {
+          ctx.strokeStyle = "#2563eb";
+          ctx.lineWidth = 2.6;
+          for (const poly of anchor.stripPolys) {
+            ctx.beginPath();
+            ctx.moveTo(poly[0].x, poly[0].y);
+            for (let i = 1; i < 4; i++) ctx.lineTo(poly[i].x, poly[i].y);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(anchor.floorCorners[0].x, anchor.floorCorners[0].y);
+          for (let i = 1; i < 4; i++) ctx.lineTo(anchor.floorCorners[i].x, anchor.floorCorners[i].y);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
+          ctx.fill();
+          ctx.strokeStyle = "#2563eb";
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -4488,11 +4632,14 @@
     function drawLabels(ctx, anchors, boundsById, selectedIds, dx, dy) {
       const labelAnchors = anchors.map(a => ({
         ...a, x: a.x + dx, y: a.y + dy,
-        floorCorners: a.floorCorners.map(p => ({ x: p.x + dx, y: p.y + dy }))
+        floorCorners: a.floorCorners.map(p => ({ x: p.x + dx, y: p.y + dy })),
+        ...(a.stripPolys ? { stripPolys: a.stripPolys.map(poly => poly.map(p => ({ x: p.x + dx, y: p.y + dy }))) } : {})
       }));
       // 6. Crisp floating white pill labels with signature pin-dot stems (matching reference illustrations)
       const visibleLabels = labelAnchors
         .filter(({ item }) => !TAPED_ZONE_TYPES.has(item.type)
+          && item.type !== "cart_line"
+          && item.shape !== "line"
           && (item.showName ?? (item.type !== "swing_door" && (item.shape !== "wall" || selectedIds?.has(item.id)))))
         .sort((a, b) => a.depth - b.depth);
 
@@ -4527,6 +4674,7 @@
             id: a.item.id,
             type: a.item.type,
             floorCorners: a.floorCorners,
+            stripPolys: a.stripPolys || null,
             box,
             depth: box ? box.maxDepth : a.depth
           };
@@ -4550,6 +4698,10 @@
 
     function hitTest(localX, localY) {
       for (const h of lastHitBoxes) {
+        if (h.stripPolys?.length) {
+          if (h.stripPolys.some((poly) => pointInQuad(localX, localY, poly))) return h.id;
+          continue;
+        }
         if (pointInQuad(localX, localY, h.floorCorners)) return h.id;
         if (h.box && localX >= h.box.minX - 4 && localX <= h.box.maxX + 4 && localY >= h.box.minY - 4 && localY <= h.box.maxY + 4) {
           return h.id;
