@@ -1277,6 +1277,7 @@
     // 인쇄 · 생산 기계 (455mm 격자 배수 기준)
     { type: "silk_printer", category: "machine", name: "실크 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1500, color: "#78B852", shape: "machine", icon: "ti-printer" },
     { type: "foil_printer", category: "machine", name: "박 인쇄기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1600, color: "#D4A646", shape: "machine", icon: "ti-sparkles" },
+    { type: "labeler", category: "machine", name: "라벨작업기", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 1820, color: "#198477", shape: "machine", icon: "ti-tag" },
     { type: "auto_printer_1", category: "machine", name: "자동 1호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#659D39", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_2", category: "machine", name: "자동 2호기", w: 6 * GRID_MM, h: 5 * GRID_MM, z: 2275, color: "#8D4759", shape: "machine", icon: "ti-cpu" },
     { type: "auto_printer_3", category: "machine", name: "자동 3호기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 2730, color: "#4D852E", shape: "machine", icon: "ti-cpu" },
@@ -1306,6 +1307,7 @@
   ];
 
   const ASSET_ICONS = {
+    labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
     machine: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V4h8v2M8 14h8"/></svg>',
     room: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/></svg>',
     swing_door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 20h3A16 16 0 0 1 20 4v16h3"/></svg>',
@@ -1442,6 +1444,21 @@
         add({ x: bw * 0.36, y: bh * 0.34, w: bw * 0.26, h: bh * 0.22, z0: bz * 0.82, zh: bz * 0.18, color: c });
         add({ x: bw * 0.24, y: bh * 0.84, w: bw * 0.46, h: bh * 0.14, z0: bz * 0.2, zh: bz * 0.48, tone: "steel" });
       }
+      return parts;
+    }
+
+    if (item.type === "labeler") {
+      // Simplified cabinet, feed, control panel and reel for the CSS 3D fallback.
+      const part = (x, y, z, w, h, height, color) => add({
+        x: x * bw, y: y * bh, z0: z * bz, w: w * bw, h: h * bh, zh: height * bz, color
+      });
+      part(0.03, 0.05, 0, 0.94, 0.88, 0.39, "#eee6cd");
+      part(0.03, 0.05, 0.39, 0.58, 0.57, 0.13, "#ddd5bb");
+      part(0.04, 0.09, 0.52, 0.24, 0.48, 0.31, "#eee6cd");
+      part(0.06, 0.57, 0.62, 0.2, 0.02, 0.12, "#475569");
+      part(0.4, 0.67, 0.39, 0.5, 0.2, 0.07, c);
+      part(0.61, 0.12, 0.39, 0.32, 0.12, 0.46, "#7d8997");
+      part(0.59, 0.22, 0.73, 0.35, 0.27, 0.27, "#bdc6d2");
       return parts;
     }
 

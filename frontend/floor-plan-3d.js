@@ -723,12 +723,13 @@
         const topRise = opts.topRise ?? opts.rise ?? 0;
         const bottomRise = opts.bottomRise ?? opts.rise ?? 0;
         const frontZ = z1 - (opts.drop || 0);
+        const frontBase = z0 - (opts.bottomDrop || 0);
         const inset = opts.topInset ?? 0;
         const cornersWorld = [
           xf.toWorld(x0, y0, z0),
           xf.toWorld(x1, y0, z0 + bottomRise),
-          xf.toWorld(x1, y1, z0 + bottomRise),
-          xf.toWorld(x0, y1, z0),
+          xf.toWorld(x1, y1, frontBase + bottomRise),
+          xf.toWorld(x0, y1, frontBase),
           xf.toWorld(x0, y0 + inset, z1),
           xf.toWorld(x1, y0 + inset, z1 + topRise),
           xf.toWorld(x1, y1 - inset, frontZ + topRise),
@@ -1904,6 +1905,163 @@
         cap(0.481, 0.5, 1.55, 73, 16, iron);
         finishAssembly(first, 0, 0, 0, w, h);
         labelZ = z * 1.6;
+      } else if (item.type === "labeler") {
+        const first = primitives.length;
+        const { pt, box, pipe, scale } = machineParts(1820, labeler, 1365);
+        const cream = "#eee6cd", steel = "#bfc5ca", iron = "#626872", black = "#30343d";
+        const blue = "#217abb", paper = "#faf7ed", uv = LABELER_UV;
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] >= 0;
+        const left = camera.rotateNormal(...xf.dirWorld(-1, 0, 0))[1] >= 0;
+        // Axial lengths follow the housing. Radii stay circular when the footprint changes.
+        function drum(x, y, b, radius, length, color, axis = "z", segments = 12) {
+          const span = axis === "z" ? z : axis === "y" ? h : w;
+          pushCylinder(...pt(x, y, b), radius * scale, length * span, axis,
+            { color, layer, segments, minRadius: 2 });
+        }
+        pushShadowRect(w * 0.045, h * 0.06, w * 0.91, h * 0.86, z * 0.46, 0.12);
+
+        // Leveling screws and swivel wheels under the stepped enclosure.
+        for (const x of [0.08, 0.92]) {
+          for (const y of [0.11, 0.87]) {
+            drum(x, y, 0, 37, 0.008, iron);
+            drum(x, y, 0.008, 10, 0.052, steel);
+            const wheel = x < 0.5 ? x + 0.09 : x - 0.09;
+            drum(wheel, y, 0.025, 44, 0.043, black, "y");
+            box(wheel - 0.012, y - 0.03, 0.024, 0.024, 0.06, 0.032, iron);
+          }
+        }
+        layer = 1;
+        box(0.048, 0.074, 0.054, 0.904, 0.83, 0.022, iron);
+        layer++;
+        box(0.035, 0.055, 0.076, 0.93, 0.87, 0.306, cream,
+          { front: uv.doors, left: uv.hatches, right: uv.vents, back: uv.doors });
+        layer++;
+        box(0.03, 0.05, 0.382, 0.94, 0.88, 0.014, steel);
+        box(0.035, 0.056, 0.396, 0.57, 0.56, 0.104, cream);
+        layer++;
+        box(0.03, 0.05, 0.50, 0.58, 0.57, 0.013, cream);
+
+        // Infeed fence, bottle guides and lavender-capped sample containers.
+        layer = front ? 17 : 0;
+        for (const x of [0.17, 0.344]) {
+          pipe([pt(x, 0.95, 0.12), pt(x, 0.95, 0.467)], 14, steel);
+          box(x - 0.024, 0.912, 0.316, 0.048, 0.072, 0.097, black);
+        }
+        box(0.135, 0.91, 0.108, 0.245, 0.08, 0.012, iron);
+        layer = front ? 17 : 4;
+        box(0.137, 0.832, 0.45, 0.24, 0.137, 0.013, steel);
+        layer++;
+        box(0.4, 0.68, 0.396, 0.50, 0.196, 0.056, iron);
+        box(0.39, 0.675, 0.452, 0.52, 0.206, 0.012, steel);
+        layer++;
+        for (const x of [0.2, 0.257, 0.439, 0.56, 0.62]) {
+          const y = x < 0.3 ? 0.886 : 0.785;
+          drum(x, y, 0.464, 26, 0.043, "#eee5f2");
+          drum(x, y, 0.507, 27, 0.013, "#a987c4");
+        }
+        pipe([pt(0.39, 0.864, 0.478), pt(0.90, 0.864, 0.478)], 6, steel);
+
+        // Cantilevered applicator, feed rollers and motor.
+        layer = 6;
+        box(0.35, 0.16, 0.513, 0.26, 0.42, 0.112, cream);
+        layer = front ? 6 : 10;
+        box(0.61, 0.12, 0.396, 0.32, 0.12, 0.26, steel, { back: uv.vents });
+        layer = 7;
+        for (const x of [0.644, 0.906]) {
+          box(x, 0.22, 0.396, 0.021, 0.48, 0.142, steel);
+        }
+        for (const y of [0.345, 0.57, 0.65]) {
+          drum(0.786, y, 0.532, 32, 0.31, y === 0.345 ? black : steel, "x");
+        }
+        layer++;
+        box(0.44, 0.285, 0.625, 0.495, 0.087, 0.026, steel);
+        box(0.478, 0.455, 0.625, 0.036, 0.056, 0.118, steel);
+        box(0.473, 0.442, 0.686, 0.054, 0.083, 0.026, iron);
+        drum(0.495, 0.484, 0.743, 31, 0.014, black);
+        box(0.463, 0.532, 0.54, 0.14, 0.213, 0.063, steel);
+        drum(0.54, 0.716, 0.533, 49, 0.178, black, "x");
+        drum(0.54, 0.716, 0.533, 24, 0.205, steel, "x");
+        box(0.552, 0.494, 0.612, 0.056, 0.09, 0.087, black);
+        box(0.87, 0.35, 0.525, 0.045, 0.145, 0.105, iron);
+        box(0.842, 0.385, 0.563, 0.112, 0.127, 0.067, black);
+        box(0.854, 0.513, 0.582, 0.061, 0.006, 0.025, steel);
+        for (const x of [0.64, 0.823]) {
+          drum(x, 0.605, 0.532, 40, 0.022, blue, "x");
+        }
+        pipe([pt(0.884, 0.448, 0.63), pt(0.834, 0.438, 0.679),
+          pt(0.692, 0.421, 0.694), pt(0.575, 0.528, 0.68)], 7, black);
+        pipe([pt(0.48, 0.49, 0.684), pt(0.48, 0.719, 0.684),
+          pt(0.48, 0.719, 0.605)], 14, steel);
+        drum(0.48, 0.719, 0.685, 29, 0.046, iron, "x");
+        layer++;
+        // Strips of stock continue from the reel to the peel plate.
+        const reelR = 244 * scale;
+        const spindle = 1 - reelR / z;
+        const rollR = 132 * scale;
+        const webX = 0.763 - rollR / w;
+        box(0.744, 0.15, 0.65, 0.038, 0.076, spindle - 0.65, iron);
+        // Slope both faces together so that the thin stock cannot fold through itself.
+        pushBox(...pt(0.67, 0.616, 0.552), w * 0.23, h * 0.304, z * 0.006, {
+          color: paper, textures: { top: uv.web, bottom: uv.web }, material: labeler,
+          layer: front ? 20 : 5, drop: z * 0.078, bottomDrop: z * 0.078, strokeWidth: 0.25
+        });
+        for (const x of [0.68, 0.892]) {
+          pipe([pt(x, 0.636, 0.52), pt(x, 0.91, 0.46), pt(x, 0.916, 0.49),
+            pt(x, 0.65, 0.562), pt(x, 0.636, 0.52)], 8, iron);
+        }
+
+        // The back flange and transparent outer guide swap depth when orbiting.
+        for (const sign of [-1, 1]) {
+          const b = spindle + sign * reelR * 0.77 / z;
+          layer = front ? 15 : 9;
+          drum(0.763, 0.56, b, 14, 0.148, steel, "y");
+          drum(0.763, 0.511, b, 22, 0.032, blue, "y");
+        }
+        layer = front ? 10 : 14;
+        drum(0.763, 0.222, spindle, 244, 0.017, "#969a9d", "y", 36);
+        layer = front ? 11 : 13;
+        pushWheel(...pt(0.763, 0.235, spindle), reelR * 0.91, "y", "#606772",
+          { layer, spokes: 4, rimMm: 9 * scale, segments: 32, fine: true });
+        layer = front ? 12 : 9;
+        box(webX, 0.273, 0.65, 0.006, 0.17, spindle - 0.65, paper);
+        layer = 12;
+        drum(0.763, 0.358, spindle, 132, 0.17, paper, "y", 32);
+        layer = front ? 13 : 11;
+        pushWheel(...pt(0.763, 0.494, spindle), reelR, "y", "#6d7b8b",
+          { layer, segments: 40, fine: true, rimMm: 7 * scale, fill: "rgba(187,211,237,0.24)" });
+        layer = 15;
+        drum(0.763, front ? 0.491 : 0.192, spindle, 51, 0.094, steel, "y", 20);
+        layer++;
+        drum(0.763, front ? 0.572 : 0.111, spindle, 23, 0.09, iron, "y");
+
+        // Air lines and the operator panel on the left side of the table.
+        layer = left ? 20 : 5;
+        pipe([pt(0.17, 0.22, 0.832), pt(0.204, 0.217, 0.88), pt(0.26, 0.218, 0.903),
+          pt(0.337, 0.223, 0.895), pt(0.385, 0.227, 0.851)], 8, "#bc4149");
+        pushCoil(pt(0.385, 0.227, 0.851), pt(0.441, 0.344, 0.647), 11,
+          28 * scale, 6 * scale, "#e5a23e", { layer, taper: true, fine: true, segments: 10 });
+        drum(0.457, 0.48, 0.625, 18, 0.02, steel);
+        pipe([pt(0.264, 0.46, 0.625), pt(0.32, 0.444, 0.669), pt(0.39, 0.438, 0.684),
+          pt(0.45, 0.451, 0.665), pt(0.457, 0.48, 0.645)], 10, blue);
+        if (front) {
+          pipe([pt(0.135, 0.486, 0.605), pt(0.129, 0.646, 0.56), pt(0.115, 0.724, 0.466),
+            pt(0.115, 0.724, 0.397)], 12, black);
+          drum(0.115, 0.724, 0.396, 19, 0.031, steel);
+          drum(0.115, 0.724, 0.427, 15, 0.022, "#ea9d32");
+        }
+        layer++;
+        box(0.116, 0.203, 0.513, 0.112, 0.224, 0.089, iron);
+        layer++;
+        box(0.046, 0.09, 0.602, 0.24, 0.477, 0.232, cream, { left: uv.brand, front: uv.panel });
+        layer++;
+        box(0.105, 0.315, 0.834, 0.136, 0.089, 0.029, steel);
+        for (const x of [0.13, 0.172, 0.214]) drum(x, 0.36, 0.863, 20, 0.019, "#ad4649");
+        if (front) {
+          drum(0.149, 0.592, 0.78, 32, 0.055, "#ce343b", "y");
+          drum(0.226, 0.58, 0.78, 19, 0.044, black, "y");
+        }
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z;
       } else if (item.type === "foil_printer") {
         const first = primitives.length;
         const cream = "#e8e1cd", steel = "#b7bbc1", iron = "#54575c", black = "#303035";
@@ -3786,6 +3944,11 @@
   }
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+  const LABELER_UV = {
+    brand: [2, 2, 252, 252], panel: [262, 2, 192, 252], web: [464, 2, 552, 128],
+    doors: [2, 262, 508, 246], hatches: [518, 262, 252, 246], vents: [778, 262, 242, 246]
+  };
+  const labeler = createAtlas("labeler-uv-v1.svg", ["labeler"]);
   const foil = createAtlas("foil-uv-v1.webp", ["foil_printer"]);
   const flame = createAtlas("flame-uv-v1.webp", ["flame_treater"]);
   const dryer = createAtlas("dryer-uv-v1.webp", ["uv_dryer"]);
@@ -3795,7 +3958,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -3918,7 +4081,7 @@
             left = right;
             bottom = end;
           }
-        } else if (prim.xf.mirrored && (uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
+        } else if (prim.xf.mirrored && (uv === LABELER_UV.brand || uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
           // The station number and lettering stay readable on reflected equipment.
           paintTexture(ctx, atlas, uv, p1, p0, p3, p2);
         } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
@@ -4310,7 +4473,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
