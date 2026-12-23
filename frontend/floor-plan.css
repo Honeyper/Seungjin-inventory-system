@@ -761,6 +761,7 @@
   transition: box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.fp-cabinet-plan,
 .fp-compressor-plan,
 .fp-ac-plan,
 .fp-powder-plan {
@@ -1683,6 +1684,10 @@
   background: color-mix(in srgb, var(--c, #2563eb) 36%, #e2e8f0);
   transform-origin: bottom center;
   transform: rotateX(-90deg);
+}
+
+.fp-3d-part[data-tone="dryer-controls"] .fp-3d-front {
+  background: #c8c7c3 url("./assets/cabinet-dryer-uv-v1.svg") 0 0 / 474.0741% 121.9048% no-repeat;
 }
 
 .fp-3d-part[data-tone="compressor"] .fp-3d-front {

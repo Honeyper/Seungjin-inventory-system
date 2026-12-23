@@ -943,8 +943,8 @@
       }
 
       let layer = 0;
-      function machineParts(baseHeight, material, baseWidth = 1350) {
-        const scale = Math.min(w / baseWidth, h / 900, z / baseHeight);
+      function machineParts(baseHeight, material, baseWidth = 1350, baseDepth = 900) {
+        const scale = Math.min(w / baseWidth, h / baseDepth, z / baseHeight);
         // Coordinates are fractions of the saved footprint and body height.
         const pt = (x, y, b) => [w * x, h * y, z * b];
         function box(x, y, b, dx, dy, dz, color, textures, drop = 0) {
@@ -3052,6 +3052,112 @@
         pushCylinder(w * 0.52, h * 0.82, 260, 68, 52, "z", { color: "#cbd5e1" });
 
         labelZ = z * 1.15 + 140;
+      } else if (item.type === "cabinet_dryer") {
+        const first = primitives.length;
+        const { box, pt, pipe, scale } = machineParts(2275, cabinetDryer, 1365, 1365);
+        const uv = CABINET_DRYER_UV;
+        const cream = "#efe8d3", iron = "#51565a", steel = "#a1a6a7";
+        const front = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1] > 0;
+        const right = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] > 0;
+        const cylinder = (x, y, b, radius, length, color, axis = "z") =>
+          pushCylinder(...pt(x, y, b), radius * scale, length, axis,
+            { minRadius: 2, segments: 16, color, layer, stroke: "#464a4d" });
+        pushShadowRect(0, h * 0.18, w * 0.805, h * 0.725, z * 0.73, 0.1, 1);
+
+        // Levelling pads, casters and oven shell.
+        for (const x of [0.043, 0.762]) {
+          for (const y of [0.215, 0.87]) {
+            cylinder(x, y, 0, 34, z * 0.009, iron);
+            cylinder(x, y, 0.009, 14, z * 0.038, steel);
+            const wheelX = x < 0.5 ? x + 0.065 : x - 0.065;
+            cylinder(wheelX, y, 0.021, 45, w * 0.034, "#34383b", "x");
+            box(wheelX - 0.023, y - 0.026, 0.029, 0.046, 0.052, 0.018, steel);
+          }
+        }
+        layer = 4;
+        box(0, 0.18, 0.046, 0.805, 0.725, 0.028, "#d7ceb8");
+        layer = 5;
+        box(0, 0.18, 0.074, 0.805, 0.725, 0.656, cream,
+          { top: uv.top, left: uv.shell, right: uv.shell, back: uv.shell });
+
+        // The door and side cabinet protrude even when viewed from the rear.
+        layer = front ? 6 : 1;
+        box(0.072, 0.905, 0.082, 0.658, 0.012, 0.598, "#454749");
+        layer++;
+        box(0.073, 0.917, 0.083, 0.654, 0.045, 0.596, cream, { front: uv.door });
+        for (const b of [0.13, 0.563]) {
+          cylinder(0.053, 0.933, b, 20, z * 0.075, steel);
+          cylinder(0.053, 0.933, b + 0.016, 22, z * 0.04, "#c6c9c9");
+        }
+        if (front) {
+          layer = 8;
+          box(0.631, 0.962, 0.376, 0.071, 0.008, 0.041, steel);
+          box(0.744, 0.905, 0.369, 0.043, 0.02, 0.054, steel);
+          layer++;
+          box(0.703, 0.914, 0.387, 0.071, 0.073, 0.021, "#82898e");
+          box(0.535, 0.975, 0.39, 0.177, 0.025, 0.014, "#bfc4c6");
+          cylinder(0.707, 0.983, 0.385, 18, z * 0.027, steel);
+        }
+        layer = right ? 10 : 2;
+        box(0.805, 0.30, 0.355, 0.019, 0.48, 0.314, iron);
+        layer++;
+        box(0.824, 0.30, 0.355, 0.176, 0.48, 0.314, cream, { front: uv.controls, right: uv.access });
+
+        // Motor and exhaust blower on the roof. The outlet terminates at the saved height.
+        layer = 12;
+        box(0.31, 0.474, 0.73, 0.19, 0.175, 0.008, cream);
+        box(0.34, 0.326, 0.73, 0.13, 0.097, 0.027, steel);
+        layer = front ? 13 : 18;
+        const duct = [pt(0.405, 0.37, 0.792)];
+        for (let i = 0; i <= 10; i++) {
+          const a = i * Math.PI / 20;
+          duct.push(pt(0.405, 0.238 - 0.168 * Math.sin(a), 0.869 - 0.077 * Math.cos(a)));
+        }
+        duct.push(pt(0.405, 0.07, 0.994));
+        pushTube(duct, 70 * scale, "#767f87", { layer, fine: true, duct: true, corrugated: true });
+        layer = front ? 14 : 17;
+        cylinder(0.405, 0.392, 0.792, 118, h * 0.1, "#9da6a9", "y");
+        cylinder(0.405, 0.475, 0.792, 62, h * 0.12, steel, "y");
+        layer = front ? 15 : 13;
+        cylinder(0.405, 0.56, 0.738, 99, z * 0.012, steel);
+        layer++;
+        cylinder(0.405, 0.56, 0.75, 76, z * 0.074, "#727b80");
+        if (camera.zoom > 1) {
+          for (let i = 0; i < 20; i++) {
+            const a = i * Math.PI / 10, dx = Math.cos(a), dy = Math.sin(a);
+            if (camera.rotateNormal(...xf.dirWorld(dx, dy, 0))[1] <= 0) continue;
+            const x = w * 0.405 + 77 * scale * dx, y = h * 0.56 + 77 * scale * dy;
+            pipe([[x, y, z * 0.751], [x, y, z * 0.82]], 6, "#c0c7c8");
+          }
+        }
+        layer++;
+        cylinder(0.405, 0.56, 0.82, 87, z * 0.025, "#a6aeaf");
+        pushWheel(...pt(0.405, 0.56, 0.845), 62 * scale, "z", iron,
+          { segments: 24, spokes: 12, rimMm: 6, fine: true, fill: "#92999c", layer: layer + 1 });
+        layer = right ? 19 : 12;
+        box(0.45, 0.52, 0.764, 0.062, 0.083, 0.044, steel);
+        for (const [y, start] of [[0.39, 0.56], [0.325, 0.39]]) {
+          const cable = Array.from({ length: 15 }, (_, i) => {
+            const t = i / 14;
+            return pt(0.492 + 0.311 * t, start + (y - start) * t * t * (3 - 2 * t),
+              0.737 + 0.045 * (1 - t) ** 6);
+          });
+          pipe(cable, 9, "#424348");
+          if (right) {
+            const drop = Array.from({ length: 7 }, (_, i) => {
+              const a = i * Math.PI / 12;
+              return pt(0.803 + 0.057 * Math.sin(a), y, 0.703 + 0.034 * Math.cos(a));
+            });
+            pipe([...drop, pt(0.86, y, 0.672)], 9, "#424348");
+            cylinder(0.86, y, 0.669, 19, z * 0.012, steel);
+          }
+        }
+        layer = 20;
+        cylinder(0.405, 0.07, 0.99, 72, z * 0.01, steel);
+        pushWheel(...pt(0.405, 0.07, 1), 60 * scale, "z", "#939ba1",
+          { segments: 16, fine: true, fill: "#424950", rimMm: 6, layer: 21 });
+        finishAssembly(first, 0, 0, 0, w, h);
+        labelZ = z;
       } else if (item.type === "hot_dryer" || item.type === "heat_dryer") {
         pushShadowRect(0, 0, w, h, z, 0.14);
         pushBox(w * 0.05, h * 0.05, 0, w * 0.90, h * 0.90, z * 0.82, { color: "#e5ddd1", topColor: "#f4efe8" });
@@ -4078,6 +4184,11 @@
   }
   const pallets = createAtlas("pallet-uv-v1.webp", ["pallet", "stacked_pallet", "shipping_zone", "storage_rack"]);
   const silk = createAtlas("silk-uv-v1.webp", ["silk_printer"]);
+  const CABINET_DRYER_UV = {
+    controls: [0, 0, 216, 630], access: [222, 0, 394, 470], top: [630, 0, 388, 354],
+    shell: [630, 364, 388, 396], door: [222, 480, 215, 280]
+  };
+  const cabinetDryer = createAtlas("cabinet-dryer-uv-v1.svg", ["cabinet_dryer"]);
   const COMPRESSOR_UV = {
     front: [0, 0, 544, 480], left: [554, 0, 396, 480], back: [554, 490, 258, 226],
     right: [820, 490, 192, 226], top: [554, 728, 440, 290]
@@ -4102,7 +4213,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_2", "screw_compressor", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "air_conditioner_2", "screw_compressor", "cabinet_dryer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -4225,7 +4336,7 @@
             left = right;
             bottom = end;
           }
-        } else if (prim.xf.mirrored && (uv === AC2_UV.front || uv === LABELER_UV.brand || uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
+        } else if (prim.xf.mirrored && (uv === CABINET_DRYER_UV.controls || uv === AC2_UV.front || uv === LABELER_UV.brand || uv === FLAME_UV.console || uv === AUTO4_UV.number || uv === AUTO4_UV.hatch || uv === AUTO4_UV.brand)) {
           // The station number and lettering stay readable on reflected equipment.
           paintTexture(ctx, atlas, uv, p1, p0, p3, p2);
         } else paintTexture(ctx, atlas, uv, p0, p1, p2, p3);
@@ -4617,7 +4728,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, labeler, ac2, compressor, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, ac2, compressor, cabinetDryer, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);
