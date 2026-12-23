@@ -2246,3 +2246,148 @@ test("잠긴 애셋은 2D·3D 뷰포트에 자물쇠 아이콘을 표시하지 �
   assert.doesNotMatch(fpJs, /class="fp-3d-label">\$\{item\.locked \? lockIcon\(true\)/);
   assert.match(fpJs, /선택 항목 속성[\s\S]*?\$\{lockButton\(item\)\}/);
 });
+
+test("카트 라인은 꼭짓점·박스 1/4·격자 1/4 스냅과 Shift 일직선 고정, 서버 저장·인쇄·3D 테이프 렌더링을 지원한다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const fp = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+
+  const floorW = 32 * fp.GRID_MM;
+  const floorH = 22 * fp.GRID_MM;
+  const machine = {
+    id: "m-1",
+    type: "silk_printer",
+    name: "실크 1호기",
+    x: 1820,
+    y: 910,
+    w: 1365,
+    h: 910,
+    z: 1500,
+    angle: 0,
+    shape: "machine"
+  };
+
+  // 1) Asset corner snap (priority over 1/4)
+  const cornerHit = fp.snapCartLinePoint(1850, 935, {
+    items: [machine],
+    floorW,
+    floorH,
+    cornerRadiusMm: 140,
+    quarterRadiusMm: 115
+  });
+  assert.equal(cornerHit.x, 1820);
+  assert.equal(cornerHit.y, 910);
+  assert.equal(cornerHit.kind, "corner");
+
+  // 2) Asset box edge 1/4 snap (top edge: x = 1820 + 1365 * 0.25 = 2161, y = 910)
+  const quarterHit = fp.snapCartLinePoint(2175, 925, {
+    items: [machine],
+    floorW,
+    floorH,
+    cornerRadiusMm: 140,
+    quarterRadiusMm: 115
+  });
+  assert.equal(quarterHit.x, Math.round(1820 + 1365 * 0.25));
+  assert.equal(quarterHit.y, 910);
+  assert.equal(quarterHit.kind, "box-quarter");
+
+  // 3) Floor grid 1/4 snap in open space (455 / 4 = 113.75mm)
+  const gridQHit = fp.snapCartLinePoint(5012, 4110, {
+    items: [machine],
+    floorW,
+    floorH
+  });
+  assert.equal(gridQHit.kind, "grid-quarter");
+  assert.equal(gridQHit.x, Math.round(Math.round(5012 / fp.QUARTER_GRID_MM) * fp.QUARTER_GRID_MM));
+  assert.equal(gridQHit.y, Math.round(Math.round(4110 / fp.QUARTER_GRID_MM) * fp.QUARTER_GRID_MM));
+
+  // 4) Shift straight-line horizontal & vertical lock
+  const prev = { x: 1820, y: 910 };
+  const shiftH = fp.snapCartLinePoint(3210, 1080, {
+    items: [machine],
+    floorW,
+    floorH,
+    prevPoint: prev,
+    shiftKey: true
+  });
+  assert.equal(shiftH.axis, "h");
+  assert.equal(shiftH.y, 910);
+  // Snaps horizontally to machine's top-right corner x = 1820 + 1365 = 3185!
+  assert.equal(shiftH.x, 3185);
+  assert.equal(shiftH.kind, "corner");
+
+  const shiftV = fp.snapCartLinePoint(1950, 2900, {
+    items: [machine],
+    floorW,
+    floorH,
+    prevPoint: prev,
+    shiftKey: true
+  });
+  assert.equal(shiftV.axis, "v");
+  assert.equal(shiftV.x, 1820);
+
+  // 5) Server normalization + horizontal edge line preservation (no boundary drift)
+  const edgeLine = {
+    id: "cl-edge",
+    type: "cart_line",
+    name: "카트 라인 1",
+    shape: "line",
+    x: 0,
+    y: floorH,
+    w: 2730,
+    h: 20,
+    color: "#2563EB",
+    tapeWidthMm: 50,
+    lineStyle: "hazard",
+    points: [{ x: 910, y: 0 }, { x: 3640, y: 0 }]
+  };
+  const saved = normalizeFloorPlanLayout({ cols: 32, rows: 22, items: [edgeLine] });
+  assert.equal(saved.items.length, 1);
+  const normLine = saved.items[0];
+  assert.equal(normLine.shape, "line");
+  assert.equal(normLine.lineStyle, "hazard");
+  assert.equal(normLine.tapeWidthMm, 50);
+  assert.equal(normLine.x + normLine.points[0].x, 910);
+  assert.equal(normLine.y + normLine.points[0].y, floorH);
+  assert.equal(normLine.x + normLine.points[1].x, 3640);
+  assert.equal(normLine.y + normLine.points[1].y, floorH);
+
+  // Invalid cart line (< 2 points) rejected by server
+  assert.throws(
+    () => normalizeFloorPlanLayout({ cols: 32, rows: 22, items: [{ ...edgeLine, points: [{ x: 0, y: 0 }] }] }),
+    /2개 이상/
+  );
+
+  // 6) Multi-segment L-shaped cart line renders in Print SVG & 3D floorPads
+  const lLine = {
+    id: "cl-l",
+    type: "cart_line",
+    name: "메인 카트 동선",
+    shape: "line",
+    x: 910,
+    y: 910,
+    w: 2730,
+    h: 1820,
+    color: "#2563EB",
+    tapeWidthMm: 60,
+    lineStyle: "solid",
+    showName: true,
+    points: [{ x: 0, y: 0 }, { x: 2730, y: 0 }, { x: 2730, y: 1820 }]
+  };
+  const printHtml = fp.buildPrintDocumentHtml({ cols: 32, rows: 22, items: [lLine] });
+  assert.match(printHtml, /<polyline points="/);
+  assert.match(printHtml, />메인 카트 동선</);
+
+  const plan3d = fp.sanitizeLayout({ cols: 32, rows: 22, items: [lLine] });
+  const camera = createCamera(plan3d, 960, 640, { yaw: -40, tilt: 54 }, 1.1);
+  const { floorPads, labelAnchors } = buildSceneGeometry(plan3d, camera, fp.doorOpenings);
+  const cartPad = floorPads.find((p) => p.itemId === "cl-l");
+  assert.equal(cartPad?.kind, "taped-zone");
+  assert.equal(cartPad?.zoneType, "cart_line");
+  assert.equal(cartPad?.strips.length, 2);
+  assert.equal(cartPad?.label?.text, "메인 카트 동선");
+  const cartAnchor = labelAnchors.find((a) => a.item.id === "cl-l");
+  assert.equal(cartAnchor?.stripPolys?.length, 2);
+});

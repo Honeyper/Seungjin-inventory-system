@@ -4,8 +4,9 @@ const GRID_MM = 455;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLAN_KEY_PATTERN = /^[a-z0-9_-]{1,40}$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
-const ALLOWED_SHAPES = new Set(["machine", "room", "wall", "pillar", "zone", "entry"]);
+const ALLOWED_SHAPES = new Set(["machine", "room", "wall", "pillar", "zone", "entry", "line"]);
 const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+const CART_LINE_STYLES = new Set(["solid", "hazard", "dashed"]);
 const ZONE_LABEL_POSITIONS = new Set(["top", "bottom", "left", "right", "center"]);
 
 function normalizePlanKey(value) {
@@ -80,8 +81,75 @@ export function normalizeFloorPlanLayout(value) {
       : "#2563EB";
     const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 300) : "";
     const tapedZone = TAPED_ZONE_TYPES.has(type);
+    const cartLine = type === "cart_line" || shape === "line";
     const labelSize = Number(raw.labelSize);
     const tapeWidthMm = Number(raw.tapeWidthMm);
+
+    if (cartLine) {
+      if (!Array.isArray(raw.points) || raw.points.length < 2 || raw.points.length > 100) {
+        throw new ValidationError("카트 라인은 2개 이상 100개 이하의 점이 필요합니다.");
+      }
+      const baseX = Number(raw.x);
+      const baseY = Number(raw.y);
+      const originX = Number.isFinite(baseX) ? baseX : 0;
+      const originY = Number.isFinite(baseY) ? baseY : 0;
+      const worldPts = raw.points.map((pt, ptIdx) => {
+        if (!pt || typeof pt !== "object") {
+          throw new ValidationError(`카트 라인 점(${ptIdx + 1}) 좌표가 올바르지 않습니다.`);
+        }
+        const px = Number(pt.x);
+        const py = Number(pt.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) {
+          throw new ValidationError(`카트 라인 점(${ptIdx + 1}) 좌표를 숫자로 입력해 주세요.`);
+        }
+        return {
+          x: Math.max(0, Math.min(floorW, Math.round(originX + px))),
+          y: Math.max(0, Math.min(floorH, Math.round(originY + py)))
+        };
+      });
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const p of worldPts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const w = Math.max(20, Math.min(floorW, maxX - minX));
+      const h = Math.max(20, Math.min(floorH, maxY - minY));
+      const x = Math.max(0, Math.min(floorW - w, minX));
+      const y = Math.max(0, Math.min(floorH - h, minY));
+      const points = worldPts.map((p) => ({ x: p.x - x, y: p.y - y }));
+      const lineStyle = typeof raw.lineStyle === "string" && CART_LINE_STYLES.has(raw.lineStyle.trim())
+        ? raw.lineStyle.trim()
+        : "solid";
+      const normalizedTape = Number.isFinite(tapeWidthMm) && tapeWidthMm > 0
+        ? Math.max(10, Math.min(300, Math.round(tapeWidthMm)))
+        : 50;
+      return {
+        id,
+        type,
+        name,
+        x,
+        y,
+        w,
+        h,
+        z: clampNumber(raw.z ?? 100, 100, 6000, "높이"),
+        angle: 0,
+        color,
+        shape: "line",
+        note,
+        points,
+        tapeWidthMm: normalizedTape,
+        lineStyle,
+        ...(typeof raw.showName === "boolean" ? { showName: raw.showName } : {}),
+        locked: raw.locked === true,
+        flipX: false,
+        flipY: false
+      };
+    }
 
     const angle = (clampNumber(raw.angle ?? 0, -360, 360, "회전 각도") + 360) % 360;
     // Only the short side of a partition can be thinner than 150 mm.

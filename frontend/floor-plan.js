@@ -27,6 +27,8 @@
   const BASE_BACKUP_KEY = "fp_base_backup";
   const INTERNAL_PLAN_KEYS = new Set([DEFAULT_REF_KEY, BASE_BACKUP_KEY]);
   const TAPED_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone"]);
+  const CART_LINE_STYLES = { solid: "실선 테이프", hazard: "위험 줄무늬", dashed: "점선 테이프" };
+  const DEFAULT_CART_LINE_TAPE_MM = 50;
   const BG_TOGGLE_ZONE_TYPES = new Set(["work_waiting_zone", "work_done_zone", "hazard_zone", "shipping_zone", "custom_zone"]);
   const ZONE_ALIGN_TAG_RE = /\s*\[\[align:(left|center|right)\]\]\s*/i;
   const ZONE_BG_TAG_RE = /\s*\[\[bg:(show|hide)\]\]\s*/i;
@@ -37,6 +39,363 @@
   function isTapedZone(itemOrType) {
     const type = typeof itemOrType === "string" ? itemOrType : itemOrType?.type;
     return TAPED_ZONE_TYPES.has(type);
+  }
+
+  function isCartLine(itemOrType) {
+    if (!itemOrType) return false;
+    if (typeof itemOrType === "string") return itemOrType === "cart_line";
+    return itemOrType.type === "cart_line" || itemOrType.shape === "line";
+  }
+
+  function getCartLineStyle(item) {
+    const style = String(item?.lineStyle || "").trim().toLowerCase();
+    return Object.hasOwn(CART_LINE_STYLES, style) ? style : "solid";
+  }
+
+  function getCartLineTapeWidth(item) {
+    const mm = Number(item?.tapeWidthMm);
+    return Number.isFinite(mm) && mm > 0 ? clamp(Math.round(mm), 10, 300) : DEFAULT_CART_LINE_TAPE_MM;
+  }
+
+  function getCartLineWorldPoints(item) {
+    if (!isCartLine(item) || !Array.isArray(item.points)) return [];
+    const ox = Number(item.x) || 0;
+    const oy = Number(item.y) || 0;
+    return item.points.map((pt) => ({
+      x: Math.round(ox + (Number(pt?.x) || 0)),
+      y: Math.round(oy + (Number(pt?.y) || 0))
+    }));
+  }
+
+  function normalizeCartLinePoints(worldPoints, floorW, floorH) {
+    const maxW = Math.max(20, Number(floorW) || 32 * GRID_MM);
+    const maxH = Math.max(20, Number(floorH) || 22 * GRID_MM);
+    const clamped = (Array.isArray(worldPoints) ? worldPoints : [])
+      .filter((pt) => pt && Number.isFinite(Number(pt.x)) && Number.isFinite(Number(pt.y)))
+      .slice(0, 100)
+      .map((pt) => ({
+        x: clamp(Math.round(Number(pt.x)), 0, maxW),
+        y: clamp(Math.round(Number(pt.y)), 0, maxH)
+      }));
+    if (clamped.length < 2) return null;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of clamped) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const w = Math.max(20, Math.min(maxW, maxX - minX));
+    const h = Math.max(20, Math.min(maxH, maxY - minY));
+    const x = clamp(minX, 0, Math.max(0, maxW - w));
+    const y = clamp(minY, 0, Math.max(0, maxH - h));
+    const points = clamped.map((p) => ({ x: p.x - x, y: p.y - y }));
+    return { x, y, w, h, points };
+  }
+
+  function computeCartLineLength(points) {
+    if (!Array.isArray(points) || points.length < 2) return 0;
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      total += Math.hypot((points[i].x || 0) - (points[i - 1].x || 0), (points[i].y || 0) - (points[i - 1].y || 0));
+    }
+    return Math.round(total);
+  }
+
+  function getCartLineLabelAnchor(item) {
+    const pts = Array.isArray(item?.points) ? item.points : [];
+    if (pts.length < 2) return { x: (item?.w || 0) / 2, y: (item?.h || 0) / 2, angle: 0 };
+    let bestLen = -1;
+    let bestA = pts[0];
+    let bestB = pts[1];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len > bestLen) {
+        bestLen = len;
+        bestA = a;
+        bestB = b;
+      }
+    }
+    let angle = Math.atan2(bestB.y - bestA.y, bestB.x - bestA.x) * 180 / Math.PI;
+    if (angle > 90) angle -= 180;
+    if (angle <= -90) angle += 180;
+    return {
+      x: (bestA.x + bestB.x) / 2,
+      y: (bestA.y + bestB.y) / 2,
+      angle
+    };
+  }
+
+  function getAssetCornersWorld(item) {
+    if (!item) return [];
+    if (isCartLine(item)) return getCartLineWorldPoints(item);
+    const box = footprint(item);
+    const cx = item.x + box.w / 2;
+    const cy = item.y + box.h / 2;
+    const rad = ((item.angle || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const hw = item.w / 2;
+    const hh = item.h / 2;
+    const local = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+    return local.map(([lx, ly]) => ({
+      x: Math.round(cx + lx * cos - ly * sin),
+      y: Math.round(cy + lx * sin + ly * cos)
+    }));
+  }
+
+  function getAssetSnapPoints(items, options = {}) {
+    const excludeId = options.excludeId || null;
+    const floorW = Number(options.floorW) || 0;
+    const floorH = Number(options.floorH) || 0;
+    const corners = [];
+    const quarters = [];
+
+    if (floorW > 0 && floorH > 0) {
+      corners.push(
+        { x: 0, y: 0, kind: "corner", label: "도면 꼭짓점", sourceId: "__floor__" },
+        { x: floorW, y: 0, kind: "corner", label: "도면 꼭짓점", sourceId: "__floor__" },
+        { x: floorW, y: floorH, kind: "corner", label: "도면 꼭짓점", sourceId: "__floor__" },
+        { x: 0, y: floorH, kind: "corner", label: "도면 꼭짓점", sourceId: "__floor__" }
+      );
+    }
+
+    for (const pt of options.extraCorners || []) {
+      if (!pt || !Number.isFinite(Number(pt.x)) || !Number.isFinite(Number(pt.y))) continue;
+      corners.push({
+        x: Math.round(Number(pt.x)),
+        y: Math.round(Number(pt.y)),
+        kind: "corner",
+        label: pt.label || "라인 꼭짓점",
+        sourceId: "__draft__"
+      });
+    }
+
+    for (const item of items || []) {
+      if (!item || item.id === excludeId) continue;
+      if (isCartLine(item)) {
+        const pts = getCartLineWorldPoints(item);
+        for (const p of pts) {
+          corners.push({ x: p.x, y: p.y, kind: "corner", label: "라인 꼭짓점", sourceId: item.id });
+        }
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1];
+          const b = pts[i];
+          for (const t of [0.25, 0.5, 0.75]) {
+            quarters.push({
+              x: Math.round(a.x + (b.x - a.x) * t),
+              y: Math.round(a.y + (b.y - a.y) * t),
+              kind: "box-quarter",
+              label: t === 0.5 ? "라인 중앙" : "라인 1/4",
+              sourceId: item.id
+            });
+          }
+        }
+        continue;
+      }
+
+      const cs = getAssetCornersWorld(item);
+      for (const c of cs) {
+        corners.push({ x: c.x, y: c.y, kind: "corner", label: "꼭짓점", sourceId: item.id });
+      }
+      for (let i = 0; i < cs.length; i++) {
+        const a = cs[i];
+        const b = cs[(i + 1) % cs.length];
+        for (const t of [0.25, 0.5, 0.75]) {
+          quarters.push({
+            x: Math.round(a.x + (b.x - a.x) * t),
+            y: Math.round(a.y + (b.y - a.y) * t),
+            kind: "box-quarter",
+            label: t === 0.5 ? "박스 중앙" : "박스 1/4",
+            sourceId: item.id
+          });
+        }
+      }
+    }
+
+    return { corners, quarters };
+  }
+
+  function snapCartLinePoint(rawX, rawY, options = {}) {
+    const floorW = Number(options.floorW) || 32 * GRID_MM;
+    const floorH = Number(options.floorH) || 22 * GRID_MM;
+    const cx = clamp(Number(rawX) || 0, 0, floorW);
+    const cy = clamp(Number(rawY) || 0, 0, floorH);
+    const prev = options.prevPoint && Number.isFinite(Number(options.prevPoint.x)) && Number.isFinite(Number(options.prevPoint.y))
+      ? { x: clamp(Math.round(Number(options.prevPoint.x)), 0, floorW), y: clamp(Math.round(Number(options.prevPoint.y)), 0, floorH) }
+      : null;
+    const shiftKey = options.shiftKey === true;
+    const altKey = options.altKey === true;
+    const cornerRadius = clamp(Number(options.cornerRadiusMm) || 140, 30, 260);
+    const quarterRadius = clamp(Number(options.quarterRadiusMm) || 115, 25, 220);
+
+    const { corners, quarters } = getAssetSnapPoints(options.items || [], {
+      excludeId: options.excludeId,
+      extraCorners: options.extraCorners,
+      floorW,
+      floorH
+    });
+
+    if (shiftKey && prev) {
+      const horiz = Math.abs(cx - prev.x) >= Math.abs(cy - prev.y);
+      const axis = horiz ? "h" : "v";
+      const lockedCoord = horiz ? prev.y : prev.x;
+      const freeRaw = horiz ? cx : cy;
+      const freeMax = horiz ? floorW : floorH;
+
+      if (altKey) {
+        const freeVal = clamp(Math.round(freeRaw), 0, freeMax);
+        return {
+          x: horiz ? freeVal : lockedCoord,
+          y: horiz ? lockedCoord : freeVal,
+          kind: "shift-free",
+          label: horiz ? "직선 (가로)" : "직선 (세로)",
+          axis,
+          guidePoint: null
+        };
+      }
+
+      const pickAxisTarget = (list, radius, onLineOnly) => {
+        let best = null;
+        let bestScore = Infinity;
+        for (const pt of list) {
+          const freeDist = Math.abs((horiz ? pt.x : pt.y) - freeRaw);
+          const perpDist = Math.abs((horiz ? pt.y : pt.x) - lockedCoord);
+          if (freeDist > radius) continue;
+          if (onLineOnly && perpDist > radius) continue;
+          const score = onLineOnly ? freeDist + perpDist * 0.25 : freeDist + Math.min(perpDist, 4000) * 0.008;
+          if (score < bestScore) {
+            bestScore = score;
+            best = pt;
+          }
+        }
+        return best;
+      };
+
+      const onCorner = pickAxisTarget(corners, cornerRadius, true);
+      if (onCorner) {
+        const freeVal = clamp(Math.round(horiz ? onCorner.x : onCorner.y), 0, freeMax);
+        return {
+          x: horiz ? freeVal : lockedCoord,
+          y: horiz ? lockedCoord : freeVal,
+          kind: "corner",
+          label: `직선 · ${onCorner.label}`,
+          axis,
+          guidePoint: onCorner
+        };
+      }
+      const onQuarter = pickAxisTarget(quarters, quarterRadius, true);
+      if (onQuarter) {
+        const freeVal = clamp(Math.round(horiz ? onQuarter.x : onQuarter.y), 0, freeMax);
+        return {
+          x: horiz ? freeVal : lockedCoord,
+          y: horiz ? lockedCoord : freeVal,
+          kind: "box-quarter",
+          label: `직선 · ${onQuarter.label}`,
+          axis,
+          guidePoint: onQuarter
+        };
+      }
+      const projRadius = Math.min(quarterRadius, 95);
+      const projCorner = pickAxisTarget(corners, projRadius, false);
+      if (projCorner) {
+        const freeVal = clamp(Math.round(horiz ? projCorner.x : projCorner.y), 0, freeMax);
+        return {
+          x: horiz ? freeVal : lockedCoord,
+          y: horiz ? lockedCoord : freeVal,
+          kind: "corner",
+          label: `직선 · ${projCorner.label} 정렬`,
+          axis,
+          guidePoint: projCorner
+        };
+      }
+      const projQuarter = pickAxisTarget(quarters, projRadius, false);
+      if (projQuarter) {
+        const freeVal = clamp(Math.round(horiz ? projQuarter.x : projQuarter.y), 0, freeMax);
+        return {
+          x: horiz ? freeVal : lockedCoord,
+          y: horiz ? lockedCoord : freeVal,
+          kind: "box-quarter",
+          label: `직선 · ${projQuarter.label} 정렬`,
+          axis,
+          guidePoint: projQuarter
+        };
+      }
+      const snappedFree = clamp(snapValue(freeRaw, QUARTER_GRID_MM), 0, freeMax);
+      return {
+        x: horiz ? snappedFree : lockedCoord,
+        y: horiz ? lockedCoord : snappedFree,
+        kind: "grid-quarter",
+        label: horiz ? "직선 · 격자 1/4" : "직선 · 격자 1/4",
+        axis,
+        guidePoint: null
+      };
+    }
+
+    if (altKey) {
+      return {
+        x: Math.round(cx),
+        y: Math.round(cy),
+        kind: "free",
+        label: "자유",
+        axis: null,
+        guidePoint: null
+      };
+    }
+
+    let bestCorner = null;
+    let bestCornerDist = cornerRadius + 0.001;
+    for (const pt of corners) {
+      const dist = Math.hypot(pt.x - cx, pt.y - cy);
+      if (dist < bestCornerDist) {
+        bestCornerDist = dist;
+        bestCorner = pt;
+      }
+    }
+    if (bestCorner) {
+      return {
+        x: clamp(bestCorner.x, 0, floorW),
+        y: clamp(bestCorner.y, 0, floorH),
+        kind: "corner",
+        label: bestCorner.label || "꼭짓점",
+        axis: null,
+        guidePoint: null
+      };
+    }
+
+    let bestQuarter = null;
+    let bestQuarterDist = quarterRadius + 0.001;
+    for (const pt of quarters) {
+      const dist = Math.hypot(pt.x - cx, pt.y - cy);
+      if (dist < bestQuarterDist) {
+        bestQuarterDist = dist;
+        bestQuarter = pt;
+      }
+    }
+    if (bestQuarter) {
+      return {
+        x: clamp(bestQuarter.x, 0, floorW),
+        y: clamp(bestQuarter.y, 0, floorH),
+        kind: "box-quarter",
+        label: bestQuarter.label || "박스 1/4",
+        axis: null,
+        guidePoint: null
+      };
+    }
+
+    return {
+      x: clamp(snapValue(cx, QUARTER_GRID_MM), 0, floorW),
+      y: clamp(snapValue(cy, QUARTER_GRID_MM), 0, floorH),
+      kind: "grid-quarter",
+      label: "격자 1/4",
+      axis: null,
+      guidePoint: null
+    };
   }
 
   function hasBgToggle(itemOrType) {
@@ -566,7 +925,7 @@
 
   function layerItems(layout) {
     if (!layout.layerOrder?.length) {
-      const rank = item => isTapedZone(item) ? 0 : item.type === "swing_door" ? 2 : 1;
+      const rank = item => (isTapedZone(item) || isCartLine(item)) ? 0 : item.type === "swing_door" ? 2 : 1;
       return [...layout.items].sort((a, b) => rank(a) - rank(b));
     }
     const remaining = new Map(layout.items.map(it => [it.id, it]));
@@ -687,6 +1046,38 @@
           <line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
           <line x1="${(x + w).toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${escapeHtml(c)}" stroke-width="1.1" />
         </g>${symbolName}`;
+      }
+
+      if (isCartLine(item) && Array.isArray(item.points) && item.points.length >= 2) {
+        const lineStyle = getCartLineStyle(item);
+        const isHazard = lineStyle === "hazard";
+        const isDashed = lineStyle === "dashed";
+        const tapeMm = getCartLineTapeWidth(item);
+        const tapeStrokeW = Math.max(1.8, toPx(tapeMm));
+        const ptsAttr = item.points
+          .map((pt) => `${(padLeft + toPx(item.x + pt.x)).toFixed(1)},${(padTop + toPx(item.y + pt.y)).toFixed(1)}`)
+          .join(" ");
+        const strokeAttr = isHazard ? "url(#fpHazardTape)" : escapeHtml(c);
+        const dashAttr = isDashed ? ` stroke-dasharray="${(tapeStrokeW * 2.4).toFixed(1)} ${(tapeStrokeW * 1.5).toFixed(1)}"` : "";
+        let nameTag = "";
+        if (item.showName === true) {
+          const anchor = getCartLineLabelAnchor(item);
+          const lx = padLeft + toPx(item.x + anchor.x);
+          const ly = padTop + toPx(item.y + anchor.y);
+          const textLen = Math.max(26, item.name.length * 8.5 + 12);
+          const pillFill = isHazard ? "#18181b" : escapeHtml(c);
+          const pillStroke = isHazard ? "#facc15" : "#ffffff";
+          const pillText = isHazard ? "#facc15" : "#ffffff";
+          nameTag = `<g transform="translate(${lx.toFixed(1)} ${ly.toFixed(1)})${Math.abs(anchor.angle) > 1 ? ` rotate(${anchor.angle.toFixed(1)})` : ""}">
+            <rect x="${(-textLen / 2).toFixed(1)}" y="-8" width="${textLen.toFixed(1)}" height="16" rx="3" fill="${pillFill}" stroke="${pillStroke}" stroke-width="1" />
+            <text x="0" y="0" dominant-baseline="central" text-anchor="middle" font-size="9.5" font-weight="700" fill="${pillText}">${escapeHtml(item.name)}</text>
+          </g>`;
+        }
+        return `<g>
+          <polyline points="${ptsAttr}" fill="none" stroke="rgba(15,23,42,0.28)" stroke-width="${(tapeStrokeW + 1).toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />
+          <polyline points="${ptsAttr}" fill="none" stroke="${strokeAttr}" stroke-width="${tapeStrokeW.toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />
+          ${nameTag}
+        </g>`;
       }
 
       if (isTapedZone(item)) {
@@ -904,6 +1295,7 @@
     { type: "work_waiting_zone", category: "structure", name: "작업대기", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#EA580C", shape: "zone", icon: "ti-clock" },
     { type: "work_done_zone", category: "structure", name: "작업완료", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#059669", shape: "zone", icon: "ti-check" },
     { type: "hazard_zone", category: "structure", name: "구획", w: 6 * GRID_MM, h: 4 * GRID_MM, z: 100, color: "#EAB308", shape: "zone", icon: "ti-alert-triangle" },
+    { type: "cart_line", category: "structure", name: "카트 라인", w: 4 * GRID_MM, h: 1 * GRID_MM, z: 100, color: "#2563EB", shape: "line", tapeWidthMm: DEFAULT_CART_LINE_TAPE_MM, lineStyle: "solid", points: [{ x: 0, y: 0 }, { x: 4 * GRID_MM, y: 0 }], subtitle: "점 찍어 그리기 · Shift 직선" },
     { type: "shipping_zone", category: "structure", name: "출고 대기 구역", w: 8 * GRID_MM, h: 6 * GRID_MM, z: 120, color: "#2563EB", shape: "zone", icon: "ti-truck" },
     { type: "pillar", category: "structure", name: "기둥", w: GRID_MM, h: GRID_MM, z: 3000, color: "#475569", shape: "pillar", icon: "ti-square" },
     // 설비 · 기타
@@ -923,6 +1315,7 @@
     work_waiting_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4"/><path d="M8 15.5h8" stroke-width="2"/></svg>',
     work_done_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4"/><path d="m8.5 12 2.4 2.4 4.6-4.8" stroke-width="2"/></svg>',
     hazard_zone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke-width="2.4" stroke-dasharray="4 2"/><path d="M7 15.5h10" stroke-width="2"/></svg>',
+    cart_line: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V8h8v8h8V6" stroke-width="2.2"/><circle cx="4" cy="18" r="2" fill="currentColor"/><circle cx="12" cy="8" r="2" fill="currentColor"/><circle cx="12" cy="16" r="2" fill="currentColor"/><circle cx="20" cy="6" r="2" fill="currentColor"/></svg>',
     entry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5h10v14M12 12h7m-3-3 3 3-3 3"/></svg>',
     pillar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="m6 6 12 12M18 6 6 18"/></svg>'
   };
@@ -1414,6 +1807,30 @@
   }
 
   function rotated(item, angle, floorW, floorH) {
+    if (isCartLine(item) && Array.isArray(item.points) && item.points.length >= 2) {
+      const delta = degrees(angle) - degrees(item.angle);
+      if (!delta) return { ...item, angle: 0 };
+      const rad = (delta * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const cx = item.x + item.w / 2;
+      const cy = item.y + item.h / 2;
+      const rawWorld = getCartLineWorldPoints(item).map((p) => {
+        const dx = p.x - cx;
+        const dy = p.y - cy;
+        return { x: Math.round(cx + dx * cos - dy * sin), y: Math.round(cy + dx * sin + dy * cos) };
+      });
+      let minX = Math.min(...rawWorld.map((p) => p.x));
+      let maxX = Math.max(...rawWorld.map((p) => p.x));
+      let minY = Math.min(...rawWorld.map((p) => p.y));
+      let maxY = Math.max(...rawWorld.map((p) => p.y));
+      if (maxX - minX > floorW || maxY - minY > floorH) return null;
+      const shiftX = minX < 0 ? -minX : maxX > floorW ? floorW - maxX : 0;
+      const shiftY = minY < 0 ? -minY : maxY > floorH ? floorH - maxY : 0;
+      const shifted = rawWorld.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY }));
+      const norm = normalizeCartLinePoints(shifted, floorW, floorH);
+      return norm ? { ...item, ...norm, angle: 0 } : null;
+    }
     const before = footprint(item);
     const result = { ...item, angle: degrees(angle) };
     const after = footprint(result);
@@ -1424,6 +1841,24 @@
 
   function flipped(item, axis = "x", hosts = [], floorW = Infinity, floorH = Infinity) {
     if (!item) return null;
+    if (isCartLine(item) && Array.isArray(item.points) && item.points.length >= 2) {
+      const worldPts = getCartLineWorldPoints(item);
+      const minX = Math.min(...worldPts.map((p) => p.x));
+      const maxX = Math.max(...worldPts.map((p) => p.x));
+      const minY = Math.min(...worldPts.map((p) => p.y));
+      const maxY = Math.max(...worldPts.map((p) => p.y));
+      const mirrored = worldPts.map((p) => (
+        axis === "y"
+          ? { x: p.x, y: minY + (maxY - p.y) }
+          : { x: minX + (maxX - p.x), y: p.y }
+      ));
+      const norm = normalizeCartLinePoints(
+        mirrored,
+        Number.isFinite(floorW) ? floorW : maxX + 1000,
+        Number.isFinite(floorH) ? floorH : maxY + 1000
+      );
+      return norm ? { ...item, ...norm, angle: 0, flipX: false, flipY: false } : item;
+    }
     if (item.type === "swing_door") {
       let door = item;
       const isAttached = (candidate) => hosts.some((host) => doorOpenings(host, [candidate]).length);
@@ -1556,6 +1991,32 @@
       cols,
       rows,
       items: rawItems.map((item, index) => {
+        if (isCartLine(item)) {
+          const baseX = Number(item?.x) || 0;
+          const baseY = Number(item?.y) || 0;
+          const rawPts = Array.isArray(item?.points) && item.points.length >= 2
+            ? item.points.map((pt) => ({ x: baseX + (Number(pt?.x) || 0), y: baseY + (Number(pt?.y) || 0) }))
+            : [{ x: baseX, y: baseY }, { x: baseX + (Number(item?.w) || 4 * GRID_MM), y: baseY }];
+          const norm = normalizeCartLinePoints(rawPts, floorW, floorH);
+          if (!norm) throw new Error("카트 라인은 2개 이상의 점이 필요합니다.");
+          return {
+            id: String(item?.id || `fp-item-${index + 1}`),
+            type: String(item?.type || "cart_line"),
+            name: String(item?.name || "카트 라인"),
+            ...norm,
+            z: clamp(Math.round(Number(item?.z) || 100), 100, 6000),
+            angle: 0,
+            color: String(item?.color || "#2563EB"),
+            shape: "line",
+            note: String(item?.note || ""),
+            tapeWidthMm: getCartLineTapeWidth(item),
+            lineStyle: getCartLineStyle(item),
+            ...(typeof item?.showName === "boolean" ? { showName: item.showName } : {}),
+            locked: item?.locked === true,
+            flipX: false,
+            flipY: false
+          };
+        }
         const next = {
           id: String(item?.id || `fp-item-${index + 1}`),
           type: String(item?.type || "silk_printer"),
@@ -1769,6 +2230,12 @@
       : sanitizeLayout(createStarterLayout());
     let editCount = 0;
     let renderer3d = null;
+    let cartDrawState = null;
+    let cartDrawPrefs = {
+      color: "#2563EB",
+      tapeWidthMm: DEFAULT_CART_LINE_TAPE_MM,
+      lineStyle: "solid"
+    };
 
     function markDirty() {
       editCount++;
@@ -2440,7 +2907,7 @@
               <span class="fp-asset-swatch" style="--sw:${asset.color}">${ASSET_ICONS[asset.type] || ASSET_ICONS[asset.shape] || ASSET_ICONS.machine}</span>
               <span class="fp-asset-meta">
                 <strong>${escapeHtml(asset.name)}</strong>
-                <small>${asset.w.toLocaleString()} × ${asset.h.toLocaleString()} mm</small>
+                <small>${escapeHtml(asset.subtitle || `${asset.w.toLocaleString()} × ${asset.h.toLocaleString()} mm`)}</small>
               </span>
             </button>
           `).join("")}
@@ -2461,6 +2928,7 @@
             <div class="fp-toolbar-group">
               <button type="button" class="fp-btn" data-fp-toggle="gridSnap" aria-pressed="true" title="켜면 1칸(455mm), 끄면 1/4칸(약 114mm) 단위로 이동·크기 조절">격자 스냅</button>
               <button type="button" class="fp-btn" data-fp-toggle="alignGuides" aria-pressed="true" title="다른 애셋의 테두리 및 센터(중앙선)에 자동 스냅">정렬 가이드</button>
+              <button type="button" class="fp-btn fp-cart-draw-btn" data-fp-action="draw-cart-line" aria-pressed="false" title="도면에 점을 찍어 카트 라인 테이프를 그립니다 (꼭짓점·박스 1/4 스냅 · Shift 직선)">카트 라인</button>
               <button type="button" class="fp-btn" data-fp-action="undo" disabled>실행 취소</button>
               <span class="fp-3d-controls">
                 <button type="button" class="fp-btn" data-fp-action="rot3d-l" aria-label="3D 왼쪽 회전">↺ 회전</button>
@@ -2493,6 +2961,7 @@
                 <span data-fp-floor-info></span>
                 <output data-fp-status aria-live="polite">항목을 클릭하거나 왼쪽에서 기계·구조물을 추가하세요.</output>
               </div>
+              <div class="fp-cart-hud-slot" data-fp-cart-hud-slot hidden></div>
               <div class="fp-viewport" data-fp-viewport tabindex="-1"></div>
               <div class="fp-help-strip fp-help-3d">
                 <span><kbd>스크롤</kbd> 확대/축소</span>
@@ -2511,6 +2980,7 @@
                 <span><kbd>방향키</kbd> ${GRID_MM}mm 이동 (<kbd>Shift</kbd> ${FINE_STEP_MM}mm)</span>
                 <span><kbd>R</kbd> 90° 회전</span>
                 <span><kbd>H</kbd>/<kbd>V</kbd> 좌우·상하 반전</span>
+                <span><kbd>카트 라인</kbd> 클릭 점 추가 · <kbd>Shift</kbd> 직선 · 더블클릭 완료</span>
                 <span><kbd>Delete</kbd> 삭제</span>
               </div>
             </section>
@@ -2555,11 +3025,14 @@
       const studio = rootEl.querySelector(".fp-studio");
       if (!studio) return;
       studio.classList.toggle("is-3d-mode", mode === "3d");
+      studio.classList.toggle("is-drawing-cart", Boolean(cartDrawState));
       studio.querySelectorAll("[data-fp-mode]").forEach((b) => {
         b.setAttribute("aria-pressed", String(b.dataset.fpMode === mode));
       });
       studio.querySelector('[data-fp-toggle="gridSnap"]')?.setAttribute("aria-pressed", String(gridSnap));
       studio.querySelector('[data-fp-toggle="alignGuides"]')?.setAttribute("aria-pressed", String(alignGuides));
+      studio.querySelector('[data-fp-action="draw-cart-line"]')?.setAttribute("aria-pressed", String(Boolean(cartDrawState)));
+      studio.querySelector('[data-fp-add="cart_line"]')?.setAttribute("aria-pressed", String(Boolean(cartDrawState)));
       const undoBtn = studio.querySelector('[data-fp-action="undo"]');
       if (undoBtn) undoBtn.disabled = history.length === 0;
       const reloadBtn = studio.querySelector('[data-fp-action="reload"]');
@@ -2636,7 +3109,7 @@
     }
 
     function applyItemLabelLayout(el, item) {
-      if (!el || item.type === "swing_door" || isTapedZone(item)) return;
+      if (!el || item.type === "swing_door" || isTapedZone(item) || isCartLine(item)) return;
       const lbl = computeItemLabelLayout(item, BASE_CELL_PX);
       el.dataset.labelMode = lbl.mode;
       el.classList.toggle("is-label-compact", !!lbl.compact);
@@ -2685,6 +3158,7 @@
       const heightPx = layout.rows * BASE_CELL_PX;
 
       if (mode === "3d") {
+        syncCartDrawHudSlot();
         if (global.SeungjinFloorPlan3D?.createRenderer) {
           let canvas = vp.querySelector("[data-fp-3d-canvas]");
           if (!canvas) {
@@ -2733,6 +3207,71 @@
       // item is selected. Keep locks, guides and other controls above it.
       const manual = !!layout.layerOrder?.length;
       const itemsHtml = (manual ? layerItems(layout) : layout.items).map((item, index) => {
+        if (isCartLine(item) && Array.isArray(item.points) && item.points.length >= 2) {
+          const { left, top } = canvasPosition(item, BASE_CELL_PX);
+          const w = Math.max(8, mmToPx(item.w));
+          const h = Math.max(8, mmToPx(item.h));
+          const isSel = selectedIds.has(item.id);
+          const tapeMm = getCartLineTapeWidth(item);
+          const strokePx = Math.max(2, mmToPx(tapeMm));
+          const lineStyle = getCartLineStyle(item);
+          const isHazard = lineStyle === "hazard";
+          const isDashed = lineStyle === "dashed";
+          const ptsAttr = item.points
+            .map((pt) => `${mmToPx(pt.x).toFixed(2)},${mmToPx(pt.y).toFixed(2)}`)
+            .join(" ");
+          const lenMm = computeCartLineLength(item.points);
+          const dashAttr = isDashed ? ` stroke-dasharray="${(strokePx * 2.2).toFixed(1)} ${(strokePx * 1.4).toFixed(1)}"` : "";
+          const strokeAttr = isHazard ? `url(#fp-cart-hazard-${index})` : "var(--c)";
+          const hitW = Math.max(16, strokePx + 10);
+          let labelHtml = "";
+          if (item.showName === true) {
+            const anchor = getCartLineLabelAnchor(item);
+            labelHtml = `<span class="fp-cart-label${isHazard ? " is-hazard" : ""}" style="left:${mmToPx(anchor.x).toFixed(1)}px;top:${mmToPx(anchor.y).toFixed(1)}px;--cart-angle:${anchor.angle.toFixed(1)}deg;"><span>${escapeHtml(item.name)}</span></span>`;
+          }
+          const vertexHandles = isSel && !item.locked ? item.points.map((pt, vi) => `
+            <span class="fp-cart-vertex" data-fp-vertex="${vi}" style="left:${mmToPx(pt.x).toFixed(1)}px;top:${mmToPx(pt.y).toFixed(1)}px" title="드래그해 꼭짓점 이동 · Shift 직선 · 더블클릭 삭제"></span>
+          `).join("") : "";
+          const midHandles = isSel && !item.locked ? item.points.slice(1).map((pt, si) => {
+            const prev = item.points[si];
+            const distPx = Math.hypot(mmToPx(pt.x - prev.x), mmToPx(pt.y - prev.y));
+            if (distPx < 28) return "";
+            const mx = mmToPx((prev.x + pt.x) / 2);
+            const my = mmToPx((prev.y + pt.y) / 2);
+            return `<button type="button" class="fp-cart-mid" data-fp-mid="${si}" style="left:${mx.toFixed(1)}px;top:${my.toFixed(1)}px" title="클릭해 중간 점 추가" aria-label="중간 점 추가">+</button>`;
+          }).join("") : "";
+          const firstPt = item.points[0];
+          const lockX = left + mmToPx(firstPt.x) + 10;
+          const lockY = top + mmToPx(firstPt.y) - 10;
+          return `
+            <div
+              class="fp-item fp-cart-line${isSel ? " is-sel" : ""}${item.locked ? " is-locked" : ""}"
+              role="button"
+              tabindex="0"
+              data-fp-id="${escapeHtml(item.id)}"
+              data-type="cart_line"
+              data-shape="line"
+              data-line-style="${lineStyle}"
+              ${item.showName === undefined ? "" : `data-show-name="${item.showName}"`}
+              ${item.showName === false ? "" : `title="${escapeHtml(item.name)} (점 ${item.points.length}개 · ${(lenMm / 1000).toFixed(2)}m)"`}
+              aria-pressed="${isSel}"
+              aria-label="${escapeHtml(item.name)}, 카트 라인, 점 ${item.points.length}개, 길이 ${(lenMm / 1000).toFixed(2)}m${item.locked ? ", 잠김" : ""}"
+              style="${manual ? "z-index:3;" : ""}left:${left}px;top:${top}px;width:${w}px;height:${h}px;--c:${escapeHtml(item.color)};--fp-tape-width:${strokePx}px;"
+            >
+              <svg class="fp-cart-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" overflow="visible" aria-hidden="true">
+                ${isHazard ? `<defs><pattern id="fp-cart-hazard-${index}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#facc15"/><rect width="6" height="12" fill="#18181b"/></pattern></defs>` : ""}
+                <polyline class="fp-cart-hit" points="${ptsAttr}" fill="none" stroke="transparent" stroke-width="${hitW.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" />
+                ${isSel ? `<polyline class="fp-cart-sel-halo" points="${ptsAttr}" fill="none" stroke-width="${(strokePx + 7).toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter" />` : ""}
+                <polyline class="fp-cart-outline" points="${ptsAttr}" fill="none" stroke-width="${(strokePx + 1.2).toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />
+                <polyline class="fp-cart-stroke" points="${ptsAttr}" fill="none" stroke="${strokeAttr}" stroke-width="${strokePx.toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />
+              </svg>
+              ${labelHtml}
+              ${midHandles}
+              ${vertexHandles}
+            </div>
+            ${item.locked ? "" : lockButton(item, `left:${lockX}px;top:${lockY}px`)}
+          `;
+        }
         const { left, top } = canvasPosition(item, BASE_CELL_PX);
         const w = displaySize(item, "w", mmToPx(item.w), 8);
         const h = displaySize(item, "h", mmToPx(item.h), 8);
@@ -2828,9 +3367,235 @@
             <span class="fp-vline" aria-hidden="true"></span>
             <span class="fp-hline" aria-hidden="true"></span>
             ${itemsHtml}
+            <svg class="fp-cart-draw-overlay" data-fp-cart-overlay viewBox="0 0 ${widthPx} ${heightPx}" width="${widthPx}" height="${heightPx}" overflow="visible" aria-hidden="true"></svg>
           </div>
         </div>
       `;
+      syncCartDrawHudSlot();
+      if (cartDrawState) renderCartOverlay();
+    }
+
+    function syncCartDrawHudSlot() {
+      const slot = rootEl.querySelector("[data-fp-cart-hud-slot]");
+      if (!slot) return;
+      if (cartDrawState && mode === "2d") {
+        slot.hidden = false;
+        slot.innerHTML = renderCartDrawHudHtml();
+      } else {
+        slot.hidden = true;
+        slot.innerHTML = "";
+      }
+    }
+
+    function renderCartDrawHudHtml() {
+      const st = cartDrawState;
+      if (!st) return "";
+      const ptCount = st.points.length;
+      const lenMm = computeCartLineLength(st.points);
+      return `
+        <div class="fp-cart-hud" data-fp-cart-hud role="region" aria-label="카트 라인 그리기 도구">
+          <div class="fp-cart-hud-main">
+            <span class="fp-cart-hud-badge">카트 라인 그리기</span>
+            <span class="fp-cart-hud-meta" data-fp-cart-hud-meta>점 <strong>${ptCount}</strong>개${lenMm ? ` · <strong>${(lenMm / 1000).toFixed(2)}m</strong>` : ""}</span>
+            <div class="fp-cart-hud-styles" role="group" aria-label="라인 스타일">
+              ${Object.entries(CART_LINE_STYLES).map(([k, lbl]) => `
+                <button type="button" class="fp-cart-hud-chip" data-fp-draw-style="${k}" aria-pressed="${st.lineStyle === k}">${lbl.replace(" 테이프", "")}</button>
+              `).join("")}
+            </div>
+            <div class="fp-cart-hud-colors" role="group" aria-label="라인 색상">
+              ${COLOR_PALETTE.map((hex) => `
+                <button type="button" class="fp-cart-hud-swatch" style="--sw:${hex}" data-fp-draw-color="${hex}" aria-label="색상 ${hex}" aria-pressed="${st.color === hex}"></button>
+              `).join("")}
+            </div>
+            <div class="fp-cart-hud-actions">
+              <button type="button" class="fp-btn" data-fp-cart-cmd="undo" ${ptCount ? "" : "disabled"}>점 취소</button>
+              <button type="button" class="fp-btn primary" data-fp-cart-cmd="finish" ${ptCount >= 2 ? "" : "disabled"}>완료</button>
+              <button type="button" class="fp-btn" data-fp-cart-cmd="cancel">취소</button>
+            </div>
+          </div>
+          <div class="fp-cart-hud-hint">클릭: 점 찍기 (꼭짓점·박스 1/4 스냅) · <kbd>Shift</kbd>: 일직선 고정 · 더블클릭 / <kbd>Enter</kbd>: 완료 · <kbd>Esc</kbd>: 취소</div>
+        </div>
+      `;
+    }
+
+    function updateCartDrawHud() {
+      const hud = rootEl.querySelector("[data-fp-cart-hud]");
+      if (!hud || !cartDrawState) return;
+      const ptCount = cartDrawState.points.length;
+      const lenMm = computeCartLineLength(cartDrawState.points);
+      const meta = hud.querySelector("[data-fp-cart-hud-meta]");
+      if (meta) {
+        meta.innerHTML = `점 <strong>${ptCount}</strong>개${lenMm ? ` · <strong>${(lenMm / 1000).toFixed(2)}m</strong>` : ""}`;
+      }
+      const undoBtn = hud.querySelector('[data-fp-cart-cmd="undo"]');
+      if (undoBtn) undoBtn.disabled = ptCount === 0;
+      const finishBtn = hud.querySelector('[data-fp-cart-cmd="finish"]');
+      if (finishBtn) finishBtn.disabled = ptCount < 2;
+      hud.querySelectorAll("[data-fp-draw-style]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.fpDrawStyle === cartDrawState.lineStyle));
+      });
+      hud.querySelectorAll("[data-fp-draw-color]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.fpDrawColor === cartDrawState.color));
+      });
+    }
+
+    function renderCartOverlay(snapTarget = null, guideFrom = null) {
+      const overlay = rootEl.querySelector("[data-fp-cart-overlay]");
+      if (!overlay) return;
+      const parts = [];
+      const st = cartDrawState;
+      const activeSnap = snapTarget || st?.preview || null;
+
+      if (st) {
+        const strokePx = Math.max(2, mmToPx(st.tapeWidthMm));
+        const isHazard = st.lineStyle === "hazard";
+        const isDashed = st.lineStyle === "dashed";
+        const dashAttr = isDashed ? ` stroke-dasharray="${(strokePx * 2.2).toFixed(1)} ${(strokePx * 1.4).toFixed(1)}"` : "";
+        if (isHazard) {
+          parts.push('<defs><pattern id="fp-cart-draw-hazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#facc15"/><rect width="6" height="12" fill="#18181b"/></pattern></defs>');
+        }
+        const strokeAttr = isHazard ? "url(#fp-cart-draw-hazard)" : escapeHtml(st.color);
+        if (st.points.length >= 2) {
+          const ptsAttr = st.points.map((p) => `${mmToPx(p.x).toFixed(2)},${mmToPx(p.y).toFixed(2)}`).join(" ");
+          parts.push(`<polyline points="${ptsAttr}" fill="none" stroke="rgba(15,23,42,0.28)" stroke-width="${(strokePx + 1.2).toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />`);
+          parts.push(`<polyline points="${ptsAttr}" fill="none" stroke="${strokeAttr}" stroke-width="${strokePx.toFixed(2)}" stroke-linecap="square" stroke-linejoin="miter"${dashAttr} />`);
+        }
+        if (st.points.length >= 1 && activeSnap) {
+          const last = st.points[st.points.length - 1];
+          const x1 = mmToPx(last.x);
+          const y1 = mmToPx(last.y);
+          const x2 = mmToPx(activeSnap.x);
+          const y2 = mmToPx(activeSnap.y);
+          parts.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${strokeAttr}" stroke-width="${strokePx.toFixed(2)}" stroke-opacity="0.58" stroke-linecap="square"${dashAttr} />`);
+          parts.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#1d4ed8" stroke-width="1" stroke-dasharray="4 3" />`);
+        }
+        for (let i = 0; i < st.points.length; i++) {
+          const p = st.points[i];
+          const px = mmToPx(p.x);
+          const py = mmToPx(p.y);
+          parts.push(`<circle cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="${i === 0 ? 4.5 : 3.5}" fill="#ffffff" stroke="${i === 0 ? "#2563eb" : "#0f172a"}" stroke-width="2" />`);
+        }
+      }
+
+      if (activeSnap) {
+        const sx = mmToPx(activeSnap.x);
+        const sy = mmToPx(activeSnap.y);
+        const fromPt = guideFrom || (st?.points?.length ? st.points[st.points.length - 1] : null);
+        if (activeSnap.axis && fromPt) {
+          const fx = mmToPx(fromPt.x);
+          const fy = mmToPx(fromPt.y);
+          if (activeSnap.axis === "h") {
+            parts.push(`<line x1="0" y1="${fy.toFixed(2)}" x2="${(layout.cols * BASE_CELL_PX).toFixed(2)}" y2="${fy.toFixed(2)}" stroke="#2563eb" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.55" />`);
+          } else {
+            parts.push(`<line x1="${fx.toFixed(2)}" y1="0" x2="${fx.toFixed(2)}" y2="${(layout.rows * BASE_CELL_PX).toFixed(2)}" stroke="#2563eb" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.55" />`);
+          }
+        }
+        if (activeSnap.guidePoint) {
+          const gx = mmToPx(activeSnap.guidePoint.x);
+          const gy = mmToPx(activeSnap.guidePoint.y);
+          parts.push(`<line x1="${gx.toFixed(2)}" y1="${gy.toFixed(2)}" x2="${sx.toFixed(2)}" y2="${sy.toFixed(2)}" stroke="#059669" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.7" />`);
+          parts.push(`<circle cx="${gx.toFixed(2)}" cy="${gy.toFixed(2)}" r="3.2" fill="#059669" />`);
+        }
+        const ringColor = activeSnap.kind === "corner"
+          ? "#2563eb"
+          : activeSnap.kind === "box-quarter"
+            ? "#059669"
+            : "#475569";
+        const ringR = activeSnap.kind === "corner" ? 6.5 : activeSnap.kind === "box-quarter" ? 5.5 : 4;
+        parts.push(`<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="${ringR}" fill="none" stroke="${ringColor}" stroke-width="1.8" />`);
+        parts.push(`<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="2.2" fill="${ringColor}" />`);
+
+        const segLen = fromPt ? Math.round(Math.hypot(activeSnap.x - fromPt.x, activeSnap.y - fromPt.y)) : 0;
+        const badgeText = `${activeSnap.label}${segLen > 0 ? ` · ${segLen.toLocaleString()}mm` : ""}`;
+        const tagW = Math.max(52, badgeText.length * 6.4 + 14);
+        const tagX = clamp(sx + 10, 4, Math.max(4, layout.cols * BASE_CELL_PX - tagW - 4));
+        const tagY = clamp(sy - 24, 4, Math.max(4, layout.rows * BASE_CELL_PX - 20));
+        parts.push(`<g transform="translate(${tagX.toFixed(1)} ${tagY.toFixed(1)})">
+          <rect x="0" y="0" width="${tagW.toFixed(1)}" height="18" rx="5" fill="#0f172a" fill-opacity="0.88" />
+          <text x="${(tagW / 2).toFixed(1)}" y="9.5" dominant-baseline="central" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">${escapeHtml(badgeText)}</text>
+        </g>`);
+      }
+
+      overlay.innerHTML = parts.join("");
+    }
+
+    function startCartLineDrawing() {
+      if (isAwaitingInitialLoad || initialLoadError) return;
+      if (cartDrawState) {
+        cancelCartLineDrawing();
+        return;
+      }
+      if (mode === "3d") {
+        mode = "2d";
+        scheduleFitZoom();
+      }
+      clearSelection();
+      cartDrawState = {
+        points: [],
+        preview: null,
+        lastClient: null,
+        color: cartDrawPrefs.color,
+        tapeWidthMm: cartDrawPrefs.tapeWidthMm,
+        lineStyle: cartDrawPrefs.lineStyle
+      };
+      renderAll();
+      rootEl.querySelector("[data-fp-viewport]")?.focus({ preventScroll: true });
+      setStatus("카트 라인 그리기 · 클릭해 점을 찍으세요 (꼭짓점·박스 1/4 스냅 · Shift 직선 · 더블클릭/Enter 완료)");
+    }
+
+    function cancelCartLineDrawing(silent = false) {
+      if (!cartDrawState) return;
+      cartDrawState = null;
+      renderAll();
+      if (!silent) setStatus("카트 라인 그리기를 취소했습니다.");
+    }
+
+    function undoCartLinePoint() {
+      if (!cartDrawState || !cartDrawState.points.length) return;
+      cartDrawState.points.pop();
+      renderCartOverlay();
+      updateCartDrawHud();
+      setStatus(`마지막 점을 취소했습니다 (현재 ${cartDrawState.points.length}개).`);
+    }
+
+    function finishCartLineDrawing() {
+      if (!cartDrawState) return;
+      if (cartDrawState.points.length < 2) {
+        setStatus("카트 라인은 최소 2개 이상의 점을 찍어야 완료할 수 있습니다.");
+        return;
+      }
+      const floorW = layout.cols * GRID_MM;
+      const floorH = layout.rows * GRID_MM;
+      const norm = normalizeCartLinePoints(cartDrawState.points, floorW, floorH);
+      if (!norm) {
+        cancelCartLineDrawing();
+        return;
+      }
+      const existingCount = layout.items.filter((i) => isCartLine(i)).length;
+      const item = {
+        id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: "cart_line",
+        name: existingCount ? `카트 라인 ${existingCount + 1}` : "카트 라인",
+        ...norm,
+        z: 100,
+        angle: 0,
+        color: cartDrawState.color,
+        shape: "line",
+        note: "",
+        tapeWidthMm: cartDrawState.tapeWidthMm,
+        lineStyle: cartDrawState.lineStyle,
+        locked: false,
+        flipX: false,
+        flipY: false
+      };
+      pushHistory();
+      layout.items.push(item);
+      cartDrawState = null;
+      setSelection([item.id]);
+      markDirty();
+      renderAll();
+      const lenM = (computeCartLineLength(item.points) / 1000).toFixed(2);
+      setStatus(`${item.name} 추가됨 (점 ${item.points.length}개 · 총 ${lenM}m)`);
     }
 
     function nameControls(picked) {
@@ -2999,7 +3764,7 @@
               <li>
                 <button type="button" data-fp-select-list="${escapeHtml(it.id)}">
                   <span>${it.locked ? lockIcon(true) : ""}${escapeHtml(it.name)}</span>
-                  <small>${it.w}×${it.h}</small>
+                  <small>${isCartLine(it) ? `점 ${it.points?.length || 0}개 · ${(computeCartLineLength(it.points) / 1000).toFixed(1)}m` : `${it.w}×${it.h}`}</small>
                 </button>
               </li>
             `).join("") || '<li style="font-size:12px;color:#8391a5;padding:8px 4px;">배치된 항목이 없습니다.</li>'}
@@ -3008,17 +3773,48 @@
         return;
       }
 
+      const cartLine = isCartLine(item);
+      const cartLenMm = cartLine ? computeCartLineLength(item.points) : 0;
       const cellsW = (item.w / GRID_MM).toFixed(1).replace(/\.0$/, "");
       const cellsH = (item.h / GRID_MM).toFixed(1).replace(/\.0$/, "");
       const areaSqm = ((item.w / 1000) * (item.h / 1000)).toFixed(2);
       panel.innerHTML = `
-        <h2 class="fp-panel-title">선택 항목 속성 <small>${cellsW}×${cellsH}칸 · ${areaSqm}m²</small>${lockButton(item)}</h2>
+        <h2 class="fp-panel-title">선택 항목 속성 <small>${cartLine ? `점 ${item.points?.length || 0}개 · ${(cartLenMm / 1000).toFixed(2)}m` : `${cellsW}×${cellsH}칸 · ${areaSqm}m²`}</small>${lockButton(item)}</h2>
         <div class="fp-form-group">
           <label for="fpItemName">이름 / 호기</label>
           <input id="fpItemName" class="fp-input" type="text" value="${escapeHtml(item.name)}" data-fp-prop="name" />
         </div>
         ${nameControls(picked)}
         ${layerControls(picked)}
+        ${cartLine ? `
+        <div class="fp-summary-box">
+          <div>총 라인 길이: <strong>${cartLenMm.toLocaleString()} mm</strong> (${(cartLenMm / 1000).toFixed(2)} m)</div>
+          <div>꼭짓점: <strong>${item.points?.length || 0}개</strong> · 드래그로 이동 / <kbd>Shift</kbd> 직선 / 더블클릭 삭제</div>
+        </div>
+        <div class="fp-form-group">
+          <label>테이프 형태</label>
+          <div class="fp-move-mode fp-cart-style-group" role="group" aria-label="카트 라인 테이프 형태">
+            ${Object.entries(CART_LINE_STYLES).map(([styleKey, label]) => `
+              <button type="button" data-fp-line-style="${styleKey}" aria-pressed="${getCartLineStyle(item) === styleKey}">${label.replace(" 테이프", "")}</button>
+            `).join("")}
+          </div>
+          <label for="fpTapeWidth">테이프 두께 (mm)</label>
+          <div class="fp-zone-size">
+            <input id="fpTapeWidth" class="fp-input" type="number" min="10" max="300" step="5" value="${getCartLineTapeWidth(item)}" data-fp-prop="tapeWidthMm" />
+            <button type="button" class="fp-btn" data-fp-tape-reset>50mm</button>
+          </div>
+        </div>
+        <div class="fp-grid-2">
+          <div class="fp-form-group">
+            <label for="fpItemX">X 위치 (mm)</label>
+            <input id="fpItemX" class="fp-input" type="number" min="0" step="1" value="${item.x}" data-fp-prop="x" />
+          </div>
+          <div class="fp-form-group">
+            <label for="fpItemY">Y 위치 (mm)</label>
+            <input id="fpItemY" class="fp-input" type="number" min="0" step="1" value="${item.y}" data-fp-prop="y" />
+          </div>
+        </div>
+        ` : `
         <div class="fp-grid-3">
           <div class="fp-form-group">
             <label for="fpItemW">가로 (mm)</label>
@@ -3054,7 +3850,7 @@
             <label for="fpItemAngle">회전 (°)</label>
             <input id="fpItemAngle" class="fp-input" type="number" step="1" value="${item.angle || 0}" data-fp-prop="angle" />
           </div>
-        </div>
+        </div>`}
         <form class="fp-form-group fp-move-group" data-fp-move-form>
           <div class="fp-move-head">
             <label for="fpMoveDx">위치 이동</label>
@@ -3132,6 +3928,11 @@
 
     function addAsset(type) {
       if (isAwaitingInitialLoad || initialLoadError) return;
+      if (type === "cart_line") {
+        startCartLineDrawing();
+        return;
+      }
+      if (cartDrawState) cancelCartLineDrawing(true);
       const def = ASSET_CATALOG.find((a) => a.type === type);
       if (!def) return;
       pushHistory();
@@ -3216,7 +4017,19 @@
     }
 
     function setTapeWidth(item, value) {
-      if (!item || item.locked || !isTapedZone(item)) return;
+      if (!item || item.locked || (!isTapedZone(item) && !isCartLine(item))) return;
+      if (isCartLine(item)) {
+        const width = value === "" ? DEFAULT_CART_LINE_TAPE_MM : clamp(Math.round(Number(value) || DEFAULT_CART_LINE_TAPE_MM), 10, 300);
+        if (width !== getCartLineTapeWidth(item)) {
+          pushHistory();
+          item.tapeWidthMm = width;
+          cartDrawPrefs.tapeWidthMm = width;
+          markDirty();
+        }
+        renderAll();
+        setStatus(`${item.name} 테이프 두께 · ${width} mm`);
+        return;
+      }
       const width = value === "" ? undefined : clamp(Math.round(Number(value) || 0), 1, maxTapeWidth(item));
       if (width !== getTapeWidth(item)) {
         pushHistory();
@@ -3251,6 +4064,7 @@
       targets.forEach((item, idx) => {
         const copy = {
           ...item,
+          ...(Array.isArray(item.points) ? { points: item.points.map((pt) => ({ x: pt.x, y: pt.y })) } : {}),
           id: `fp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           name: `${item.name} 복사`,
           x: item.x + GRID_MM,
@@ -3642,6 +4456,77 @@
           return;
         }
 
+        const cartCmdBtn = event.target.closest("[data-fp-cart-cmd]");
+        if (cartCmdBtn) {
+          const cmd = cartCmdBtn.dataset.fpCartCmd;
+          if (cmd === "undo") undoCartLinePoint();
+          else if (cmd === "finish") finishCartLineDrawing();
+          else if (cmd === "cancel") cancelCartLineDrawing();
+          return;
+        }
+
+        const drawStyleBtn = event.target.closest("[data-fp-draw-style]");
+        if (drawStyleBtn && cartDrawState) {
+          const nextStyle = drawStyleBtn.dataset.fpDrawStyle;
+          if (Object.hasOwn(CART_LINE_STYLES, nextStyle)) {
+            cartDrawState.lineStyle = nextStyle;
+            cartDrawPrefs.lineStyle = nextStyle;
+            updateCartDrawHud();
+            renderCartOverlay();
+          }
+          return;
+        }
+
+        const drawColorBtn = event.target.closest("[data-fp-draw-color]");
+        if (drawColorBtn && cartDrawState) {
+          cartDrawState.color = drawColorBtn.dataset.fpDrawColor;
+          cartDrawPrefs.color = drawColorBtn.dataset.fpDrawColor;
+          updateCartDrawHud();
+          renderCartOverlay();
+          return;
+        }
+
+        const lineStyleBtn = event.target.closest("[data-fp-line-style]");
+        if (lineStyleBtn) {
+          const item = selectedItem();
+          if (!item || item.locked || !isCartLine(item)) return;
+          const nextStyle = lineStyleBtn.dataset.fpLineStyle;
+          if (!Object.hasOwn(CART_LINE_STYLES, nextStyle) || getCartLineStyle(item) === nextStyle) return;
+          pushHistory();
+          item.lineStyle = nextStyle;
+          cartDrawPrefs.lineStyle = nextStyle;
+          markDirty();
+          renderAll();
+          setStatus(`${item.name} 테이프 형태 · ${CART_LINE_STYLES[nextStyle]}`);
+          return;
+        }
+
+        const midBtn = event.target.closest("[data-fp-mid]");
+        if (midBtn) {
+          const itemEl = midBtn.closest(".fp-item");
+          const item = layout.items.find((it) => it.id === itemEl?.dataset.fpId);
+          if (!item || item.locked || !isCartLine(item) || !Array.isArray(item.points)) return;
+          const segIdx = Number(midBtn.dataset.fpMid);
+          if (!Number.isInteger(segIdx) || segIdx < 0 || segIdx >= item.points.length - 1) return;
+          if (item.points.length >= 100) {
+            setStatus("카트 라인은 최대 100개의 점까지 추가할 수 있습니다.");
+            return;
+          }
+          const worldPts = getCartLineWorldPoints(item);
+          const a = worldPts[segIdx];
+          const b = worldPts[segIdx + 1];
+          const midPt = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
+          worldPts.splice(segIdx + 1, 0, midPt);
+          const norm = normalizeCartLinePoints(worldPts, layout.cols * GRID_MM, layout.rows * GRID_MM);
+          if (!norm) return;
+          pushHistory();
+          Object.assign(item, norm);
+          markDirty();
+          renderAll();
+          setStatus(`${item.name} · 중간 점을 추가했습니다 (총 ${item.points.length}개).`);
+          return;
+        }
+
         const addBtn = event.target.closest("[data-fp-add]");
         if (addBtn) { addAsset(addBtn.dataset.fpAdd); return; }
 
@@ -3719,6 +4604,7 @@
 
         const modeBtn = event.target.closest("[data-fp-mode]");
         if (modeBtn) {
+          if (cartDrawState && modeBtn.dataset.fpMode === "3d") cancelCartLineDrawing(true);
           mode = modeBtn.dataset.fpMode;
           renderAll();
           scheduleFitZoom();
@@ -3742,6 +4628,10 @@
         const actBtn = event.target.closest("[data-fp-action]");
         if (actBtn) {
           const act = actBtn.dataset.fpAction;
+          if (act === "draw-cart-line") {
+            startCartLineDrawing();
+            return;
+          }
           if (act === "undo" && history.length) {
             layout = JSON.parse(history.pop());
             setSelection([...selectedIds]);
@@ -3770,10 +4660,12 @@
             view3d.yaw += act === "rot3d-l" ? -45 : 45;
             updateView();
           } else if (act === "reload") {
+            if (cartDrawState) cancelCartLineDrawing(true);
             void loadFromServer({ planKey: currentPlanKey, force: true });
           } else if (act === "print") {
             printFloorPlan();
           } else if (act === "open-load") {
+            if (cartDrawState) cancelCartLineDrawing(true);
             void openLoadDialog();
           } else if (act === "save-base") {
             void saveToServer({ planKey: BASE_PLAN_KEY, name: "기본 레이아웃", overwrite: true });
@@ -3884,12 +4776,36 @@
           return;
         }
 
-        if (event.target.closest("[data-fp-viewport]") && !event.target.closest(".fp-item, .fp-3d-box")) {
+        if (event.target.closest("[data-fp-viewport]") && !event.target.closest(".fp-item, .fp-3d-box, [data-fp-cart-hud]")) {
+          if (cartDrawState) return;
           if (selectedIds.size) {
             clearSelection();
             renderAll();
           }
         }
+      });
+
+      rootEl.addEventListener("dblclick", (event) => {
+        const vertexHandle = event.target.closest("[data-fp-vertex]");
+        if (!vertexHandle) return;
+        const itemEl = vertexHandle.closest(".fp-item");
+        const item = layout.items.find((it) => it.id === itemEl?.dataset.fpId);
+        if (!item || item.locked || !isCartLine(item) || !Array.isArray(item.points)) return;
+        if (item.points.length <= 2) {
+          setStatus("카트 라인은 최소 2개의 점이 필요합니다.");
+          return;
+        }
+        const vi = Number(vertexHandle.dataset.fpVertex);
+        if (!Number.isInteger(vi) || vi < 0 || vi >= item.points.length) return;
+        const worldPts = getCartLineWorldPoints(item);
+        worldPts.splice(vi, 1);
+        const norm = normalizeCartLinePoints(worldPts, layout.cols * GRID_MM, layout.rows * GRID_MM);
+        if (!norm) return;
+        pushHistory();
+        Object.assign(item, norm);
+        markDirty();
+        renderAll();
+        setStatus(`${item.name} · 꼭짓점을 삭제했습니다 (총 ${item.points.length}개).`);
       });
 
       rootEl.addEventListener("change", (event) => {
@@ -3992,20 +4908,77 @@
         }
       });
 
+      function snapFromClientEvent(clientX, clientY, options = {}) {
+        const canvasEl = rootEl.querySelector("[data-fp-canvas]");
+        if (!canvasEl) return null;
+        const raw = clientToFloorMm(clientX, clientY, canvasEl);
+        const cssScale = canvasEl.getBoundingClientRect().width / (canvasEl.offsetWidth || (layout.cols * BASE_CELL_PX)) || 1;
+        const cornerRadiusMm = clamp(pxToMm(14 / cssScale), 55, 220);
+        const quarterRadiusMm = clamp(pxToMm(11 / cssScale), 45, 180);
+        return snapCartLinePoint(raw.x, raw.y, {
+          items: layout.items,
+          floorW: layout.cols * GRID_MM,
+          floorH: layout.rows * GRID_MM,
+          cornerRadiusMm,
+          quarterRadiusMm,
+          ...options
+        });
+      }
+
       rootEl.addEventListener("pointerdown", (event) => {
         if (isAwaitingInitialLoad || initialLoadError) return;
         if (dragState || cameraDrag || marqueeState || (event.button !== 0 && event.button !== 1)) return;
         skipViewClick = false;
         if (!viewport.contains(event.target)) return;
+        if (event.target.closest("[data-fp-cart-hud]")) return;
         if (mode === "3d" || event.button === 1) {
           beginViewDrag(event);
           return;
         }
+        if (cartDrawState && mode === "2d") {
+          event.preventDefault();
+          viewport.focus({ preventScroll: true });
+          const prevPoint = cartDrawState.points.length ? cartDrawState.points[cartDrawState.points.length - 1] : null;
+          const snapped = snapFromClientEvent(event.clientX, event.clientY, {
+            prevPoint,
+            shiftKey: event.shiftKey,
+            altKey: event.altKey,
+            extraCorners: cartDrawState.points
+          });
+          if (!snapped) return;
+          cartDrawState.lastClient = { x: event.clientX, y: event.clientY };
+          cartDrawState.preview = snapped;
+          if (event.detail >= 2 && cartDrawState.points.length >= 2) {
+            finishCartLineDrawing();
+            return;
+          }
+          const pts = cartDrawState.points;
+          if (pts.length >= 3 && Math.hypot(snapped.x - pts[0].x, snapped.y - pts[0].y) <= 2) {
+            pts.push({ x: pts[0].x, y: pts[0].y });
+            finishCartLineDrawing();
+            return;
+          }
+          const last = pts.length ? pts[pts.length - 1] : null;
+          if (!last || Math.hypot(snapped.x - last.x, snapped.y - last.y) >= 2) {
+            if (pts.length >= 100) {
+              setStatus("카트 라인은 최대 100개의 점까지 찍을 수 있습니다. 완료를 눌러주세요.");
+              return;
+            }
+            pts.push({ x: snapped.x, y: snapped.y });
+            updateCartDrawHud();
+            renderCartOverlay();
+            const lenM = (computeCartLineLength(pts) / 1000).toFixed(2);
+            setStatus(`카트 라인 점 ${pts.length}개 (${snapped.label}) · 길이 ${lenM}m · Shift 직선 · 더블클릭/Enter 완료`);
+          }
+          return;
+        }
+        if (event.target.closest("[data-fp-mid]")) return;
         if (mode === "2d" && !event.target.closest(".fp-item, [data-fp-lock]")) {
           if (event.shiftKey) beginMarquee(event);
           else beginViewDrag(event);
           return;
         }
+        const vertexHandle = event.target.closest("[data-fp-vertex]");
         const rotateHandle = event.target.closest("[data-fp-rotate]");
         const resizeHandle = event.target.closest("[data-fp-resize]");
         const itemEl = event.target.closest(".fp-item");
@@ -4015,7 +4988,7 @@
         const item = layout.items.find((i) => i.id === id);
         if (!item) return;
 
-        if (event.shiftKey && !rotateHandle && !resizeHandle) {
+        if (event.shiftKey && !rotateHandle && !resizeHandle && !vertexHandle) {
           toggleSelection(id);
           syncSelectionHighlight();
           renderInspector();
@@ -4023,7 +4996,7 @@
           return;
         }
 
-        if (!selectedIds.has(id) || rotateHandle || resizeHandle) {
+        if (!selectedIds.has(id) || rotateHandle || resizeHandle || vertexHandle) {
           setSelection([id]);
           syncSelectionHighlight();
           renderInspector();
@@ -4031,7 +5004,7 @@
           selectedId = id;
         }
 
-        const movingGroup = !rotateHandle && !resizeHandle && selectedIds.size > 1
+        const movingGroup = !rotateHandle && !resizeHandle && !vertexHandle && selectedIds.size > 1
           ? selectedItems().filter((it) => !it.locked)
           : [];
         if (movingGroup.length === 0 && item.locked) return;
@@ -4056,10 +5029,12 @@
           groupEntries.forEach((g) => g.el?.classList.add("is-drag"));
         }
         dragState = {
-          mode: rotateHandle ? "rotate" : resizeHandle ? "resize" : "move",
+          mode: vertexHandle ? "cart-vertex" : rotateHandle ? "rotate" : resizeHandle ? "resize" : "move",
+          vertexIndex: vertexHandle ? Number(vertexHandle.dataset.fpVertex) : -1,
+          origWorldPoints: isCartLine(item) ? getCartLineWorldPoints(item) : null,
           resizeEdge: resizeHandle?.dataset.fpResize || "se",
           pointerId: event.pointerId,
-          original: { ...item },
+          original: { ...item, ...(Array.isArray(item.points) ? { points: item.points.map((pt) => ({ x: pt.x, y: pt.y })) } : {}) },
           cx, cy,
           startAngle: Math.atan2(event.clientY - cy, event.clientX - cx),
           scale: canvasEl.getBoundingClientRect().width / (canvasEl.offsetWidth || (layout.cols * BASE_CELL_PX)) || 1,
@@ -4079,6 +5054,21 @@
       rootEl.addEventListener("pointermove", (event) => {
         if (marqueeState) return moveMarquee(event);
         if (cameraDrag) return moveView(event);
+        if (cartDrawState && mode === "2d" && !dragState) {
+          if (viewport.contains(event.target) && !event.target.closest("[data-fp-cart-hud]")) {
+            const prevPoint = cartDrawState.points.length ? cartDrawState.points[cartDrawState.points.length - 1] : null;
+            const snapped = snapFromClientEvent(event.clientX, event.clientY, {
+              prevPoint,
+              shiftKey: event.shiftKey,
+              altKey: event.altKey,
+              extraCorners: cartDrawState.points
+            });
+            cartDrawState.lastClient = { x: event.clientX, y: event.clientY };
+            cartDrawState.preview = snapped;
+            renderCartOverlay();
+          }
+          return;
+        }
         if (!dragState || event.pointerId !== dragState.pointerId) return;
         const item = layout.items.find((i) => i.id === dragState.id);
         if (!item || (!dragState.groupEntries && item.locked) || !dragState.canvasEl) return;
@@ -4093,6 +5083,53 @@
         const floorW = layout.cols * GRID_MM;
         const floorH = layout.rows * GRID_MM;
         const step = gridSnap ? GRID_MM : QUARTER_GRID_MM;
+
+        if (dragState.mode === "cart-vertex" && Array.isArray(dragState.origWorldPoints)) {
+          const vi = dragState.vertexIndex;
+          const worldPts = dragState.origWorldPoints.map((p) => ({ x: p.x, y: p.y }));
+          const neighbor = vi > 0 ? worldPts[vi - 1] : worldPts[1] || null;
+          const otherOwn = worldPts.filter((_, idx) => idx !== vi);
+          const snapped = snapFromClientEvent(event.clientX, event.clientY, {
+            excludeId: item.id,
+            prevPoint: neighbor,
+            shiftKey: event.shiftKey,
+            altKey: event.altKey,
+            extraCorners: otherOwn
+          });
+          if (!snapped) return;
+          worldPts[vi] = { x: snapped.x, y: snapped.y };
+          const norm = normalizeCartLinePoints(worldPts, floorW, floorH);
+          if (!norm) return;
+          Object.assign(item, norm);
+          const el = dragState.itemEl;
+          const pos = canvasPosition(item, BASE_CELL_PX);
+          const wPx = Math.max(8, mmToPx(item.w));
+          const hPx = Math.max(8, mmToPx(item.h));
+          el.style.left = `${pos.left}px`;
+          el.style.top = `${pos.top}px`;
+          el.style.width = `${wPx}px`;
+          el.style.height = `${hPx}px`;
+          const svg = el.querySelector(".fp-cart-svg");
+          if (svg) {
+            svg.setAttribute("viewBox", `0 0 ${wPx} ${hPx}`);
+            svg.setAttribute("width", String(wPx));
+            svg.setAttribute("height", String(hPx));
+            const ptsAttr = item.points.map((pt) => `${mmToPx(pt.x).toFixed(2)},${mmToPx(pt.y).toFixed(2)}`).join(" ");
+            svg.querySelectorAll("polyline").forEach((pl) => pl.setAttribute("points", ptsAttr));
+          }
+          el.querySelectorAll("[data-fp-vertex]").forEach((vh) => {
+            const idx = Number(vh.dataset.fpVertex);
+            const pt = item.points[idx];
+            if (pt) {
+              vh.style.left = `${mmToPx(pt.x).toFixed(1)}px`;
+              vh.style.top = `${mmToPx(pt.y).toFixed(1)}px`;
+            }
+          });
+          renderCartOverlay(snapped, neighbor);
+          const lenM = (computeCartLineLength(item.points) / 1000).toFixed(2);
+          setStatus(`${item.name} 꼭짓점 ${vi + 1} 이동 (${snapped.label}) · 총 ${lenM}m`);
+          return;
+        }
 
         if (dragState.groupEntries) {
           let rawDx = pxToMm(dxPx);
@@ -4241,6 +5278,7 @@
         st.itemEl.classList.remove("is-drag", "is-rotating");
         st.groupEntries?.forEach((g) => g.el?.classList.remove("is-drag"));
         st.canvasEl.classList.remove("snapx", "snapy", "snapx-center", "snapy-center");
+        if (st.mode === "cart-vertex") renderCartOverlay();
         if (!st.moved) return;
         if (event.type === "pointercancel" || event.key === "Escape") {
           layout = JSON.parse(st.snapshot);
@@ -4259,7 +5297,47 @@
       rootEl.addEventListener("pointercancel", finishDrag);
       rootEl.addEventListener("lostpointercapture", finishDrag);
 
+      function refreshCartPreviewForModifiers(event) {
+        if (!cartDrawState || !cartDrawState.lastClient) return;
+        const prevPoint = cartDrawState.points.length ? cartDrawState.points[cartDrawState.points.length - 1] : null;
+        cartDrawState.preview = snapFromClientEvent(cartDrawState.lastClient.x, cartDrawState.lastClient.y, {
+          prevPoint,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          extraCorners: cartDrawState.points
+        });
+        renderCartOverlay();
+      }
+
+      rootEl.addEventListener("keyup", (event) => {
+        if (cartDrawState && (event.key === "Shift" || event.key === "Alt")) {
+          refreshCartPreviewForModifiers(event);
+        }
+      });
+
       rootEl.addEventListener("keydown", (event) => {
+        if (cartDrawState) {
+          if (event.key === "Shift" || event.key === "Alt") {
+            refreshCartPreviewForModifiers(event);
+            return;
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            cancelCartLineDrawing();
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            finishCartLineDrawing();
+            return;
+          }
+          if (event.key === "Backspace" || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z")) {
+            event.preventDefault();
+            undoCartLinePoint();
+            return;
+          }
+          return;
+        }
         if (marqueeState) {
           if (event.key === "Escape") endMarquee(event);
           return;
@@ -4400,7 +5478,18 @@
     findCenterSnap,
     ASSET_CATALOG,
     TAPED_ZONE_TYPES,
+    CART_LINE_STYLES,
     isTapedZone,
+    isCartLine,
+    getCartLineStyle,
+    getCartLineTapeWidth,
+    getCartLineWorldPoints,
+    normalizeCartLinePoints,
+    computeCartLineLength,
+    getCartLineLabelAnchor,
+    getAssetCornersWorld,
+    getAssetSnapPoints,
+    snapCartLinePoint,
     hasBgToggle,
     getZoneLabelAlign,
     explicitZoneLabelPosition,
