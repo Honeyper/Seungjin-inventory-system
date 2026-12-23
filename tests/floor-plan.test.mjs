@@ -2733,3 +2733,61 @@ test("단문형 열풍 건조기는 전용 재질을 한 번만 불러오고 뒤
   }
   assert.equal(images.length, 1);
 });
+
+test("에어컨 1호기와 2호기는 같은 도면에서 치수, 이름 표시와 송풍 방향을 따로 저장한다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const first = api.ASSET_CATALOG.find(a => a.type === "air_conditioner_1");
+  const second = api.ASSET_CATALOG.find(a => a.type === "air_conditioner_2");
+  assert.deepEqual([first.category, first.name, first.w, first.h, first.z], ["utility", "에어컨 1호기", 1365, 455, 2100]);
+  assert.match(api.build3dModelParts(first, 90, 30, 145).join(""), /ac-wide/);
+  const items = [
+    { ...first, id: "ac1", w: 1250, h: 550, z: 1950, x: 455, y: 455, angle: 90, flipY: true, showName: false },
+    { ...second, id: "ac2", x: 2275, y: 910, angle: 0, locked: true, showName: true }
+  ];
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, {
+    layout: { cols: 12, rows: 12, items }, revision: "e5513dc7-9072-4403-8a34-812533743690"
+  });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  assert.equal(restored.items.length, 2);
+  for (const item of items) {
+    const saved = restored.items.find(it => it.id === item.id);
+    for (const key of ["type", "name", "x", "y", "w", "h", "z", "angle", "showName"]) assert.equal(saved[key], item[key], key);
+  }
+  assert.ok(restored.items.find(it => it.id === "ac2").locked);
+  const print = api.buildPrintDocumentHtml(restored);
+  assert.doesNotMatch(print, /에어컨 1호기/);
+  assert.match(print, /에어컨 2호기/);
+  assert.match(print, /M5 40H95 M5 43H95 M5 46H95[^>]*scale\(1 -1\)/);
+  assert.match(print, /M9 43H91 M9 46H91/);
+});
+
+test("에어컨 1호기와 2호기는 각자 전용 재질을 한 번만 불러오고 시점에 맞는 면을 표시한다", async () => {
+  const { layout, images, draw, calls } = textureScene();
+  const first = { id: "ac1", type: "air_conditioner_1", name: "에어컨 1호기", w: 1365, h: 455, z: 2100, x: 455, y: 1820 };
+  layout.items.push(first);
+  draw(32);
+  assert.equal(images.length, 1);
+  assert.match(images[0].src, /\/assets\/ac-1-uv-v1\.svg$/);
+  layout.items.push({ ...first, id: "ac2", type: "air_conditioner_2", name: "에어컨 2호기", w: 910, x: 2730 });
+  draw(32);
+  assert.match(images[1].src, /\/assets\/ac-2-uv-v1\.svg$/);
+  for (const image of images) image.onload();
+  await Promise.resolve();
+  for (const [yaw, flipY, front] of [[32, false, true], [145, false, false], [145, true, true]]) {
+    calls.length = 0;
+    first.flipY = flipY;
+    draw(yaw);
+    const seen = (index, x, y, width) => calls.some(([img, u, v, w]) => img === images[index] && u === x && v === y && w === width);
+    assert.equal(seen(0, 0, 0, 640), front);
+    assert.equal(seen(0, 864, 60, 156), !front);
+    assert.equal(seen(1, 0, 0, 448), yaw === 32);
+  }
+  assert.equal(images.length, 2);
+});

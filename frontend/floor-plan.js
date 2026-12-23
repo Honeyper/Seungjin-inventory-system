@@ -1149,7 +1149,7 @@
       return `<g${rotAttr}>
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${escapeHtml(stroke)}" stroke-width="${strokeWidth}"${dash} />
         ${item.type === "powder_bench" ? powderBenchPlan(item, x, y, w, h) : ""}
-        ${item.type === "air_conditioner_2" ? acPlan(item, x, y, w, h) : ""}
+        ${isAirConditioner(item) ? acPlan(item, x, y, w, h) : ""}
         ${item.type === "screw_compressor" ? compressorPlan(item, x, y, w, h) : ""}
         ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item, x, y, w, h) : ""}
         ${item.showName === false ? "" : labelSvg}
@@ -1309,6 +1309,7 @@
     // 설비 · 기타
     { type: "pallet", category: "utility", name: "파레트", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 180, color: "#475569", shape: "zone", icon: "ti-box" },
     { type: "stacked_pallet", category: "utility", name: "적재 파레트 (6층)", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 1650, color: "#D97706", shape: "zone", icon: "ti-box" },
+    { type: "air_conditioner_1", category: "utility", name: "에어컨 1호기", w: 3 * GRID_MM, h: GRID_MM, z: 2100, color: "#315B91", shape: "machine", icon: "ti-air-conditioning" },
     { type: "air_conditioner_2", category: "utility", name: "에어컨 2호기", w: 2 * GRID_MM, h: GRID_MM, z: 2100, color: "#4185A7", shape: "machine", icon: "ti-air-conditioning" },
     { type: "screw_compressor", category: "utility", name: "컴프레셔", w: 3 * GRID_MM, h: 2 * GRID_MM, z: 4 * GRID_MM, color: "#236AA9", shape: "machine", icon: "ti-wind" },
     { type: "compressor", category: "utility", name: "컴프레셔 / 집진기", w: 2 * GRID_MM, h: 2 * GRID_MM, z: 1300, color: "#DC2626", shape: "machine", icon: "ti-wind" },
@@ -1318,6 +1319,7 @@
   const ASSET_ICONS = {
     cabinet_dryer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h14v15H3zM17 8h4v9h-4M6 9h8v10H6zM11 14h3M8 6V3h5V1M6 21v2m8-2v2"/></svg>',
     screw_compressor: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM12 8v12M5 11h5v3H5zm0 6h4m6-6h3M6 8V6H3V3h3a4 4 0 014 4v1M5 20v2m14-2v2"/></svg>',
+    air_conditioner_1: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="1"/><path d="M6 5h12M6 7h12M10 10h4M4 13h16M12 13v9M7 16h2m6 0h2M7 19h2m6 0h2"/></svg>',
     air_conditioner_2: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="1"/><path d="M8 5h8M8 8h8M11 11h2m-5 5h8m-8 3h8"/></svg>',
     powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
     labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
@@ -1385,10 +1387,15 @@
     </svg>`;
   }
 
+  function isAirConditioner(item) {
+    return item.type === "air_conditioner_1" || item.type === "air_conditioner_2";
+  }
+
   // A narrow grille marks the discharge edge in both the editor and the printout.
   function acPlan(item, x = 0, y = 0, width = "100%", height = "100%") {
+    const grille = item.type === "air_conditioner_1" ? "M5 40H95 M5 43H95 M5 46H95" : "M9 43H91 M9 46H91";
     return `<svg class="fp-ac-plan" x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M9 43H91 M9 46H91" fill="none" stroke="${escapeHtml(item.color)}" stroke-width="1.6" ${item.flipY ? 'transform="translate(0 50) scale(1 -1)"' : ""}/>
+      <path d="${grille}" fill="none" stroke="${escapeHtml(item.color)}" stroke-width="1.6" ${item.flipY ? 'transform="translate(0 50) scale(1 -1)"' : ""}/>
     </svg>`;
   }
 
@@ -1838,9 +1845,9 @@
       return parts;
     }
 
-    if (item.type === "air_conditioner_2") {
+    if (isAirConditioner(item)) {
       add({ x: bw * 0.015, y: bh * 0.025, w: bw * 0.97, h: bh * 0.95, zh: bz * 0.03, color: "#bcbab4" });
-      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.03, zh: bz * 0.97, color: "#f4f3ee", tone: "ac-cabinet" });
+      add({ x: 0, y: 0, w: bw, h: bh, z0: bz * 0.03, zh: bz * 0.97, color: "#f4f3ee", tone: item.type === "air_conditioner_1" ? "ac-wide" : "ac-cabinet" });
       return parts;
     }
 
@@ -3490,7 +3497,7 @@
               </svg>
               ${item.showName === true ? `<span class="fp-item-label"><span class="fp-item-name">${escapeHtml(item.name)}</span></span>` : ""}` : `
               ${item.type === "powder_bench" ? powderBenchPlan(item) : ""}
-              ${item.type === "air_conditioner_2" ? acPlan(item) : ""}
+              ${isAirConditioner(item) ? acPlan(item) : ""}
               ${item.type === "screw_compressor" ? compressorPlan(item) : ""}
               ${item.type === "cabinet_dryer" ? cabinetDryerPlan(item) : ""}
               ${tapeMm ? `<svg class="fp-tape" aria-hidden="true">
