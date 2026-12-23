@@ -2238,3 +2238,11 @@ test("3D 네임택을 숨겨도 테이프와 선택 영역은 유지된다", () 
     assert.ok(labelAnchors.some(a => a.item.id === pad.itemId));
   }
 });
+
+test("잠긴 애셋은 2D·3D 뷰포트에 자물쇠 아이콘을 표시하지 않고 속성창에서만 잠금 상태를 제어한다", () => {
+  assert.match(fpCss, /\.fp-item\.is-locked \+ \.fp-lock\s*\{[^}]*display:\s*none\s*!important/);
+  assert.doesNotMatch(fpCss, /\.fp-item:is\([^)]*\.is-locked[^)]*\)\s*\+\s*\.fp-lock/);
+  assert.match(fpJs, /\$\{item\.locked \? "" : lockButton\(item, `left:\$\{lockX\}px;top:\$\{lockY\}px`\)\}/);
+  assert.doesNotMatch(fpJs, /class="fp-3d-label">\$\{item\.locked \? lockIcon\(true\)/);
+  assert.match(fpJs, /선택 항목 속성[\s\S]*?\$\{lockButton\(item\)\}/);
+});
