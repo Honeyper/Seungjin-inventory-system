@@ -5056,7 +5056,7 @@ function renderProductionPlanTable() {
   const filteredJobs = getProductionPlanFilteredJobs();
   const analysis = analyzeProductionPlanSchedule(state.productionPlanJobs);
   if (!filteredJobs.length) {
-    productionPlanTableBody.innerHTML = `<tr><td colspan="8" style="padding:2.2rem 1rem;text-align:center;color:#64748b;font-size:0.82rem;">표시할 생산계획 작업이 없습니다. 상단의 <strong>+ 대기 발주에서 배정</strong> 또는 <strong>작업 행 추가</strong>를 눌러 배정하세요.</td></tr>`;
+    productionPlanTableBody.innerHTML = `<tr><td colspan="7" style="padding:2.2rem 1rem;text-align:center;color:#64748b;font-size:0.82rem;">표시할 생산계획 작업이 없습니다. 상단의 <strong>+ 대기 발주에서 배정</strong> 또는 <strong>작업 행 추가</strong>를 눌러 배정하세요.</td></tr>`;
     return;
   }
   const numberFn = window.SeungjinProductionPlanner?.number || (v => { const n = Number(v); return Number.isFinite(n) ? n : null; });
@@ -5106,14 +5106,15 @@ function renderProductionPlanTable() {
       }
     }
 
-    const conflictHtml = meta.machineConflict
-      ? `<div class="pp-conflict-bar"><span class="pp-tag is-danger">⚠ ${escapeHtml(shortProc)} ${escapeHtml(job.machine)} 중복 배정 (${meta.machineConflictHours}h)</span><button type="button" class="pp-next-job-btn" data-plan-next-job="${escapeAttribute(job.planRowId)}">↳ 다음 작업으로 등록</button></div>`
+    const equipStatusHtml = meta.machineConflict
+      ? `<div class="pp-conflict-bar"><span class="pp-tag is-danger" title="${escapeAttribute(`${shortProc} ${job.machine} 중복 배정 (${meta.machineConflictHours}h)`)}">⚠ ${escapeHtml(job.machine)} 중복</span><button type="button" class="pp-next-job-btn" data-plan-next-job="${escapeAttribute(job.planRowId)}">↳ 다음 작업으로 등록</button></div>`
       : meta.isQueuedNext
-        ? `<div class="pp-next-job-bar"><span class="pp-tag is-indigo">↳ 다음 작업 (${meta.queueRank}순위)</span><span class="pp-tag is-gray">${escapeHtml(meta.handoffLabel)}</span><button type="button" class="pp-next-job-btn" data-plan-promote-job="${escapeAttribute(job.planRowId)}" title="1순위 작업과 순서 교체">↑ 1순위로</button><button type="button" class="pp-next-job-btn" data-plan-unset-next="${escapeAttribute(job.planRowId)}" title="다음 작업 지정 해제">해제</button></div>`
+        ? `<div class="pp-next-job-bar" title="${escapeAttribute(meta.handoffLabel)}"><span class="pp-tag is-indigo">↳ 다음 작업 (${meta.queueRank}순위)</span><button type="button" class="pp-next-job-link" data-plan-promote-job="${escapeAttribute(job.planRowId)}" title="1순위 작업과 순서 교체">↑1순위</button><button type="button" class="pp-next-job-link is-muted" data-plan-unset-next="${escapeAttribute(job.planRowId)}" title="다음 작업 지정 해제" aria-label="다음 작업 해제">×</button></div>`
         : "";
     const workerConflictHtml = meta.workerConflicts.length
       ? `<div class="pp-conflict-bar"><span class="pp-tag is-danger">⚠ 작업자 중복: ${escapeHtml(meta.workerConflicts.join(", "))}</span></div>`
       : "";
+    const showOrderVariantName = new Set(orderOptions.map(item => item.shippingProductName || "")).size > 1;
 
     const etaAndLoss = [
       job.completionDate ? `완료 ${job.completionDate.slice(5)}` : "",
@@ -5121,7 +5122,6 @@ function renderProductionPlanTable() {
     ].filter(Boolean).join(" · ");
 
     return `<tr class="${rowClasses}" data-plan-row-id="${escapeAttribute(job.planRowId)}" draggable="true" tabindex="0" aria-haspopup="menu" aria-label="${escapeAttribute(label)} 생산계획" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
-      <td class="pp-drag-cell" title="드래그하여 순서 변경">⋮⋮</td>
       <td class="production-plan-process">
         <div class="pp-equip-stack">
           <div class="pp-equip-row">
@@ -5136,6 +5136,7 @@ function renderProductionPlanTable() {
             </select>
             <span>${job.hourlyRate ? `<b>${formatNumber(job.hourlyRate)}</b>/h` : "생산량 미등록"}</span>
           </div>
+          ${equipStatusHtml}
         </div>
       </td>
       <td class="production-plan-product">
@@ -5149,11 +5150,11 @@ function renderProductionPlanTable() {
           <div class="pp-prod-sub">
             <span>${escapeHtml(product?.clientName || job.clientName || "—")}</span>
             <select class="pp-inline-select" data-plan-field="purchaseOrderId" aria-label="${escapeAttribute(label)} 발주 선택" ${orderOptions.length < 2 ? "disabled" : ""}>
-              ${orderOptions.length ? orderOptions.map(item => `<option value="${escapeAttribute(item.purchaseOrderId)}" ${item.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(item.purchaseOrderId)} · ${formatNumber(item.totalOrderQuantity)} ea">${escapeHtml(`${item.shippingProductName ? `[${item.shippingProductName}] ` : ""}${item.orderRound || item.purchaseOrderId}`)}</option>`).join("") : `<option value="">발주 없음</option>`}
+              ${orderOptions.length ? orderOptions.map(item => `<option value="${escapeAttribute(item.purchaseOrderId)}" ${item.purchaseOrderId === job.purchaseOrderId ? "selected" : ""} title="${escapeAttribute(item.purchaseOrderId)} · ${formatNumber(item.totalOrderQuantity)} ea">${escapeHtml(showOrderVariantName && item.shippingProductName ? `${item.orderRound || item.purchaseOrderId} · ${item.shippingProductName}` : (item.orderRound || item.purchaseOrderId))}</option>`).join("") : `<option value="">발주 없음</option>`}
             </select>
             ${dueMeta.badge ? `<span class="pp-tag ${dueMeta.tone}" title="납기: ${escapeAttribute(dueMeta.text)}">${escapeHtml(dueMeta.badge)}</span>` : ""}
           </div>
-          ${conflictHtml}${workerConflictHtml}
+          ${workerConflictHtml}
         </div>
       </td>
       <td>
@@ -5202,7 +5203,7 @@ function renderProductionPlanTable() {
       </td>
     </tr>
     <tr id="${detailsId}" class="production-plan-details-row" data-plan-details-row="${escapeAttribute(job.planRowId)}" ${expanded ? "" : "hidden"}>
-      <td colspan="8"><div class="production-plan-details-collapse"><div class="production-plan-details-space"><div class="production-plan-details-region" role="region" aria-label="${escapeAttribute(label)} 세부사항"><strong>세부사항</strong>
+      <td colspan="7"><div class="production-plan-details-collapse"><div class="production-plan-details-space"><div class="production-plan-details-region" role="region" aria-label="${escapeAttribute(label)} 세부사항"><strong>세부사항</strong>
         <p class="production-plan-shift-breakdown" data-plan-shift-breakdown ${job.shiftParts?.length > 1 ? "" : "hidden"}>${job.shiftParts?.length > 1 ? escapeHtml(job.planMessage) : ""}</p>${renderProductionPlanMetrics(job)}</div></div></div></td>
     </tr>`;
   }).join("");
