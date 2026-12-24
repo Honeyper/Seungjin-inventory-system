@@ -3166,6 +3166,102 @@
         pushCylinder(w * 0.30, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         pushCylinder(w * 0.70, h * 0.48, z * 0.82, Math.min(w, h) * 0.11, z * 0.26, "z", { color: "#94a3b8" });
         labelZ = z * 1.12 + 200;
+      } else if (item.type === "packing_station") {
+        const bench = global.SeungjinFloorPlan.buildBenchParts(item);
+        const facing = camera.rotateNormal(...xf.dirWorld(0, 1, 0))[1];
+        const fromRight = camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1] > 0;
+        const ink = "#161920", chrome = "#b9c3cb";
+        // Extrude rounded cushions using the same paired rings as the cylinder renderer.
+        function cushion(part, back, layer) {
+          const { x, y, z0, w: width, h: depth, zh } = part;
+          const height = back ? zh : depth;
+          const radius = Math.min(width, height) * 0.23;
+          const pA = [], pB = [];
+          const project = (a, b, c) => camera.project(...xf.toWorld(a, b, c));
+          for (let corner = 0; corner < 4; corner++) {
+            const u = x + (corner === 0 || corner === 3 ? width - radius : radius);
+            const v = corner < 2 ? height - radius : radius;
+            for (let i = 0; i <= 4; i++) {
+              const t = (corner + i / 4) * Math.PI / 2;
+              const px = u + radius * Math.cos(t), py = v + radius * Math.sin(t);
+              if (back) {
+                const lean = py / height * depth * 0.67;
+                pA.push(project(px, y + lean, z0 + py));
+                pB.push(project(px, y + lean + depth, z0 + py));
+              } else {
+                pA.push(project(px, y + py, z0));
+                pB.push(project(px, y + py, z0 + zh));
+              }
+            }
+          }
+          primitives.push({ kind: "cylinder", itemId: item.id, pA, pB, axis: back ? "y" : "z",
+            color: back ? "#111216" : "#202024", stroke: ink, layer, sortKey: pA[0].ry });
+        }
+        pushShadowRect(0, 0, w, bench.deckDepth, z * 0.85, 0.10, 1);
+        for (const station of bench.modules) {
+          const deck = station.find(p => p.role === "deck");
+          const seat = station.find(p => p.role === "seat");
+          const back = station.find(p => p.role === "back");
+          const size = seat.w, cx = seat.x + size / 2, cy = seat.y + seat.h / 2;
+          const first = primitives.length;
+          for (const part of station) {
+            const { x, y, z0, w: dx, h: dy, zh, role, color } = part;
+            if (role === "seat" || role === "back" || role === "support" || role === "column") continue;
+            const nearX = (x + dx / 2 > cx) === fromRight;
+            const nearY = (y + dy / 2 > bench.deckDepth / 2) === (facing > 0);
+            const layer = role === "deck" ? 6 : role === "rail" ? (nearY ? 3 : 1)
+              : role === "side" ? (nearX ? 3 : 1) : (nearX ? 2 : 0) + (nearY ? 2 : 0);
+            pushBox(x, y, z0, dx, dy, zh, {
+              color, topColor: role === "deck" ? "#faf6eb" : undefined, layer,
+              stroke: "rgba(44,40,32,.9)", strokeWidth: 0.27, material: packingFrame, textures: PACKING_UV[role]
+            });
+          }
+          finishAssembly(first, deck.x, deck.y, 0, deck.w, deck.h);
+
+          const chair = primitives.length;
+          pushShadowRect(seat.x, seat.y, size, seat.h, z * 0.56, 0.11, 0.9);
+          const stem = (start, end, radius, color, layer) => pushCylinder(cx, cy, z * start,
+            radius * size, z * (end - start), "z", { color, layer, minRadius: 1 });
+          for (let i = 0; i < 5; i++) {
+            const t = (i * 2 / 5 + 0.02) * Math.PI;
+            const x = cx + size * 0.62 * Math.cos(t), y = cy + size * 0.62 * Math.sin(t);
+            const r = Math.min(size * 0.055, z * 0.03);
+            pushCylinder(x, y, r, r, size * 0.075, "x", { minRadius: 1, color: "#23252a", layer: 0 });
+            pushTube([[cx, cy, z * 0.13], [x, y, z * 0.083], [x, y, 1.8 * r]],
+              size * 0.033, chrome, { layer: 1, fine: true });
+          }
+          stem(0.067, 0.161, 0.10, chrome, 2);
+          stem(0.161, 0.37, 0.066, chrome, 3);
+          stem(0.37, 0.47, 0.044, "#d7dadd", 4);
+          stem(0.445, 0.478, 0.17, ink, 5);
+          // Split the footrest at the camera tangents so the post hides its rear half.
+          const phase = Math.atan2(facing, camera.rotateNormal(...xf.dirWorld(1, 0, 0))[1]);
+          for (let i = 0; i < 3; i++) {
+            const t = i * 2 * Math.PI / 3;
+            pushTube([[cx, cy, z * 0.197], [cx + size * 0.49 * Math.cos(t), cy + size * 0.49 * Math.sin(t), z * 0.197]],
+              size * 0.015, chrome, { layer: Math.cos(t - phase) > 0 ? 3.6 : 2.4, fine: true });
+          }
+          for (const sign of [-1, 1]) {
+            const ring = Array.from({ length: 17 }, (_, i) => {
+              const t = phase + Math.PI * (i / 16 - 0.5);
+              return [cx + sign * size * 0.49 * Math.cos(t), cy + sign * size * 0.49 * Math.sin(t), z * 0.197];
+            });
+            pushTube(ring, size * 0.021, chrome, { layer: sign > 0 ? 4.5 : 1.5, fine: true });
+          }
+          const rear = facing > 0;
+          cushion(seat, false, 8);
+          cushion(back, true, rear ? 9 : 7);
+          const postY = cy + size * 0.585;
+          const bend = [cx, postY - size * 0.085, z * 0.434];
+          pushTube([[cx, cy, z * 0.434], bend], size * 0.042, "#27282d", { layer: 5.5 });
+          pushTube([bend, [cx, postY - size * 0.025, z * 0.447], [cx, postY, z * 0.482],
+            [cx, postY, z * 0.81]], size * 0.042, "#27282d", { layer: rear ? 10 : 6 });
+          pushBox(cx - size * 0.135, postY - size * 0.04, z * 0.735, size * 0.27, size * 0.105, z * 0.137,
+            { layer: rear ? 11 : 5.5, color: "#292a2f", stroke: ink, strokeWidth: 0.26 });
+          finishAssembly(chair, seat.x, seat.y, 0, size, seat.h);
+        }
+        labelY = bench.deckDepth / 2;
+        labelZ = bench.labelZ;
       } else if (item.type === "powder_bench" || item.type === "general_bench") {
         const plain = item.type === "general_bench";
         const bench = global.SeungjinFloorPlan.buildBenchParts(item);
@@ -4200,6 +4296,13 @@
     right: [820, 490, 192, 226], top: [554, 728, 440, 290]
   };
   const compressor = createAtlas("compressor-uv-v1.svg", ["screw_compressor"]);
+  const packingFrame = createAtlas("packing-frame-uv-v1.svg", ["packing_station"]);
+  const upright = [0, 0, 46, 800], rail = [54, 0, 800, 46], crossbar = [134, 0, 520, 46];
+  const PACKING_UV = {
+    leg: { front: upright, back: upright, left: upright, right: upright },
+    rail: { front: rail, back: rail, top: rail },
+    side: { left: crossbar, right: crossbar, top: [54, 136, 46, 520] }
+  };
   const benchWood = createAtlas("general-bench-uv-v1.svg", ["general_bench"]);
   const woodEdge = [0, 516, 768, 26];
   const BENCH_WOOD = { top: [0, 0, 768, 512], front: woodEdge, back: woodEdge, left: woodEdge, right: woodEdge };
@@ -4228,7 +4331,7 @@
   const auto4 = createAtlas("auto-4-uv-v1.webp", ["auto_printer_4"]);
   const ledDryer = createAtlas("led-dryer-uv-v1.webp", ["led_dryer"]);
 
-  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "general_bench", "air_conditioner_1", "air_conditioner_2", "screw_compressor", "cabinet_dryer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
+  const labelAboveModel = new Set(["pallet", "stacked_pallet", "silk_printer", "foil_printer", "labeler", "powder_bench", "general_bench", "packing_station", "air_conditioner_1", "air_conditioner_2", "screw_compressor", "cabinet_dryer", "uv_dryer", "led_dryer", "auto_printer_1", "auto_printer_2", "auto_printer_3", "auto_printer_4", "flame_treater"]);
 
   function loadAtlas(material) {
     if (!material.ready) {
@@ -4746,7 +4849,7 @@
       }
       if (!canvasEl) return;
       latest = { layout, view3d, zoom, selectedIds, doorOpenings };
-      for (const material of [pallets, silk, foil, labeler, benchWood, ac1, ac2, compressor, cabinetDryer, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
+      for (const material of [pallets, silk, foil, labeler, packingFrame, benchWood, ac1, ac2, compressor, cabinetDryer, dryer, ledDryer, auto1, auto2, auto3, auto4, flame]) {
         if (!material.url || material.image || material.failed || waiting.has(material)) continue;
         if (!layout.items.some(it => material.types.includes(it.type))) continue;
         waiting.add(material);

@@ -764,6 +764,7 @@
 .fp-cabinet-plan,
 .fp-compressor-plan,
 .fp-ac-plan,
+.fp-packing-plan,
 .fp-general-plan,
 .fp-powder-plan {
   position: absolute;
@@ -771,6 +772,8 @@
   pointer-events: none;
 }
 
+.fp-item[data-type="packing_station"] .fp-item-name,
+.fp-item[data-type="packing_station"] .fp-item-dim,
 .fp-item[data-type="general_bench"] .fp-item-name,
 .fp-item[data-type="general_bench"] .fp-item-dim,
 .fp-item[data-type="powder_bench"] .fp-item-name,

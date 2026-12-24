@@ -2853,3 +2853,65 @@ test("일반 작업대와 기존 포장대, 박가루 작업대를 한 도면에
   assert.match(print, /fp-powder-plan" data-count="1"/);
   assert.doesNotMatch(print, /조립 A/);
 });
+
+test("포장대는 의자 쪽 깊이와 관계없이 가로 두 칸마다 책상과 의자가 함께 늘어난다", () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  vm.runInNewContext(fs.readFileSync(new URL("../frontend/floor-plan-3d.js", import.meta.url), "utf8"), sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const { createCamera, buildSceneGeometry } = sandbox.SeungjinFloorPlan3D;
+  const spec = api.ASSET_CATALOG.find(a => a.type === "packing_station");
+  assert.deepEqual([spec.name, spec.category, spec.w, spec.h, spec.z], ["포장대", "machine", 910, 1365, 1000]);
+  for (const [w, h, count] of [[150, 150, 1], [910, 1365, 1], [910, 2730, 1], [1819, 1365, 1], [1820, 1365, 2], [2729, 1365, 2], [2730, 1365, 3]]) {
+    const item = { ...spec, id: "packing", w, h, x: 2275, y: 2275, angle: 90, flipY: true };
+    const model = api.buildBenchParts(item);
+    assert.equal(model.modules.length, count);
+    for (const station of model.modules) {
+      for (const role of ["deck", "seat", "back", "column"]) assert.equal(station.filter(p => p.role === role).length, 1);
+      assert.equal(station.filter(p => p.role === "leg").length, 4);
+      for (const p of station) {
+        assert.ok(p.x >= 0 && p.y >= 0 && p.z0 >= 0 && p.w > 0 && p.h > 0 && p.zh > 0);
+        assert.ok(p.x + p.w <= w + 1e-6 && p.y + p.h <= h + 1e-6 && p.z0 + p.zh <= item.z + 1e-6);
+      }
+      const seat = station.find(p => p.role === "seat");
+      assert.ok(seat.y > model.deckDepth);
+      if (w >= 910 && h >= 1365) assert.equal(seat.w, 500);
+    }
+    const layout = { cols: 32, rows: 32, items: [item] };
+    assert.equal((api.buildPrintDocumentHtml(layout).match(/data-fp-station=/g) || []).length, count);
+    const scene = buildSceneGeometry(layout, createCamera(layout, 960, 640, { yaw: -40, tilt: 65 }, 2));
+    assert.equal(scene.primitives.filter(p => p.textures?.front && p.textures.left).length, 4 * count);
+    assert.equal(scene.primitives.filter(p => p.kind === "cylinder" && p.axis === "x").length, 5 * count);
+    assert.equal(scene.primitives.filter(p => p.kind === "cylinder" && p.pA.length === 20).length, 2 * count);
+    assert.equal(scene.labelAnchors.length, 1);
+    assert.equal(scene.shadows.length, 1 + count);
+  }
+});
+
+test("포장대를 여러 세트로 저장해도 기존 작업대 / 포장대와 구분되고 하나의 항목으로 유지된다", async () => {
+  const sandbox = {};
+  vm.runInNewContext(fpJs, sandbox);
+  const api = sandbox.SeungjinFloorPlan;
+  const items = ["workbench", "packing_station"].map((type, i) => ({
+    ...api.ASSET_CATALOG.find(a => a.type === type), id: type, x: 2275 + i * 2730, y: 2275,
+    angle: 90, flipX: true, locked: true, showName: false
+  }));
+  Object.assign(items[1], { w: 2730, name: "포장 A" });
+  let record;
+  const db = async (_, init) => {
+    if (init?.body) record = JSON.parse(init.body);
+    return [record];
+  };
+  await saveFloorPlan(db, { layout: { cols: 40, rows: 40, items }, revision: "e5513dc7-9072-4403-8a34-812533743690" });
+  const restored = api.sanitizeLayout((await readFloorPlan(db)).layout);
+  assert.equal(restored.items.length, 2);
+  for (const item of items) {
+    const saved = restored.items.find(a => a.id === item.id);
+    for (const key of ["type", "name", "w", "h", "z", "angle", "flipX", "locked", "showName"]) {
+      assert.equal(saved[key], item[key], key);
+    }
+  }
+  const print = api.buildPrintDocumentHtml(restored);
+  assert.match(print, /fp-packing-plan" data-count="3"/);
+  assert.doesNotMatch(print, /포장 A/);
+});
