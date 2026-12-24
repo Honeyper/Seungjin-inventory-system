@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="896" height="864" viewBox="0 0 896 864">
+  <defs>
+    <linearGradient id="steel">
+      <stop stop-color="#b6af9e"/><stop offset=".09" stop-color="#eee7d5"/>
+      <stop offset=".9" stop-color="#d8d2c1"/><stop offset="1" stop-color="#a59e8e"/>
+    </linearGradient>
+    <g id="slot">
+      <rect x="17" width="12" height="41" rx="6" fill="#817d70" stroke="#49473f" stroke-width="2"/>
+      <path d="M26 36V7q0-3-5-3" fill="none" stroke="#cecab8" stroke-width="3"/>
+    </g>
+    <g id="bolt" fill="#aeada8" stroke="#424447" stroke-width="2">
+      <circle r="8"/><path d="M-4 -4L4 4"/>
+    </g>
+    <g id="strut">
+      <rect width="46" height="800" fill="url(#steel)"/>
+      <use xlink:href="#slot" y="85"/><use xlink:href="#slot" y="150"/>
+      <use xlink:href="#slot" y="215"/><use xlink:href="#slot" y="280"/>
+      <use xlink:href="#slot" y="345"/><use xlink:href="#slot" y="410"/>
+      <use xlink:href="#slot" y="475"/><use xlink:href="#slot" y="540"/>
+      <use xlink:href="#slot" y="605"/><use xlink:href="#slot" y="670"/>
+      <use xlink:href="#slot" y="735"/>
+      <use xlink:href="#bolt" x="23" y="21"/><use xlink:href="#bolt" x="23" y="61"/>
+    </g>
+  </defs>
+  <use xlink:href="#strut"/>
+  <use xlink:href="#strut" transform="translate(54 46) rotate(-90)"/>
+  <use xlink:href="#strut" transform="translate(54 56)"/>
+</svg>

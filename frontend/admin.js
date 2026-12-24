@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-24", title:"현장 도면에 포장대 추가", items:[
+    "인쇄 · 생산 기계에서 포장대와 회전의자를 한 세트로 배치할 수 있습니다. 가로 4칸부터 2세트, 6칸부터 3세트로 늘어납니다. 기존 작업대 / 포장대도 그대로 사용할 수 있습니다."
+  ] },
   { date:"2026-12-23", title:"현장 도면에 일반 작업대 추가", items:[
     "인쇄 · 생산 기계에서 나무 상판과 하단 선반이 있는 일반 작업대를 배치할 수 있습니다. 긴 변을 6칸으로 늘리면 2대, 9칸으로 늘리면 3대가 표시됩니다."
   ] },

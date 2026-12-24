@@ -1,6 +1,7 @@
 /* Lucian UX/UI Prompt #105 & #125 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#105 */
 (function initSeungjinFloorPlan(global) {
   const GRID_MM = 455;
+  const PACKING_MODULE_MM = 2 * GRID_MM;
   const BENCH_MODULE_MM = 3 * GRID_MM;
   const QUARTER_GRID_MM = GRID_MM / 4;
   const FINE_STEP_MM = 150;
@@ -1292,6 +1293,7 @@
     { type: "led_dryer", category: "machine", name: "신형 LED 건조기", w: 6 * GRID_MM, h: 2 * GRID_MM, z: 2000, color: "#399BD3", shape: "machine", icon: "ti-sun" },
     { type: "cabinet_dryer", category: "machine", name: "열풍 건조기 1", w: 3 * GRID_MM, h: 3 * GRID_MM, z: 5 * GRID_MM, color: "#AB793E", shape: "machine", icon: "ti-flame" },
     { type: "hot_dryer", category: "machine", name: "열풍 건조기", w: 5 * GRID_MM, h: 3 * GRID_MM, z: 1900, color: "#EA580C", shape: "machine", icon: "ti-flame" },
+    { type: "packing_station", category: "machine", name: "포장대", w: PACKING_MODULE_MM, h: 3 * GRID_MM, z: 1000, color: "#99734C", shape: "machine", icon: "ti-table" },
     { type: "general_bench", category: "machine", name: "일반 작업대", w: BENCH_MODULE_MM, h: 2 * GRID_MM, z: 850, color: "#B28048", shape: "machine", icon: "ti-table" },
     { type: "workbench", category: "machine", name: "작업대 / 포장대", w: 4 * GRID_MM, h: 2 * GRID_MM, z: 850, color: "#0D9488", shape: "machine", icon: "ti-table" },
     { type: "powder_bench", category: "machine", name: "박가루 작업대", w: BENCH_MODULE_MM, h: 2 * GRID_MM, z: 1600, color: "#478A70", shape: "machine", icon: "ti-table" },
@@ -1322,6 +1324,7 @@
     screw_compressor: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM12 8v12M5 11h5v3H5zm0 6h4m6-6h3M6 8V6H3V3h3a4 4 0 014 4v1M5 20v2m14-2v2"/></svg>',
     air_conditioner_1: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="1"/><path d="M6 5h12M6 7h12M10 10h4M4 13h16M12 13v9M7 16h2m6 0h2M7 19h2m6 0h2"/></svg>',
     air_conditioner_2: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="1"/><path d="M8 5h8M8 8h8M11 11h2m-5 5h8m-8 3h8"/></svg>',
+    packing_station: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v3H2zM4 7v11M20 7v11M7 15h10m-5 0v5m-4 1 4-1 4 1"/><rect x="8" y="9" width="8" height="5" rx="2"/></svg>',
     general_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v3H2zM4 8v12M20 8v12M4 15h16v2H4zM3 20h2m14 0h2"/></svg>',
     powder_bench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3zM5 7v14m14-14v14M2 13h20v2H2zM5 19h14M8 9h8"/></svg>',
     labeler: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><circle cx="15" cy="7" r="1.5"/><path d="M10 7v8h10v5H4V9h4m6 6v-3"/></svg>',
@@ -1355,20 +1358,26 @@
   }
 
   function isModularBench(item) {
-    return item.type === "powder_bench" || item.type === "general_bench";
+    return item.type === "powder_bench" || item.type === "general_bench" || item.type === "packing_station";
   }
 
   // Keep one editable footprint. The same station boundaries drive plan, print and 3D.
   function benchLayout(item) {
-    const vertical = item.h > item.w;
+    // Packing stations include the aisle-side chair. Repeat across the desk, never into the aisle.
+    const packing = item.type === "packing_station";
+    const vertical = !packing && item.h > item.w;
     const length = vertical ? item.h : item.w;
     const depth = vertical ? item.w : item.h;
-    const count = Math.max(1, Math.floor(length / BENCH_MODULE_MM));
+    const count = Math.max(1, Math.floor(length / (packing ? PACKING_MODULE_MM : BENCH_MODULE_MM)));
     return { vertical, count, span: length / count, depth };
   }
 
   function benchHint(item) {
     const { count } = benchLayout(item);
+    if (item.type === "packing_station") {
+      const width = (count + 1) * PACKING_MODULE_MM;
+      return `포장대 ${count}세트 · 가로 ${width.toLocaleString("ko-KR")}mm부터 ${count + 1}세트`;
+    }
     const next = (count + 1) * BENCH_MODULE_MM;
     return '작업대 ' + count + '대 · ' + next.toLocaleString("ko-KR") + 'mm부터 ' + (count + 1) + '대';
   }
@@ -1409,17 +1418,27 @@
     const { vertical, count } = benchLayout(item);
     const viewW = vertical ? 100 : 100 * count, viewH = vertical ? 100 * count : 100;
     const plain = item.type === "general_bench";
-    const surface = plain
-      ? `<rect x="1" y="2" width="98" height="96" rx="3" fill="#f2d5a8" opacity=".65"/>
+    const packing = item.type === "packing_station";
+    const planClass = packing ? "fp-packing-plan" : plain ? "fp-general-plan" : "fp-powder-plan";
+    const surface = packing
+      ? `<rect x="2" y="1" width="96" height="44" rx="2" fill="#faf6ea" stroke="#b69a78"/>
+         <path d="M3 42H97" stroke="#c6a37b"/>
+         <g opacity=".78">
+           <ellipse cx="50" cy="73" rx="29" ry="19" fill="none" stroke="#7c858a" stroke-width="2"/>
+           <rect x="23" y="57" width="54" height="32" rx="9" fill="#45454a"/>
+           <rect x="26" y="89" width="48" height="6" rx="3" fill="#22242b"/>
+         </g>`
+      : plain
+        ? `<rect x="1" y="2" width="98" height="96" rx="3" fill="#f2d5a8" opacity=".65"/>
          <path d="M5 10Q25 8 47 11T95 10M5 90Q32 92 57 89T95 90" stroke="currentColor" opacity=".46" fill="none"/>`
-      : `<rect x="3" y="4" width="94" height="16" rx="2" fill="#faf6e8" stroke="#b9b4a4" stroke-width="1"/>
+        : `<rect x="3" y="4" width="94" height="16" rx="2" fill="#faf6e8" stroke="#b9b4a4" stroke-width="1"/>
         <rect x="25" y="34" width="50" height="53" rx="2" fill="#3b8ac7" opacity="0.24"/>`;
     const stations = Array.from({ length: count }, (_, i) => `
       <g data-fp-station="${i + 1}" transform="translate(${100 * i} 0)">
         ${surface}
         ${i ? '<path d="M0 0V100" stroke="currentColor" stroke-opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke"/>' : ""}
       </g>`).join("");
-    return `<svg class="${plain ? "fp-general-plan" : "fp-powder-plan"}" data-count="${count}" data-vertical="${vertical}" aria-hidden="true" x="${x}" y="${y}" width="${width}" height="${height}"
+    return `<svg class="${planClass}" data-count="${count}" data-vertical="${vertical}" aria-hidden="true" x="${x}" y="${y}" width="${width}" height="${height}"
       viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none"
       color="${escapeHtml(item.color)}">
       <g transform="translate(${item.flipX ? viewW : 0} ${item.flipY ? viewH : 0}) scale(${item.flipX ? -1 : 1} ${item.flipY ? -1 : 1})">
@@ -1428,7 +1447,46 @@
     </svg>`;
   }
 
+  function buildPackingParts(item) {
+    const { count, span, depth } = benchLayout(item);
+    const deckDepth = depth * 0.45;
+    const steel = "#dad4c2";
+    const modules = Array.from({ length: count }, (_, index) => {
+      const start = index * span, cx = start + span / 2, cy = depth * 0.725;
+      const parts = [];
+      function add(role, x, y, z0, w, h, zh, color = steel) {
+        parts.push({ role, x, y, z0: z0 * item.z, w, h, zh: zh * item.z, color });
+      }
+      const frame = Math.min(46, span * 0.09, deckDepth * 0.12);
+      const gap = Math.min(5, span * 0.02), pad = Math.min(16, span * 0.05, depth * 0.03);
+      const left = start + pad, right = start + span - pad - frame, rear = pad, front = deckDepth - pad - frame;
+      for (const x of [left, right]) {
+        for (const y of [rear, front]) {
+          add("foot", x - pad / 2, y - pad / 2, 0, frame + pad, frame + pad, 0.01);
+          add("leg", x, y, 0.01, frame, frame, 0.806);
+        }
+        for (const level of [0.253, 0.762]) {
+          add("side", x, rear + frame, level, frame, front - rear - frame, 0.054);
+        }
+      }
+      // Leave the lower front open for the operator's knees.
+      for (const y of [rear, front]) {
+        add("rail", left + frame, y, 0.762, right - left - frame, frame, 0.054);
+      }
+      add("rail", left + frame, rear, 0.253, right - left - frame, frame, 0.054);
+      add("deck", start + gap, 0, 0.816, span - 2 * gap, deckDepth, 0.034, "#c59e78");
+      const size = Math.min(500, span * 0.67, depth * 0.37);
+      add("support", cx - size * 0.045, cy + size * 0.43, 0.43, size * 0.09, size * 0.09, 0.37, "#27282d");
+      add("column", cx - size * 0.065, cy - size * 0.065, 0.08, size * 0.13, size * 0.13, 0.39, "#b9c3cb");
+      add("seat", cx - size / 2, cy - size * 0.44, 0.47, size, size * 0.88, 0.09, "#2c2c30");
+      add("back", cx - size * 0.44, cy + size * 0.4, 0.61, size * 0.88, size * 0.12, 0.39, "#202126");
+      return parts;
+    });
+    return { modules, parts: modules.flat(), labelZ: item.z, deckDepth };
+  }
+
   function buildBenchParts(item) {
+    if (item.type === "packing_station") return buildPackingParts(item);
     const { vertical, count, span, depth } = benchLayout(item);
     const height = item.z;
     const leg = Math.min(54, span * 0.12, depth * 0.12);
@@ -1797,8 +1855,11 @@
       const model = isModularBench(item) ? buildBenchParts(item) : buildWorkbenchParts(item);
       const sx = bw / item.w, sy = bh / item.h, sz = bz / item.z;
       for (const part of model.parts) {
+        const deck = part.role === "deck";
+        const tone = item.type === "general_bench" && deck ? "maple" : part.tape ? "box" : "";
+        const color = item.type === "packing_station" && deck ? "#faf6eb" : part.color;
         add({ x: part.x * sx, y: part.y * sy, w: part.w * sx, h: part.h * sy,
-          z0: part.z0 * sz, zh: part.zh * sz, color: part.color, tone: item.type === "general_bench" && part.role === "deck" ? "maple" : part.tape ? "box" : "" });
+          z0: part.z0 * sz, zh: part.zh * sz, color, tone });
       }
       return parts;
     }
@@ -5396,7 +5457,7 @@
             el.style.height = `${displaySize(item, "h", mmToPx(item.h), 8)}px`;
             if (isModularBench(item)) {
               const current = benchLayout(item);
-              const plan = el.querySelector(".fp-general-plan, .fp-powder-plan");
+              const plan = el.querySelector(".fp-packing-plan, .fp-general-plan, .fp-powder-plan");
               if (plan && (current.count !== Number(plan.dataset.count) || current.vertical !== (plan.dataset.vertical === "true"))) {
                 plan.outerHTML = benchPlan(item);
               }
