@@ -4310,6 +4310,7 @@ function markShippingItemsPending(items, failedItems = []) {
     item.stockStatus = "출고대기";
     item.processStatus = "출고대기";
     item.scannedQuantityEdited = false;
+    item.scannedServerQuantity = 0;
   });
 }
 
@@ -4320,7 +4321,7 @@ function markShippingItemsCompleted(items, failedItems = [], remainingBoxes = []
     const box = getScannedBox(item);
     const remaining = remainingBoxes.find(source => source.boxId === box?.boxId);
     if (remaining) {
-      setScannedBoxQuantity(item, remaining.quantity);
+      setScannedBoxQuantity(item, remaining.quantity, { preserveServerQuantity: false });
       Object.assign(item.scannedBox, remaining);
       item.stockStatus = remaining.quantity > 0 ? remaining.status : "출고완료";
       item.processStatus = item.stockStatus;
@@ -4328,6 +4329,7 @@ function markShippingItemsCompleted(items, failedItems = [], remainingBoxes = []
       item.scannedBox.rawStatus = item.stockStatus;
       item.syncedFromPending = false;
       item.scannedQuantityEdited = false;
+      item.scannedServerQuantity = 0;
       return;
     }
     if (box) {
@@ -4338,6 +4340,7 @@ function markShippingItemsCompleted(items, failedItems = [], remainingBoxes = []
     item.processStatus = "출고완료";
     item.syncedFromPending = false;
     item.scannedQuantityEdited = false;
+    item.scannedServerQuantity = 0;
   });
 }
 
@@ -4352,6 +4355,8 @@ function markShippingItemsAvailable(items, failedItems = []) {
     }
     item.stockStatus = "보관";
     item.processStatus = "보관";
+    item.scannedQuantityEdited = false;
+    item.scannedServerQuantity = 0;
   });
 }
 
@@ -4427,6 +4432,13 @@ async function completeShippingItem(item, selectedBoxes, action = "complete", se
   if (isPendingAction || isCancelPendingAction || isCancelCompletedAction) {
     if (isCancelCompletedAction) {
       payload.allowCancelCompleted = true;
+    }
+    if (isPendingAction && typeof getSelectedExpectedBoxQuantities === "function") {
+      const expectedBoxQuantities = getSelectedExpectedBoxQuantities(item, selectedBoxes);
+      if (Object.keys(expectedBoxQuantities).length) {
+        payload.allowPendingQuantityChange = true;
+        payload.expectedBoxQuantities = expectedBoxQuantities;
+      }
     }
     return requestApi("updateShippingStatus", payload);
   }
@@ -7178,7 +7190,7 @@ async function reopenCompletedShippingScan(item) {
   if (workflow !== state.activeWorkflow || session !== state.hardwareScannerSession) return null;
   const reopened = { ...item, scannedBox: pendingBox, stockStatus: "출고대기", processStatus: "출고대기",
     shippedShippingBoxes: (item.shippedShippingBoxes || []).filter((entry) => String(entry.number) !== String(box.number)),
-    scannedQuantityEdited: false };
+    scannedQuantityEdited: false, scannedServerQuantity: 0 };
   const key = getShippingKey(item);
   state.scannedShippingRows = state.scannedShippingRows.map((row) => getShippingKey(row) === key ? reopened : row);
   state.scannerSessionShippingKeys = state.scannerSessionShippingKeys.filter((entry) => entry !== key);
@@ -7322,11 +7334,15 @@ function syncPendingShippingRowsFromDashboard(rows = state.dashboard) {
       const editedQuantity = editable && row.scannedQuantityEdited === true
         ? getEditableBoxQuantity(row)
         : 0;
+      const savedServerQuantity = editable && row.scannedQuantityEdited === true
+        ? parseNumber(row.scannedServerQuantity) || getEditableBoxQuantity(currentRow)
+        : 0;
       Object.assign(row, currentRow, { syncedFromPending: pendingByKey.has(key) });
       if (editedQuantity > 0) {
-        setScannedBoxQuantity(row, editedQuantity);
+        setScannedBoxQuantity(row, editedQuantity, { serverQuantity: savedServerQuantity });
       } else if (!editable) {
         row.scannedQuantityEdited = false;
+        row.scannedServerQuantity = 0;
       }
     }
     mergedRows.push(row);
@@ -7904,12 +7920,23 @@ function getEditableBoxQuantity(item) {
   );
 }
 
-function setScannedBoxQuantity(item, quantity) {
+function setScannedBoxQuantity(item, quantity, { preserveServerQuantity = true, serverQuantity } = {}) {
   if (!item) {
     return;
   }
 
+  const previousQuantity = getEditableBoxQuantity(item);
   const box = getScannedBox(item) || {};
+  if (preserveServerQuantity) {
+    const baseline = parseNumber(serverQuantity);
+    if (baseline > 0) {
+      item.scannedServerQuantity = baseline;
+    } else if (item.scannedQuantityEdited !== true && previousQuantity > 0) {
+      item.scannedServerQuantity = previousQuantity;
+    }
+  } else {
+    item.scannedServerQuantity = 0;
+  }
   item.scannedBox = box;
   box.quantity = quantity;
   box.currentQuantity = quantity;
@@ -8404,7 +8431,8 @@ function compactScannedBoxRow(row) {
     scannedBoxNumber: scannedBox.number,
     scannedQrValue: row?.scannedQrValue || "",
     syncedFromPending: row?.syncedFromPending === true,
-    scannedQuantityEdited: row?.scannedQuantityEdited === true
+    scannedQuantityEdited: row?.scannedQuantityEdited === true,
+    scannedServerQuantity: Number(row?.scannedServerQuantity) || 0
   };
 }
 
@@ -8745,6 +8773,34 @@ function getSelectedBoxQuantities(item, selectedBoxes = []) {
   }
 
   return quantities;
+}
+
+function getSelectedExpectedBoxQuantities(item, selectedBoxes = []) {
+  if (Array.isArray(item?.scannedItems)) {
+    return item.scannedItems.reduce((quantities, row) => {
+      return Object.assign(quantities, getSelectedExpectedBoxQuantities(row, selectedBoxes));
+    }, {});
+  }
+
+  if (item?.scannedQuantityEdited !== true) {
+    return {};
+  }
+
+  const expectedQuantity = parseNumber(item?.scannedServerQuantity);
+  if (!expectedQuantity) {
+    return {};
+  }
+
+  const selectedSet = new Set(selectedBoxes.map((boxNumber) => String(boxNumber).trim()).filter(Boolean));
+  const scannedBox = getScannedBox(item);
+  const number = String(scannedBox?.number || scannedBox?.sequence || item?.scannedBoxNumber || "").trim();
+  if (number && selectedSet.has(number)) {
+    return { [number]: expectedQuantity };
+  }
+  if (selectedBoxes.length === 1) {
+    return { [selectedBoxes[0]]: expectedQuantity };
+  }
+  return {};
 }
 
 function getBoxTotalQuantity(box, item) {
