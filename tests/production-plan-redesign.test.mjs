@@ -142,13 +142,48 @@ test("1호기 중복 배정 시 경고와 '다음 작업으로 등록' 버튼이
   assert.equal(after.workerConflictCount, 0);
   assert.equal(after.rowMeta.get(job2.planRowId).isQueuedNext, true);
   assert.equal(after.rowMeta.get(job2.planRowId).queueRank, 2);
-  assert.match(c.productionPlanTableBody.innerHTML, /↳ 다음 작업 \(2순위\)/);
+  assert.match(c.productionPlanTableBody.innerHTML, /↳ 2순위 이어서/);
   assert.match(c.productionPlanTableBody.innerHTML, /is-next-job/);
+  assert.match(c.productionPlanTableBody.innerHTML, /pp-same-worker-chip/);
 
-  assert.equal(c.promoteProductionPlanNextJob(job2.planRowId), true);
-  assert.equal(c.state.productionPlanJobs[0].planRowId, job2.planRowId);
+  // 1순위 실 근무시간(5.5시간) 입력 시 2순위는 남은 2.5시간 기준으로 금일 목표량 자동 연동
+  const liveJob1 = c.state.productionPlanJobs.find(it => it.planRowId === job1.planRowId);
+  const liveJob2 = c.state.productionPlanJobs.find(it => it.planRowId === job2.planRowId);
+  liveJob1.actualWorkHours = 5.5;
+  c.renderProductionPlan();
+  const linked = c.analyzeProductionPlanSchedule(c.state.productionPlanJobs);
+  const meta2 = linked.rowMeta.get(liveJob2.planRowId);
+  assert.equal(meta2.remainingShiftHours, 2.5);
+  assert.equal(meta2.linkedTargetQuantity, Math.round(liveJob2.hourlyRate * 2.5));
+  assert.match(c.productionPlanTableBody.innerHTML, /잔여 2\.5시간/);
+
+  // 2순위에서 다른 기계(3호기)나 다른 공정(박 인쇄)으로 변경해도 다음 작업 연결 유지
+  const currentJob2 = c.state.productionPlanJobs.find(it => it.planRowId === job2.planRowId);
+  currentJob2.machine = "3호기";
+  const movedMachine = c.analyzeProductionPlanSchedule(c.state.productionPlanJobs);
+  assert.equal(movedMachine.rowMeta.get(currentJob2.planRowId).isQueuedNext, true);
+  assert.equal(movedMachine.rowMeta.get(currentJob2.planRowId).differentMachineFromParent, true);
+  assert.equal(movedMachine.workerConflictCount, 0);
+
+  // 작업자 변경 토글 시 개별 작업자 선택 슬롯 노출, 다시 1순위 동일로 복원 가능
+  assert.equal(c.toggleProductionPlanNextWorkers(currentJob2.planRowId, true), true);
+  assert.equal(c.state.productionPlanJobs.find(it => it.planRowId === job2.planRowId).customNextWorkers, true);
+  assert.equal(c.toggleProductionPlanNextWorkers(currentJob2.planRowId, false), true);
+  assert.equal(c.state.productionPlanJobs.find(it => it.planRowId === job2.planRowId).customNextWorkers, false);
+
+  // '+ 다음 작업' 버튼으로 1순위 아래에 3순위 바로 추가
+  assert.equal(c.addProductionPlanNextJob(liveJob1.planRowId), true);
+  assert.equal(c.state.productionPlanJobs.length, 3);
+  const third = c.state.productionPlanJobs[2];
+  assert.equal(third.isNextJob, true);
+  assert.equal(third.nextJobParentId, liveJob1.planRowId);
+  // 삭제 후 원래 2건으로 복원해 1순위 승격 테스트 검증
+  c.state.productionPlanJobs.splice(2, 1);
+
+  assert.equal(c.promoteProductionPlanNextJob(liveJob2.planRowId), true);
+  assert.equal(c.state.productionPlanJobs[0].planRowId, liveJob2.planRowId);
   assert.equal(c.state.productionPlanJobs[0].isNextJob, false);
-  assert.equal(c.state.productionPlanJobs[1].planRowId, job1.planRowId);
+  assert.equal(c.state.productionPlanJobs[1].planRowId, liveJob1.planRowId);
   assert.equal(c.state.productionPlanJobs[1].isNextJob, true);
 });
 

@@ -353,12 +353,154 @@
   background: #fff7f7;
 }
 
+.production-plan-table tbody tr[data-plan-row-id].has-next-job td {
+  border-bottom: 1px dashed #d6e0f3;
+}
+
+.production-plan-table tbody tr[data-plan-row-id].has-next-job td:first-child {
+  box-shadow: inset 3.5px 0 0 #4f46e5;
+}
+
 .production-plan-table tbody tr[data-plan-row-id].is-next-job {
-  background: #f7f9ff;
+  background: #f8faff;
 }
 
 .production-plan-table tbody tr[data-plan-row-id].is-next-job td:first-child {
-  box-shadow: inset 3px 0 0 #4f46e5;
+  box-shadow: inset 3.5px 0 0 #4f46e5;
+}
+
+.pp-add-next-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.14rem;
+}
+
+.pp-add-next-inline {
+  height: 1.32rem;
+  padding: 0 0.5rem;
+  border: 1px dashed #c7d4ea;
+  border-radius: 5px;
+  background: #f5f8ff;
+  color: #3b5584;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pp-add-next-inline:hover {
+  border-style: solid;
+  border-color: #6366f1;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+#productionPlanView .pp-mini-select.is-subtle {
+  height: 1.62rem;
+  border-color: #dde5f2;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #334155;
+  font-size: 0.7rem;
+}
+
+#productionPlanView .pp-mini-select.is-moved-machine {
+  border-color: #a5b4fc;
+  background-color: #eef2ff;
+  color: #3730a3;
+}
+
+.pp-hours-linked {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.44rem;
+  border-radius: 5px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 0.71rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pp-hours-linked.is-zero {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.pp-hours-done {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.44rem;
+  border-radius: 5px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 0.71rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pp-same-worker-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.4rem 0.58rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 7px;
+  background: #f1f5fb;
+  color: #526480;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.pp-same-worker-names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-same-worker-names b {
+  color: #102042;
+  font-weight: 700;
+}
+
+.pp-same-worker-btn {
+  flex: none;
+  padding: 0.12rem 0.4rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #194ee9;
+  font-size: 0.7rem;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pp-same-worker-btn:hover {
+  background: #dbeafe;
+}
+
+.pp-sync-worker-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.22rem;
+}
+
+.pp-sync-worker-btn {
+  padding: 0.08rem 0.36rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #4f46e5;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pp-sync-worker-btn:hover {
+  background: #eef2ff;
 }
 
 .pp-drag-cell {

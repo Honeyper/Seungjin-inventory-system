@@ -87,7 +87,7 @@ const PRODUCTION_PLAN_DEFAULT_STAGE = 2;
 const PRODUCTION_PLAN_DETAIL_INPUT_FIELDS = ["loss", "actualWorkHours", "actualProduction"];
 let productionPlanActualLedgerCache = null;
 const productionPlanCalculationCache = new Map();
-const PRODUCTION_PLAN_STAGE_FIELDS = ["machine", "worker", "workerType", "packagingWorker", "packagingWorkerType", "subWorker1", "subWorker1Type", "subWorker2", "subWorker2Type", "isNextJob", "note", "stageGroup", "workDays", "lossMode", "cumulativeProduction", "cumulativeHours", ...PRODUCTION_PLAN_DETAIL_INPUT_FIELDS];
+const PRODUCTION_PLAN_STAGE_FIELDS = ["machine", "worker", "workerType", "packagingWorker", "packagingWorkerType", "subWorker1", "subWorker1Type", "subWorker2", "subWorker2Type", "isNextJob", "nextJobParentId", "customNextWorkers", "note", "stageGroup", "workDays", "lossMode", "cumulativeProduction", "cumulativeHours", ...PRODUCTION_PLAN_DETAIL_INPUT_FIELDS];
 const PRODUCTION_PLAN_STAFF = {
   worker: [{ name: "유순희", type: "employee", label: "직원" }],
   packagingWorker: [{ name: "수쿠마", type: "outsourcing", label: "아웃소싱" }],
@@ -3956,6 +3956,7 @@ function selectProductionPlanStaff(name) {
     job.packagingWorker = name;
     job.packagingWorkerType = person?.type || "";
   }
+  if (!job.isNextJob && typeof syncLinkedNextJobWorkers === "function") syncLinkedNextJobWorkers(job, state.productionPlanJobs);
   renderProductionPlan();
   closeProductionPlanStaffPicker();
   if (productionPlanStatus) {
@@ -4879,9 +4880,65 @@ function getProductionPlanDueBadgeMeta(job, order) {
   return { text: dueDate, badge: `D-${diffDays}`, tone: "is-gray" };
 }
 
+function resolveProductionPlanNextParent(job, jobs = state.productionPlanJobs || []) {
+  if (!job?.isNextJob) return null;
+  if (job.nextJobParentId) {
+    const explicit = jobs.find(item => item && item !== job && item.planRowId === job.nextJobParentId && !item.isNextJob);
+    if (explicit) return explicit;
+  }
+  if (job.machine) {
+    const sameMachine = jobs.find(item => item && item !== job && !item.isNextJob && item.process === job.process && item.machine === job.machine);
+    if (sameMachine) return sameMachine;
+  }
+  const idx = jobs.indexOf(job);
+  for (let i = idx - 1; i >= 0; i--) {
+    if (jobs[i] && !jobs[i].isNextJob) return jobs[i];
+  }
+  return null;
+}
+
+function isSameProductionPlanWorkers(jobA, jobB) {
+  if (!jobA || !jobB || jobA.process !== jobB.process) return false;
+  const roles = getProductionPlanStaffRoleConfigs(jobA.process);
+  return roles.every(cfg => String(jobA[cfg.role] || "") === String(jobB[cfg.role] || ""));
+}
+
+function copyParentWorkersToNextJob(parentJob, childJob) {
+  if (!parentJob || !childJob || parentJob.process !== childJob.process) return;
+  for (const key of ["worker", "workerType", "packagingWorker", "packagingWorkerType", "subWorker1", "subWorker1Type", "subWorker2", "subWorker2Type"]) {
+    if (key in parentJob) childJob[key] = parentJob[key];
+  }
+}
+
+function syncLinkedNextJobWorkers(parentJob, jobs = state.productionPlanJobs || []) {
+  if (!parentJob || parentJob.isNextJob) return;
+  for (const child of jobs) {
+    if (!child?.isNextJob || child.customNextWorkers) continue;
+    if (resolveProductionPlanNextParent(child, jobs) !== parentJob) continue;
+    if (child.process === parentJob.process) copyParentWorkersToNextJob(parentJob, child);
+  }
+}
+
+function getProductionPlanUsedHoursToday(job) {
+  if (!job) return 0;
+  const rawActual = job.actualWorkHours;
+  const actualHrs = rawActual === null || rawActual === undefined || rawActual === ""
+    ? null
+    : Number(String(rawActual).replace(/,/g, ""));
+  if (actualHrs !== null && Number.isFinite(actualHrs) && actualHrs > 0) return Math.round(actualHrs * 100) / 100;
+  if (!job.purchaseOrderId || job.planMissing) return 0;
+  const planned = Number(job.allocatedHours ?? job.hours ?? 0);
+  if (planned > 0 && job.hourlyRate > 0 && job.targetQuantity > 0) {
+    const needed = Math.round((Number(job.targetQuantity) / Number(job.hourlyRate)) * 10) / 10;
+    return Math.min(planned, Math.max(0.5, needed));
+  }
+  return Math.max(0, planned);
+}
+
 function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
   const rowMeta = new Map();
   const byMachine = new Map();
+  const childrenByParent = new Map();
   const workerSimultaneous = new Map();
   const uniqueWorkers = new Set();
   let requiredHeadcount = 0;
@@ -4896,9 +4953,17 @@ function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
       machineConflict: false,
       machineConflictHours: 0,
       machinePeers: 0,
+      hasQueuedNext: false,
       isQueuedNext: false,
+      parentRowId: null,
+      parentJob: null,
       queueRank: 1,
       handoffLabel: "",
+      remainingShiftHours: null,
+      linkedTargetQuantity: null,
+      chainUsedHours: 0,
+      sameWorkersAsParent: false,
+      differentMachineFromParent: false,
       workerConflicts: []
     });
     if (job.machine && (PRODUCTION_MACHINE_OPTIONS[job.process] || []).includes(job.machine)) {
@@ -4907,27 +4972,102 @@ function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
       list.push(job);
       byMachine.set(mKey, list);
     }
+    if (job.isNextJob) {
+      const parent = resolveProductionPlanNextParent(job, jobs);
+      if (parent) {
+        const list = childrenByParent.get(parent.planRowId) || [];
+        list.push(job);
+        childrenByParent.set(parent.planRowId, list);
+      } else {
+        const meta = rowMeta.get(job.planRowId);
+        meta.isQueuedNext = true;
+        meta.queueRank = 2;
+        meta.handoffLabel = "이전 작업 완료 후 투입";
+      }
+    }
     const roleConfigs = getProductionPlanStaffRoleConfigs(job.process);
     if (job.purchaseOrderId) {
       requiredHeadcount += roleConfigs.length;
       const order = state.purchaseOrders?.find(item => item.purchaseOrderId === job.purchaseOrderId);
       if (order && isProductionPlanOrderUnreceived(order)) noStockCount++;
-      totalTargetQuantity += job.shiftParts?.length > 1
-        ? job.shiftParts.reduce((sum, part) => sum + Number(part.targetQuantity || 0), 0)
-        : Number(job.targetQuantity || 0);
     }
     const assigned = getProductionPlanAssignedWorkers(job);
     const distinctAssigned = [...new Set(assigned)];
-    if (job.purchaseOrderId) filledHeadcount += assigned.length;
+    if (job.purchaseOrderId && !job.isNextJob) filledHeadcount += assigned.length;
     for (const name of distinctAssigned) uniqueWorkers.add(name);
     const actual = window.SeungjinProductionPlanner?.number?.(job.actualProduction);
     if (actual !== null && actual > 0) totalActualProduction += actual;
   }
 
+  // Link parent -> queued next-job chains (supports changing machine/process on 2순위!)
+  for (const [parentId, children] of childrenByParent) {
+    const parent = jobs.find(it => it && it.planRowId === parentId);
+    if (!parent || !children.length) continue;
+    const parentMeta = rowMeta.get(parentId);
+    parentMeta.hasQueuedNext = true;
+    const baseShift = Math.max(PRODUCTION_STANDARD_WORK_HOURS || 8, Number(parent.hours || 8));
+    let usedHours = getProductionPlanUsedHoursToday(parent);
+    parentMeta.chainUsedHours = usedHours;
+
+    children.forEach((child, idx) => {
+      const meta = rowMeta.get(child.planRowId);
+      meta.isQueuedNext = true;
+      meta.parentRowId = parentId;
+      meta.parentJob = parent;
+      meta.queueRank = idx + 2;
+      const prevJob = idx === 0 ? parent : children[idx - 1];
+      const prevOrder = state.purchaseOrders?.find(item => item.purchaseOrderId === prevJob.purchaseOrderId);
+      const prevProduct = prevOrder?.shippingProductName || getProductionPlanProduct(prevJob.productId)?.productName || prevJob.productName || "이전 작업";
+      const prevHrs = Math.round(getProductionPlanUsedHoursToday(prevJob) * 10) / 10;
+      meta.handoffLabel = `${prevProduct.slice(0, 14)}${prevProduct.length > 14 ? "…" : ""} 완료(${prevHrs}h) 후 투입`;
+      const remHrs = Math.max(0, Math.round((baseShift - usedHours) * 10) / 10);
+      meta.remainingShiftHours = remHrs;
+      meta.differentMachineFromParent = child.process !== parent.process || (Boolean(child.machine) && child.machine !== parent.machine);
+      const parentWorkers = getProductionPlanAssignedWorkers(parent);
+      meta.sameWorkersAsParent = !child.customNextWorkers
+        && child.process === parent.process
+        && parentWorkers.length > 0
+        && isSameProductionPlanWorkers(child, parent);
+
+      if (child.purchaseOrderId) {
+        if (remHrs <= 0) {
+          meta.linkedTargetQuantity = 0;
+        } else if (Number(child.hourlyRate) > 0) {
+          const metrics = getProductionPlanDetailMetrics(child);
+          const remOrder = metrics.remainingProduction ?? child.balance ?? child.orderQuantity ?? Infinity;
+          const cap = Math.round(Number(child.hourlyRate) * remHrs);
+          meta.linkedTargetQuantity = Number.isFinite(remOrder) ? Math.min(Math.max(0, remOrder), cap) : cap;
+        } else {
+          meta.linkedTargetQuantity = Number(child.targetQuantity || 0);
+        }
+      }
+      const childActualHrs = window.SeungjinProductionPlanner?.number?.(child.actualWorkHours);
+      const childUsed = childActualHrs !== null && childActualHrs > 0
+        ? childActualHrs
+        : (child.hourlyRate > 0 && meta.linkedTargetQuantity > 0
+          ? Math.min(remHrs, Math.round((meta.linkedTargetQuantity / child.hourlyRate) * 10) / 10)
+          : remHrs);
+      usedHours = Math.round((usedHours + childUsed) * 10) / 10;
+    });
+    parentMeta.chainTotalHours = usedHours;
+  }
+
+  // Sum today's planned target without double-counting queued next jobs past shift hours
+  for (const job of jobs) {
+    if (!job || !job.purchaseOrderId) continue;
+    const meta = rowMeta.get(job.planRowId);
+    if (meta?.isQueuedNext && meta.linkedTargetQuantity !== null) {
+      totalTargetQuantity += meta.linkedTargetQuantity;
+    } else {
+      totalTargetQuantity += job.shiftParts?.length > 1
+        ? job.shiftParts.reduce((sum, part) => sum + Number(part.targetQuantity || 0), 0)
+        : Number(job.targetQuantity || 0);
+    }
+  }
+
   let machineConflictCount = 0;
   for (const [, group] of byMachine) {
     const primaryJobs = group.filter(job => !job.isNextJob);
-    const nextJobs = group.filter(job => Boolean(job.isNextJob));
     const hasConflict = primaryJobs.length > 1;
     const primaryHours = primaryJobs.reduce((sum, job) => sum + Number(job.allocatedHours ?? job.hours ?? 8), 0);
     if (hasConflict) {
@@ -4939,23 +5079,9 @@ function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
         meta.machinePeers = primaryJobs.length;
       }
     }
-    if (nextJobs.length) {
-      const baseRank = Math.max(1, primaryJobs.length);
-      nextJobs.forEach((job, idx) => {
-        const meta = rowMeta.get(job.planRowId);
-        meta.isQueuedNext = true;
-        meta.queueRank = baseRank + idx + 1;
-        const prevJob = idx === 0 ? primaryJobs[primaryJobs.length - 1] : nextJobs[idx - 1];
-        const prevProduct = prevJob ? (getProductionPlanProduct(prevJob.productId)?.productName || prevJob.productName || "이전 작업") : "";
-        const prevHrs = prevJob ? Math.round(Number(prevJob.allocatedHours ?? prevJob.hours ?? 8) * 10) / 10 : 0;
-        meta.handoffLabel = prevJob
-          ? `${prevProduct.slice(0, 12)}${prevProduct.length > 12 ? "…" : ""} 완료(${prevHrs}h) 후 투입`
-          : "이전 작업 완료 후 투입";
-      });
-    }
   }
 
-  // Worker conflict check: only simultaneous primary jobs (or same worker on two different machines simultaneously)
+  // Worker conflict check: only simultaneous primary jobs
   for (const job of jobs) {
     if (!job || job.isNextJob) continue;
     const distinctAssigned = [...new Set(getProductionPlanAssignedWorkers(job))];
@@ -4975,6 +5101,14 @@ function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
     }
   }
 
+  // Required headcount only counts distinct active teams (exclude queued children inheriting parent workers)
+  requiredHeadcount = jobs.reduce((sum, job) => {
+    if (!job?.purchaseOrderId) return sum;
+    const meta = rowMeta.get(job.planRowId);
+    if (meta?.isQueuedNext) return sum;
+    return sum + getProductionPlanStaffRoleConfigs(job.process).length;
+  }, 0);
+
   return {
     rowMeta,
     machineConflictCount,
@@ -4989,16 +5123,73 @@ function analyzeProductionPlanSchedule(jobs = state.productionPlanJobs || []) {
   };
 }
 
+function addProductionPlanNextJob(parentPlanRowId) {
+  const parent = state.productionPlanJobs.find(job => job.planRowId === parentPlanRowId);
+  if (!parent) return false;
+  const rootParent = parent.isNextJob ? (resolveProductionPlanNextParent(parent, state.productionPlanJobs) || parent) : parent;
+  const child = {
+    ...createProductionPlanEmptyJob(1, rootParent.process, ""),
+    planRowVersion: 1,
+    machine: rootParent.machine || "",
+    isNextJob: true,
+    nextJobParentId: rootParent.planRowId,
+    customNextWorkers: false
+  };
+  copyParentWorkersToNextJob(rootParent, child);
+  state.productionPlanJobs.forEach(item => { item.planRowVersion = 1; });
+  // Insert right after the last queued child of rootParent
+  let insertIdx = state.productionPlanJobs.indexOf(rootParent);
+  for (let i = insertIdx + 1; i < state.productionPlanJobs.length; i++) {
+    const it = state.productionPlanJobs[i];
+    if (it?.isNextJob && resolveProductionPlanNextParent(it, state.productionPlanJobs) === rootParent) {
+      insertIdx = i;
+    } else {
+      break;
+    }
+  }
+  state.productionPlanJobs.splice(insertIdx + 1, 0, child);
+  state.productionPlanDirty = true;
+  state.productionPlanSelectedJobId = child.planRowId;
+  renderProductionPlan();
+  if (productionPlanStatus) {
+    const mLabel = rootParent.machine ? `${getProductionPlanShortProcess(rootParent.process)} ${rootParent.machine}` : getProductionPlanShortProcess(rootParent.process);
+    productionPlanStatus.textContent = `${mLabel} 다음 작업을 추가했습니다. 제품을 선택하고 필요하면 설비·공정을 변경한 뒤 계획 저장을 눌러주세요.`;
+    productionPlanStatus.dataset.type = "";
+  }
+  return true;
+}
+
+function toggleProductionPlanNextWorkers(planRowId, custom = true) {
+  const job = state.productionPlanJobs.find(item => item.planRowId === planRowId);
+  if (!job || !job.isNextJob) return false;
+  const parent = resolveProductionPlanNextParent(job, state.productionPlanJobs);
+  if (!custom && parent && parent.process === job.process) {
+    job.customNextWorkers = false;
+    copyParentWorkersToNextJob(parent, job);
+  } else {
+    job.customNextWorkers = true;
+  }
+  state.productionPlanDirty = true;
+  renderProductionPlan();
+  return true;
+}
+
 function registerProductionPlanNextJob(planRowId) {
   const index = state.productionPlanJobs.findIndex(job => job.planRowId === planRowId);
   if (index < 0) return false;
   const job = state.productionPlanJobs[index];
   if (!job.machine) return false;
+  const primaryPeer = state.productionPlanJobs.find(item => item !== job && !item.isNextJob && item.process === job.process && item.machine === job.machine);
   job.isNextJob = true;
+  job.nextJobParentId = primaryPeer ? primaryPeer.planRowId : undefined;
+  job.customNextWorkers = primaryPeer ? !isSameProductionPlanWorkers(job, primaryPeer) : false;
   job.planRowVersion = 1;
   state.productionPlanJobs.forEach(item => { item.planRowVersion = 1; });
-  // Reposition directly beneath the last peer on the same (process, machine)
-  const peers = state.productionPlanJobs.filter(item => item !== job && item.process === job.process && item.machine === job.machine);
+  // Reposition directly beneath the last peer on the same (process, machine) or parent chain
+  const peers = state.productionPlanJobs.filter(item => item !== job && (
+    (primaryPeer && (item === primaryPeer || item.nextJobParentId === primaryPeer.planRowId))
+    || (item.process === job.process && item.machine === job.machine)
+  ));
   if (peers.length) {
     state.productionPlanJobs.splice(index, 1);
     const lastPeer = peers[peers.length - 1];
@@ -5020,22 +5211,29 @@ function promoteProductionPlanNextJob(planRowId) {
   const index = state.productionPlanJobs.findIndex(job => job.planRowId === planRowId);
   if (index < 0) return false;
   const job = state.productionPlanJobs[index];
-  const primaryPeers = state.productionPlanJobs.filter(item => item !== job && item.process === job.process && item.machine === job.machine && !item.isNextJob);
-  if (primaryPeers.length) {
-    const firstPrimary = primaryPeers[0];
-    firstPrimary.isNextJob = true;
+  const parent = resolveProductionPlanNextParent(job, state.productionPlanJobs);
+  if (parent) {
+    const siblings = state.productionPlanJobs.filter(item => item !== job && item !== parent && item.isNextJob && resolveProductionPlanNextParent(item, state.productionPlanJobs) === parent);
+    parent.isNextJob = true;
+    parent.nextJobParentId = job.planRowId;
+    parent.customNextWorkers = !isSameProductionPlanWorkers(parent, job);
     job.isNextJob = false;
+    delete job.nextJobParentId;
+    delete job.customNextWorkers;
+    siblings.forEach(sib => { sib.nextJobParentId = job.planRowId; });
     state.productionPlanJobs.splice(index, 1);
-    const primaryIdx = state.productionPlanJobs.indexOf(firstPrimary);
+    const primaryIdx = state.productionPlanJobs.indexOf(parent);
     state.productionPlanJobs.splice(primaryIdx, 0, job);
   } else {
     job.isNextJob = false;
+    delete job.nextJobParentId;
+    delete job.customNextWorkers;
   }
   state.productionPlanJobs.forEach(item => { item.planRowVersion = 1; });
   state.productionPlanDirty = true;
   renderProductionPlan();
   if (productionPlanStatus) {
-    productionPlanStatus.textContent = `${getProductionPlanShortProcess(job.process)} ${job.machine} 1순위 작업으로 변경했습니다. 계획 저장을 눌러 반영해주세요.`;
+    productionPlanStatus.textContent = `${getProductionPlanShortProcess(job.process)} ${job.machine || ""} 1순위 작업으로 변경했습니다. 계획 저장을 눌러 반영해주세요.`;
     productionPlanStatus.dataset.type = "";
   }
   return true;
@@ -5045,6 +5243,8 @@ function unsetProductionPlanNextJob(planRowId) {
   const job = state.productionPlanJobs.find(item => item.planRowId === planRowId);
   if (!job) return false;
   job.isNextJob = false;
+  delete job.nextJobParentId;
+  delete job.customNextWorkers;
   state.productionPlanDirty = true;
   renderProductionPlan();
   if (productionPlanStatus) {
@@ -5094,6 +5294,7 @@ function renderProductionPlanTable() {
     const rowClasses = [
       job.planRowId === state.productionPlanSelectedJobId ? "is-selected" : "",
       meta.machineConflict || meta.workerConflicts.length ? "is-conflict" : "",
+      meta.hasQueuedNext ? "has-next-job" : "",
       meta.isQueuedNext ? "is-next-job" : ""
     ].filter(Boolean).join(" ");
 
@@ -5112,8 +5313,8 @@ function renderProductionPlanTable() {
     const equipStatusHtml = meta.machineConflict
       ? `<div class="pp-conflict-bar"><span class="pp-tag is-danger" title="${escapeAttribute(`${shortProc} ${job.machine} 중복 배정 (${meta.machineConflictHours}h)`)}">⚠ ${escapeHtml(job.machine)} 중복</span><button type="button" class="pp-next-job-btn" data-plan-next-job="${escapeAttribute(job.planRowId)}">↳ 다음 작업으로 등록</button></div>`
       : meta.isQueuedNext
-        ? `<div class="pp-next-job-bar" title="${escapeAttribute(meta.handoffLabel)}"><span class="pp-tag is-indigo">↳ 다음 작업 (${meta.queueRank}순위)</span><button type="button" class="pp-next-job-link" data-plan-promote-job="${escapeAttribute(job.planRowId)}" title="1순위 작업과 순서 교체">↑1순위</button><button type="button" class="pp-next-job-link is-muted" data-plan-unset-next="${escapeAttribute(job.planRowId)}" title="다음 작업 지정 해제" aria-label="다음 작업 해제">×</button></div>`
-        : "";
+        ? `<div class="pp-next-job-bar" title="${escapeAttribute(meta.handoffLabel)}"><span class="pp-tag is-indigo">↳ ${meta.queueRank}순위 이어서</span><button type="button" class="pp-next-job-link" data-plan-promote-job="${escapeAttribute(job.planRowId)}" title="1순위 작업과 순서 교체">↑1순위</button><button type="button" class="pp-next-job-link is-muted" data-plan-unset-next="${escapeAttribute(job.planRowId)}" title="다음 작업 지정 해제" aria-label="다음 작업 해제">×</button></div>`
+        : `<div class="pp-add-next-wrap"><button type="button" class="pp-add-next-inline" data-plan-add-next="${escapeAttribute(job.planRowId)}" title="이 작업이 끝난 뒤 이어서 진행할 다음 작업을 바로 추가합니다">+ 다음 작업</button></div>`;
     const workerConflictHtml = meta.workerConflicts.length
       ? `<div class="pp-conflict-bar"><span class="pp-tag is-danger">⚠ 작업자 중복: ${escapeHtml(meta.workerConflicts.join(", "))}</span></div>`
       : "";
@@ -5124,14 +5325,39 @@ function renderProductionPlanTable() {
       job.loss !== null && job.loss !== undefined ? `LOSS ${formatNumber(job.loss)}` : ""
     ].filter(Boolean).join(" · ");
 
+    const targetDisplayText = meta.isQueuedNext && job.purchaseOrderId
+      ? (meta.remainingShiftHours !== null && meta.remainingShiftHours <= 0
+        ? "익일 투입"
+        : `${formatNumber(meta.linkedTargetQuantity ?? job.targetQuantity ?? 0)} ea`)
+      : formatProductionPlanTarget(job);
+    const hoursDisplayHtml = meta.isQueuedNext && job.purchaseOrderId && meta.remainingShiftHours !== null
+      ? (meta.remainingShiftHours > 0
+        ? `<span class="pp-hours-linked">잔여 ${formatNumber(meta.remainingShiftHours)}시간</span>`
+        : `<span class="pp-hours-linked is-zero">잔여 0시간</span>`)
+      : (!meta.isQueuedNext && job.purchaseOrderId && actualHrs !== null && actualHrs > 0 && (remQty === 0 || (achieveRate !== null && achieveRate >= 100)))
+        ? `<span class="pp-hours-done">${formatNumber(actualHrs)}시간 완료</span>`
+        : renderProductionPlanWorkHours(job);
+
+    const parentWorkersText = meta.sameWorkersAsParent && meta.parentJob
+      ? getProductionPlanAssignedWorkers(meta.parentJob).map(name => String(name).replace(/\s*\([^)]*\)\s*/g, "")).join(" · ")
+      : "";
+    const canCollapseWorkers = meta.isQueuedNext && meta.parentJob && meta.parentJob.process === job.process && getProductionPlanAssignedWorkers(meta.parentJob).length > 0;
+    const staffCellHtml = meta.sameWorkersAsParent && parentWorkersText
+      ? `<div class="pp-same-worker-chip" title="1순위 작업자와 동일하게 배정됩니다">
+          <span class="pp-same-worker-names"><b>${escapeHtml(parentWorkersText)}</b> 동일</span>
+          <button type="button" class="pp-same-worker-btn" data-plan-toggle-next-workers="${escapeAttribute(job.planRowId)}">변경</button>
+        </div>`
+      : `<div class="production-plan-staff-fields pp-staff-slots">${renderProductionPlanStaffFields(job, label)}</div>${canCollapseWorkers ? `<div class="pp-sync-worker-wrap"><button type="button" class="pp-sync-worker-btn" data-plan-sync-parent-workers="${escapeAttribute(job.planRowId)}">1순위 작업자와 동일하게</button></div>` : ""}`;
+
     return `<tr class="${rowClasses}" data-plan-row-id="${escapeAttribute(job.planRowId)}" draggable="true" tabindex="0" aria-haspopup="menu" aria-label="${escapeAttribute(label)} 생산계획" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">
       <td class="production-plan-process">
-        <div class="pp-equip-stack">
+        <div class="pp-equip-stack${meta.isQueuedNext ? " is-next-equip" : ""}">
+          ${meta.isQueuedNext ? equipStatusHtml : ""}
           <div class="pp-equip-row">
-            <select class="pp-mini-select" style="flex:1" data-plan-field="process" aria-label="${escapeAttribute(label)} 인쇄 유형">
+            <select class="pp-mini-select${meta.isQueuedNext ? " is-subtle" : ""}" style="flex:1" data-plan-field="process" aria-label="${escapeAttribute(label)} 인쇄 유형">
               ${PRODUCTION_PROCESS_ORDER.map(process => `<option value="${process}" ${process === job.process ? "selected" : ""}>${escapeHtml(process === "박 인쇄" ? "박" : process === "실크 인쇄" ? "실크" : process)}</option>`).join("")}
             </select>
-            <select class="pp-mini-select${meta.machineConflict ? " is-conflict" : ""}" style="flex:1.15" data-plan-field="machine" aria-label="${escapeAttribute(label)} 기계 번호">${getProductionPlanMachineOptions(job)}</select>
+            <select class="pp-mini-select${meta.machineConflict ? " is-conflict" : ""}${meta.isQueuedNext ? " is-subtle" : ""}${meta.differentMachineFromParent ? " is-moved-machine" : ""}" style="flex:1.15" data-plan-field="machine" aria-label="${escapeAttribute(label)} 기계 번호">${getProductionPlanMachineOptions(job)}</select>
           </div>
           <div class="pp-rate-line">
             <select class="pp-inline-select" data-plan-field="stage" aria-label="${escapeAttribute(label)} 작업 공정" ${stageOptions.length < 2 ? "disabled" : ""}>
@@ -5139,7 +5365,7 @@ function renderProductionPlanTable() {
             </select>
             <span>${job.hourlyRate ? `<b>${formatNumber(job.hourlyRate)}</b>/h` : "생산량 미등록"}</span>
           </div>
-          ${equipStatusHtml}
+          ${meta.isQueuedNext ? "" : equipStatusHtml}
         </div>
       </td>
       <td class="production-plan-product">
@@ -5175,13 +5401,13 @@ function renderProductionPlanTable() {
       </td>
       <td class="production-plan-auto">
         <div class="pp-target-stack">
-          <strong class="pp-target-qty" data-plan-target title="${escapeAttribute(job.planMessage)}">${escapeHtml(formatProductionPlanTarget(job))}</strong>
-          <div data-plan-hours title="${escapeAttribute(job.completionDate ? `완료 예상 ${job.completionDate}` : job.planMessage || "평일 8시간 우선")}">${renderProductionPlanWorkHours(job)}</div>
+          <strong class="pp-target-qty" data-plan-target title="${escapeAttribute(meta.isQueuedNext && meta.handoffLabel ? meta.handoffLabel : job.planMessage)}">${escapeHtml(targetDisplayText)}</strong>
+          <div data-plan-hours title="${escapeAttribute(meta.isQueuedNext && meta.handoffLabel ? meta.handoffLabel : (job.completionDate ? `완료 예상 ${job.completionDate}` : job.planMessage || "평일 8시간 우선"))}">${hoursDisplayHtml}</div>
           <span class="pp-target-sub">${escapeHtml(etaAndLoss || "—")}</span>
         </div>
       </td>
       <td class="production-plan-staff-cell">
-        <div class="production-plan-staff-fields pp-staff-slots">${renderProductionPlanStaffFields(job, label)}</div>
+        ${staffCellHtml}
       </td>
       <td>
         <div class="pp-actual-stack">
@@ -5276,6 +5502,12 @@ function collapseProductionPlanDetailsOutside(event) {
 }
 
 function handleProductionPlanTableClick(event) {
+  const addNextButton = event.target.closest("[data-plan-add-next]");
+  if (addNextButton) { addProductionPlanNextJob(addNextButton.dataset.planAddNext); return; }
+  const toggleWorkersButton = event.target.closest("[data-plan-toggle-next-workers]");
+  if (toggleWorkersButton) { toggleProductionPlanNextWorkers(toggleWorkersButton.dataset.planToggleNextWorkers, true); return; }
+  const syncWorkersButton = event.target.closest("[data-plan-sync-parent-workers]");
+  if (syncWorkersButton) { toggleProductionPlanNextWorkers(syncWorkersButton.dataset.planSyncParentWorkers, false); return; }
   const nextJobButton = event.target.closest("[data-plan-next-job]");
   if (nextJobButton) { registerProductionPlanNextJob(nextJobButton.dataset.planNextJob); return; }
   const promoteButton = event.target.closest("[data-plan-promote-job]");
@@ -5666,6 +5898,16 @@ function deleteProductionPlanRow(planRowId) {
   if (index < 0) return false;
   state.productionPlanDirty = true;
   const [job] = state.productionPlanJobs.splice(index, 1);
+  if (!job.isNextJob) {
+    const orphans = state.productionPlanJobs.filter(item => item.isNextJob && item.nextJobParentId === job.planRowId);
+    if (orphans.length) {
+      const nextPrimary = orphans[0];
+      nextPrimary.isNextJob = false;
+      delete nextPrimary.nextJobParentId;
+      delete nextPrimary.customNextWorkers;
+      orphans.slice(1).forEach(child => { child.nextJobParentId = nextPrimary.planRowId; });
+    }
+  }
   state.productionPlanDeletedRowKeys ||= new Set();
   state.productionPlanDeletedRowKeys.add(getProductionPlanRowDraftKey(job));
   state.productionPlanExplicitRows = getProductionPlanStorageKey();
@@ -5908,7 +6150,17 @@ function handleProductionPlanFieldChange(event) {
   } else if (key === "purchaseOrderId") {
     if (!getProductionPlanOrderOptions(job).some(order => order.purchaseOrderId === field.value) || !switchProductionPlanOrder(job, field.value)) { field.value = job.purchaseOrderId; return; }
   } else if (key === "process") {
+    const wasNext = Boolean(job.isNextJob);
+    const prevParentId = job.nextJobParentId;
     if (!changeProductionPlanPrintType(job, field.value)) { field.value = job.process; return; }
+    if (wasNext) {
+      job.isNextJob = true;
+      if (prevParentId) job.nextJobParentId = prevParentId;
+      const parent = resolveProductionPlanNextParent(job, state.productionPlanJobs);
+      if (parent && parent.process !== job.process) {
+        job.customNextWorkers = true;
+      }
+    }
   } else if (key === "stage") {
     if (!changeProductionPlanStage(job, field.value)) { field.value = String(job.stage); return; }
   } else if (PRODUCTION_PLAN_STAFF[key]) {
@@ -5918,16 +6170,14 @@ function handleProductionPlanFieldChange(event) {
     }
     job[key] = field.value;
     Object.assign(job, getProductionPlanStaffAssignments(job));
+    if (!job.isNextJob && typeof syncLinkedNextJobWorkers === "function") syncLinkedNextJobWorkers(job, state.productionPlanJobs);
   } else {
     job[key] = field.value;
-    if (key === "machine") {
-      const hasOtherOnSame = state.productionPlanJobs.some(item => item !== job && item.process === job.process && item.machine === job.machine);
-      if (!job.machine || !hasOtherOnSame) job.isNextJob = false;
-    }
   }
   state.productionPlanDirty = true;
+  const hasLinkedChildren = !job.isNextJob && state.productionPlanJobs.some(it => it.isNextJob && resolveProductionPlanNextParent(it, state.productionPlanJobs) === job);
   // Keep the clicked product button in place when a text input loses focus.
-  if (event.type === "change" && ["purchaseOrderId", "process", "stage", "machine", "worker", "packagingWorker", "subWorker1", "subWorker2"].includes(key)) renderProductionPlan();
+  if (event.type === "change" && (["purchaseOrderId", "process", "stage", "machine", "worker", "packagingWorker", "subWorker1", "subWorker2"].includes(key) || (hasLinkedChildren && ["actualWorkHours", "actualProduction"].includes(key)))) renderProductionPlan();
   renderProductionPlanSummary();
   if (productionPlanStatus) {
     productionPlanStatus.textContent = "수정된 내용이 있습니다. 계획 저장을 눌러 반영해주세요.";
