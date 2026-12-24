@@ -21,6 +21,18 @@ export function commonContainerProcessOverrides(product = {}) {
   return overrides && typeof overrides === "object" && !Array.isArray(overrides) ? overrides : {};
 }
 
+export function canApplyPendingQuantityChange(box, payload, requested) {
+  if (String(payload?.status || "") !== "출고대기" || payload?.allowPendingQuantityChange !== true) return false;
+  const current = Number(box?.quantity);
+  if (!Number.isFinite(current) || current <= 0) return false;
+  if (!Number.isSafeInteger(requested) || requested <= 0) return false;
+  const expectedMap = payload?.expectedBoxQuantities;
+  if (!expectedMap || typeof expectedMap !== "object") return false;
+  const expectedRaw = expectedMap[box.number] ?? expectedMap[String(box.number)];
+  const expected = Number(expectedRaw);
+  return Number.isSafeInteger(expected) && expected === current;
+}
+
 // Allocations describe a shipment from a source box; the stock product ID stays unchanged.
 export function planCommonContainerShipping(products, boxes, payload, quantityMap, openOrders = []) {
   const status = String(payload.status || "");
@@ -53,8 +65,9 @@ export function planCommonContainerShipping(products, boxes, payload, quantityMa
       continue;
     }
     const requested = quantityMap.get(Number(box.number));
+    const allowsPendingEdit = canApplyPendingQuantityChange(box, payload, requested);
     if (["출고대기", "출고완료"].includes(status) && payload.commonContainerPartialShipment !== true
-      && ((status === "출고완료" && box.commonContainerSource) || (requested !== undefined && requested !== Number(box.quantity)))) {
+      && ((status === "출고완료" && box.commonContainerSource) || (requested !== undefined && requested !== Number(box.quantity) && !allowsPendingEdit))) {
       throw new ValidationError(`${box.number}번 공용용기 박스의 수량이 변경되었습니다. 최신 수량으로 출고 제품·수량을 지정해주세요.`);
     }
     if (!normalCompletion && !(status === "출고대기" && entry)) continue;
@@ -67,7 +80,7 @@ export function planCommonContainerShipping(products, boxes, payload, quantityMa
       throw new ValidationError(`${box.number}번 박스의 잔량이나 상태가 변경되었습니다. 다시 스캔해주세요.`);
     }
     // Legacy requests may only ship whole boxes; partial shipments need a fresh snapshot.
-    if (!Number.isSafeInteger(expected) || expected <= 0 || (partial ? expected > Number(box.quantity) : expected !== Number(box.quantity))) {
+    if (!Number.isSafeInteger(expected) || expected <= 0 || (partial ? expected > Number(box.quantity) : (!allowsPendingEdit && expected !== Number(box.quantity)))) {
       throw new ValidationError(`${box.number}번 공용용기 박스의 수량이 변경되었습니다. 최신 박스 수량으로 다시 출고해주세요.`);
     }
     if (!Array.isArray(allocation) || !allocation.length) throw new ValidationError(`${box.number}번 박스의 실제 출고 제품을 선택해주세요.`);

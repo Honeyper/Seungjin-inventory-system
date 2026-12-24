@@ -121,3 +121,76 @@ test("모바일 QR 출고대기는 선택한 박스만 일반 상태 변경으�
   const result = await context.completeShippingItem(directPayload, [1], "pending", ["M-QR-B001"]);
   assert.equal(result.updatedBoxRows, 1);
 });
+
+test("모바일 QR 스캔 후 공용용기 박스 수량을 변경하고 출고대기 등록하면 변경된 수량으로 저장된다", async () => {
+  const source = fixture();
+  source.products = [{ productId: "P-QR", productName: "공용 용기", isCommonContainer: true, shippingProductNames: ["A", "B"] }];
+  const extract = (name) => {
+    const start = mobile.indexOf(`function ${name}(`);
+    let paren = 0, bodyStart = start;
+    for (let i = mobile.indexOf("(", start); i < mobile.length; i += 1) {
+      if (mobile[i] === "(") paren += 1;
+      else if (mobile[i] === ")") {
+        paren -= 1;
+        if (paren === 0) { bodyStart = mobile.indexOf("{", i); break; }
+      }
+    }
+    let depth = 0, end = bodyStart;
+    for (let i = bodyStart; i < mobile.length; i += 1) {
+      if (mobile[i] === "{") depth += 1;
+      else if (mobile[i] === "}") {
+        depth -= 1;
+        if (depth === 0) { end = i + 1; break; }
+      }
+    }
+    return mobile.slice(start, end);
+  };
+  let savedMutation;
+  const context = vm.createContext({
+    window: { SeungjinDataGateway: { canMutate: () => true } },
+    state: { user: { name: "현장 작업자" }, scannedShippingRows: [] },
+    parseNumber: (value) => Number.parseFloat(String(value ?? "").replace(/,/g, "")) || 0,
+    toDateKey: () => "2026-09-08", toTimeKey: () => "10:00",
+    getScannedBox: (item) => item?.scannedBox || null,
+    getKnownBoxes: (item) => item?.scannedBox ? [item.scannedBox] : [],
+    getSuccessfulShippingRows: (items) => items,
+    requestApi: async (action, payload) => {
+      assert.equal(action, "updateShippingStatus");
+      assert.equal(payload.status, "출고대기");
+      assert.equal(payload.allowPendingQuantityChange, true);
+      assert.deepEqual({ ...payload.expectedBoxQuantities }, { 1: 120 });
+      assert.deepEqual({ ...payload.boxQuantities }, { 1: 95 });
+      savedMutation = applyMutation(action, payload, source, now);
+      return savedMutation.result;
+    }
+  });
+  vm.runInContext([
+    extract("getEditableBoxQuantity"),
+    extract("setScannedBoxQuantity"),
+    extract("getBoxCurrentQuantity"),
+    extract("getSelectedBoxQuantities"),
+    extract("getSelectedExpectedBoxQuantities"),
+    extract("markShippingItemsPending"),
+    completeShippingItem
+  ].join("\n"), context);
+
+  const scannedItem = {
+    managementId: "M-QR", productId: "P-QR", storage: "A", scannedBoxNumber: "1",
+    scannedBox: { boxId: "M-QR-B001", number: 1, quantity: 120, currentQuantity: "120 ea", status: "보관", rawStatus: "보관" }
+  };
+  // Edit quantity twice before submitting pending — baseline must remain original server quantity 120.
+  context.setScannedBoxQuantity(scannedItem, 100);
+  context.setScannedBoxQuantity(scannedItem, 95);
+  assert.equal(scannedItem.scannedServerQuantity, 120);
+  assert.equal(scannedItem.scannedQuantityEdited, true);
+
+  const result = await context.completeShippingItem({ ...scannedItem, scannedItems: [scannedItem] }, ["1"], "pending", ["M-QR-B001"]);
+  assert.equal(result.updatedBoxRows, 1);
+  assert.equal(savedMutation.state.boxes[0].status, "출고대기");
+  assert.equal(savedMutation.state.boxes[0].quantity, 95);
+  assert.equal(savedMutation.state.boxes[0].currentQuantity, "95 ea");
+
+  context.markShippingItemsPending([scannedItem], []);
+  assert.equal(scannedItem.scannedQuantityEdited, false);
+  assert.equal(scannedItem.scannedServerQuantity, 0);
+});

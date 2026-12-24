@@ -61,6 +61,44 @@ test('부분출고 취소 재시도는 원래 박스 수량을 두 번 늘리지
 test('구형 수량 편집이나 출고대기 등록으로 공용용기 잔량을 유실시키지 않는다',()=>{
  const state=fixture();for(const status of ['출고대기','출고완료']) assert.throws(()=>apply(state,{managementId:'IN',productId:'P',selectedBoxes:[1],status,boxQuantities:{1:1200}}),/수량이 변경/);
 });
+test('모바일 출고대기 수량 변경은 기준 잔량이 일치할 때만 공용용기·부분출고 박스 수량을 반영한다',()=>{
+ const state=fixture();
+ state.boxes[0].status=state.boxes[0].rawStatus='보관';
+ state.boxes[0].shippingAllocations=[{productName:'애프리콧',quantity:3120}];
+ const pending=apply(state,{
+  managementId:'IN',productId:'P',selectedBoxes:[1],selectedBoxIds:['B1'],status:'출고대기',
+  allowPendingQuantityChange:true,expectedBoxQuantities:{1:3120},boxQuantities:{1:2800}
+ });
+ assert.equal(pending.state.boxes[0].status,'출고대기');
+ assert.equal(pending.state.boxes[0].quantity,2800);
+ assert.equal(pending.state.boxes[0].currentQuantity,'2,800 ea');
+ assert.deepEqual(pending.state.boxes[0].shippingAllocations,[]);
+ // Stale expected quantity must still be rejected.
+ assert.throws(()=>apply(pending.state,{
+  managementId:'IN',productId:'P',selectedBoxes:[1],selectedBoxIds:['B1'],status:'출고대기',
+  allowPendingQuantityChange:true,expectedBoxQuantities:{1:3120},boxQuantities:{1:2500}
+ }),/수량이 변경/);
+ // Partial-shipped source box with remaining stock can also update pending quantity with matching baseline.
+ const afterPartial=apply(fixture(),ship(fixture(),[{productName:'애프리콧',quantity:1200}])).state;
+ const adjusted=apply(afterPartial,{
+  managementId:'IN',productId:'P',selectedBoxes:[1],selectedBoxIds:['B1'],status:'출고대기',
+  allowPendingQuantityChange:true,expectedBoxQuantities:{1:1920},boxQuantities:{1:1850}
+ });
+ assert.equal(adjusted.state.boxes[0].quantity,1850);
+ assert.equal(adjusted.state.boxes[0].currentQuantity,'1,850 ea');
+ // Exhausted 0-ea box and direct completion must never accept pending quantity override.
+ const exhausted=structuredClone(afterPartial);
+ exhausted.boxes[0].quantity=0;exhausted.boxes[0].currentQuantity='0 ea';
+ assert.throws(()=>apply(exhausted,{
+  managementId:'IN',productId:'P',selectedBoxes:[1],selectedBoxIds:['B1'],status:'출고대기',
+  allowPendingQuantityChange:true,expectedBoxQuantities:{1:0},boxQuantities:{1:500}
+ }),/수량이 변경|남은 수량/);
+ assert.throws(()=>apply(state,{
+  managementId:'IN',productId:'P',selectedBoxes:[1],selectedBoxIds:['B1'],status:'출고완료',
+  allowPendingQuantityChange:true,expectedBoxQuantities:{1:3120},boxQuantities:{1:2800},
+  forceCompleteShipping:true,autoShippingInspection:true,inspectionQuantity:20
+ }),/수량이 변경/);
+});
 test('모바일은 출고 후 원래 박스를 완료 처리하지 않고 서버가 반환한 잔량을 즉시 반영한다',()=>{
  const js=readFileSync(new URL('../frontend/mobile/mobile.js',import.meta.url),'utf8'),start=js.indexOf('function markShippingItemsCompleted('),code=js.slice(start,js.indexOf('\n}',start)+2);
  const item={scannedBox:{boxId:'B1',quantity:3120,status:'출고대기'}};

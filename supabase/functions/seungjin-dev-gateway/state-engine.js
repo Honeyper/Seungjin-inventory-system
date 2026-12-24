@@ -1,4 +1,4 @@
-import { commonContainerInfo, planCommonContainerShipping, recordCommonContainerShipping } from "./common-container-shipping.js";
+import { canApplyPendingQuantityChange, commonContainerInfo, planCommonContainerShipping, recordCommonContainerShipping } from "./common-container-shipping.js";
 import { ValidationError } from "./request-errors.js";
 import "./inventory-confirmation.js";
 
@@ -2088,11 +2088,18 @@ function mutateInventory(action, payload, state, changes, now) {
         throw new ValidationError(`${box.number}번 박스는 보관 상태로 변경할 수 없습니다.`);
       }
       const changedQuantity = quantityMap.get(integer(box.number));
+      const allowsPendingEdit = canApplyPendingQuantityChange(box, payload, changedQuantity);
       if (["출고대기", "출고완료"].includes(status) && (box.stockCorrections?.length || box.repackHistory?.length || box.commonContainerSource)
-          && (number(box.quantity) <= 0 || (changedQuantity !== undefined && changedQuantity !== number(box.quantity)))) {
+          && (number(box.quantity) <= 0 || (changedQuantity !== undefined && changedQuantity !== number(box.quantity) && !allowsPendingEdit))) {
         throw new ShippingStateConflict("옮겨 담기 또는 부분출고 후 남은 수량을 다시 확인해주세요.");
       }
-      if (["출고대기", "출고완료"].includes(status) && changedQuantity !== undefined) box.quantity = changedQuantity;
+      if (["출고대기", "출고완료"].includes(status) && changedQuantity !== undefined) {
+        if (changedQuantity !== number(box.quantity) && !allocationPlans.get(box.boxId) && Array.isArray(box.shippingAllocations) && box.shippingAllocations.length) {
+          box.shippingAllocations = [];
+        }
+        box.quantity = changedQuantity;
+        box.currentQuantity = formatEa(changedQuantity);
+      }
       recordCommonContainerShipping(box, allocationPlans.get(box.boxId), status, parts, payload);
       box.status = status;
       box.rawStatus = rawStatus;
