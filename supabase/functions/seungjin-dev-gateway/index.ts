@@ -55,6 +55,7 @@ const APPS_SCRIPT_URL = APPS_SCRIPT_URLS[PROJECT_REF] || "";
 const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_CACHE_TTL_MS = 60 * 1000;
 const readInventorySnapshotCached = createInventoryReadCache();
+const readActiveInventorySnapshotCached = createInventoryReadCache();
 const readProductionPlanStaff = createProductionPlanStaffReader({
   loadSnapshot: async () => (await databaseRows("production_plan_staff_cache?id=eq.staff&select=payload,fetched_at&limit=1"))[0] || null,
   claimRefresh: async () => {
@@ -926,48 +927,78 @@ async function readCanonicalAction(action: string, payload: JsonRecord): Promise
     }
     const dateKey = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const key = JSON.stringify([version.stateVersion, version.qrStatusVersion, dateKey]);
-    const dashboard = await readInventorySnapshotCached(key, async () => {
-      const [state, productRows, qrInboundRows] = await Promise.all([
-        databaseRequest("rpc/read_dev_inventory_snapshot_bytes", {
+    const mapProductRow = (row: JsonRecord) => ({
+      productId: row.product_id,
+      productName: row.product_name,
+      isCommonContainer: row.is_common_container ?? row.common_container_product,
+      shippingProductNames: row.shipping_product_names,
+      trayQuantity: row.tray_quantity,
+      boxQuantity: row.box_quantity,
+      productImageUrl: row.product_image_url,
+      productImageUrls: Array.isArray(row.product_image_urls) ? row.product_image_urls : []
+    });
+    const dashboard = payload.inventoryScope === "active"
+      ? await readActiveInventorySnapshotCached(key, async () => {
+        const snapshot = await databaseRequest("rpc/read_dev_active_inventory_snapshot_bytes", {
           method: "POST",
-          // The snapshot is already JSON. PostgREST's raw bytea handler avoids
-          // aggregating and parsing the entire JSON document a second time.
           headers: { Accept: "application/vnd.seungjin.inventory+json" },
           body: "{}"
-        }) as Promise<{
-          records?: JsonRecord[];
-          boxes?: JsonRecord[];
+        }) as {
           recordRows?: JsonRecord[];
           boxRows?: JsonRecord[];
-        }>,
-        databaseRows("dev_products?select=product_id,product_name:data->>productName,tray_quantity:data->>trayQuantity,box_quantity:data->>boxQuantity,product_image_url:data->>productImageUrl,product_image_urls:data->productImageUrls,is_common_container:data->isCommonContainer,common_container_product:data->>commonContainerProduct,shipping_product_names:data->shippingProductNames"),
-        databaseRows("dev_inbounds?select=management_id,product_id,qr_generated_count:data->>qrGeneratedCount")
-      ]);
-      const products = productRows.map((row) => ({
-        productId: row.product_id,
-        productName: row.product_name,
-        isCommonContainer: row.is_common_container ?? row.common_container_product,
-        shippingProductNames: row.shipping_product_names,
-        trayQuantity: row.tray_quantity,
-        boxQuantity: row.box_quantity,
-        productImageUrl: row.product_image_url,
-        productImageUrls: Array.isArray(row.product_image_urls) ? row.product_image_urls : []
-      }));
-      const records = Array.isArray(state.recordRows)
-        ? mapInventoryRecordRows(state.recordRows)
-        : state.records || [];
-      const boxes = Array.isArray(state.boxRows)
-        ? mapInventoryBoxRows(state.boxRows)
-        : state.boxes || [];
-      return {
-        ...(buildInventoryDashboard(records, boxes, products, new Date(), qrInboundRows.map((row) => ({
-          managementId: row.management_id,
-          productId: row.product_id,
-          qrGeneratedCount: row.qr_generated_count
-        }))) as JsonRecord),
-        stateVersion: version.stateVersion
-      };
-    });
+          products?: JsonRecord[];
+          qrInbounds?: JsonRecord[];
+        };
+        const products = Array.isArray(snapshot.products) ? snapshot.products.map(mapProductRow) : [];
+        const records = Array.isArray(snapshot.recordRows) ? mapInventoryRecordRows(snapshot.recordRows) : [];
+        const boxes = Array.isArray(snapshot.boxRows) ? mapInventoryBoxRows(snapshot.boxRows) : [];
+        const qrInboundRows = Array.isArray(snapshot.qrInbounds) ? snapshot.qrInbounds : [];
+        return {
+          ...(buildInventoryDashboard(records, boxes, products, new Date(), qrInboundRows.map((row) => ({
+            managementId: row.management_id,
+            productId: row.product_id,
+            qrGeneratedCount: row.qr_generated_count
+          }))) as JsonRecord),
+          stateVersion: version.stateVersion,
+          qrStatusVersion: version.qrStatusVersion,
+          inventoryScope: "active"
+        };
+      })
+      : await readInventorySnapshotCached(key, async () => {
+        const [state, productRows, qrInboundRows] = await Promise.all([
+          databaseRequest("rpc/read_dev_inventory_snapshot_bytes", {
+            method: "POST",
+            // The snapshot is already JSON. PostgREST's raw bytea handler avoids
+            // aggregating and parsing the entire JSON document a second time.
+            headers: { Accept: "application/vnd.seungjin.inventory+json" },
+            body: "{}"
+          }) as Promise<{
+            records?: JsonRecord[];
+            boxes?: JsonRecord[];
+            recordRows?: JsonRecord[];
+            boxRows?: JsonRecord[];
+          }>,
+          databaseRows("dev_products?select=product_id,product_name:data->>productName,tray_quantity:data->>trayQuantity,box_quantity:data->>boxQuantity,product_image_url:data->>productImageUrl,product_image_urls:data->productImageUrls,is_common_container:data->isCommonContainer,common_container_product:data->>commonContainerProduct,shipping_product_names:data->shippingProductNames"),
+          databaseRows("dev_inbounds?select=management_id,product_id,qr_generated_count:data->>qrGeneratedCount")
+        ]);
+        const products = productRows.map(mapProductRow);
+        const records = Array.isArray(state.recordRows)
+          ? mapInventoryRecordRows(state.recordRows)
+          : state.records || [];
+        const boxes = Array.isArray(state.boxRows)
+          ? mapInventoryBoxRows(state.boxRows)
+          : state.boxes || [];
+        return {
+          ...(buildInventoryDashboard(records, boxes, products, new Date(), qrInboundRows.map((row) => ({
+            managementId: row.management_id,
+            productId: row.product_id,
+            qrGeneratedCount: row.qr_generated_count
+          }))) as JsonRecord),
+          stateVersion: version.stateVersion,
+          qrStatusVersion: version.qrStatusVersion,
+          inventoryScope: "full"
+        };
+      });
     return payload.responseFormat === "inventory-box-table-v1" ? compactInventoryDashboard(dashboard)
       : payload.responseFormat === "mobile-box-table-v1" ? compactMobileDashboard(dashboard) : dashboard;
   }
