@@ -163,6 +163,8 @@ const state = {
   isExitingMobileApp: false,
   isExitConfirmOpen: false,
   mobileBackGuardArmed: false,
+  isHandlingPopState: false,
+  ignoringPopStateCount: 0,
   activeTransferReturnBoxes: [],
   activeTransferReturnMode: "transfer",
   selectedInventoryMoveMode: "single",
@@ -372,7 +374,6 @@ async function initializeMobileApp() {
   renderShippingSortMenu();
   renderMobileTransferReturnStorageOptions();
   bindEvents();
-  armMobileBackGuard();
   updateShippingClock();
   const loginPreferences = restoreLoginPreferences();
   syncLoginFieldStates();
@@ -487,7 +488,9 @@ function bindEvents() {
   window.addEventListener("focus", resumeShippingClock);
   window.addEventListener("pageshow", handleMobilePageShow);
   window.addEventListener("popstate", handleMobilePopState);
-  document.addEventListener("pointerdown", armMobileBackGuard, { passive: true });
+  document.addEventListener("touchend", handleMobileUserActivationForBackGuard, { capture: true, passive: true });
+  document.addEventListener("pointerup", handleMobileUserActivationForBackGuard, { capture: true, passive: true });
+  document.addEventListener("click", handleMobileUserActivationForBackGuard, { capture: true, passive: true });
   document.addEventListener("keydown", handleMobileHomeKeyGuard, true);
   document.addEventListener("click", closeShippingSortMenu);
   document.addEventListener("click", handleProductImageClick);
@@ -1296,12 +1299,18 @@ function navigate(route) {
 function showHome() {
   elements.mobileUserName.textContent = state.user?.name || "관리자";
   showScreen("home");
+  if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("route");
+  }
   if (!window.SeungjinDataGateway?.canRead("getMobileInventory")) void refreshDashboardInBackground();
 }
 
 function showShipping() {
   state.activeWorkflow = "shipping";
   showScreen("shipping");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("route", "shipping");
+  }
   startShippingClock();
   applyShippingFilters();
   void refreshDashboardInBackground();
@@ -1311,6 +1320,9 @@ function showShipping() {
 function showInventoryMove() {
   state.activeWorkflow = "inventoryMove";
   showScreen("inventoryMove");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("route", "inventoryMove");
+  }
   startShippingClock();
   if (state.dashboard.length) {
     syncScannedMoveRowsFromDashboard();
@@ -1350,36 +1362,128 @@ function showScreen(name) {
     releaseScannerStream();
   }
 
-  if (typeof armMobileBackGuard === "function") {
-    armMobileBackGuard();
-  }
-
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
-function armMobileBackGuard() {
-  if (state.isExitingMobileApp || typeof window === "undefined" || !window.history?.pushState) {
+function hasActiveMobileUserGesture() {
+  if (typeof navigator === "undefined" || !navigator.userActivation) {
+    return true;
+  }
+  return Boolean(navigator.userActivation.isActive);
+}
+
+function getMobileBaseHistoryUrl(hash = "") {
+  if (typeof window === "undefined" || !window.location) {
+    return hash ? `#${hash}` : "";
+  }
+  const base = `${window.location.pathname || ""}${window.location.search || ""}`;
+  return hash ? `${base}#${hash}` : base;
+}
+
+function getCurrentMobileRouteName() {
+  if (elements.shippingScreen?.classList.contains("active")) return "shipping";
+  if (elements.inventoryMoveScreen?.classList.contains("active")) return "inventoryMove";
+  if (elements.homeScreen?.classList.contains("active")) return "home";
+  return "login";
+}
+
+function handleMobileUserActivationForBackGuard() {
+  if (state.isExitConfirmOpen || state.isExitingMobileApp) {
     return;
   }
-  if (window.history.state?.[MOBILE_BACK_GUARD_KEY] === "trap") {
+  armMobileBackGuard();
+}
+
+function armMobileBackGuard({ force = false } = {}) {
+  if (state.isExitingMobileApp || state.isHandlingPopState || typeof window === "undefined" || !window.history?.pushState) {
+    return false;
+  }
+  // Never call pushState without real user activation; Android Chrome skips un-activated entries on Back.
+  if (!force && !hasActiveMobileUserGesture()) {
+    return false;
+  }
+  const currentGuard = window.history.state?.[MOBILE_BACK_GUARD_KEY];
+  if (currentGuard === "trap" || currentGuard === "route" || currentGuard === "overlay") {
     state.mobileBackGuardArmed = true;
-    return;
+    return true;
   }
   try {
-    if (window.history.state?.[MOBILE_BACK_GUARD_KEY] !== "base") {
-      window.history.replaceState({ ...(window.history.state || {}), [MOBILE_BACK_GUARD_KEY]: "base" }, "");
+    if (currentGuard !== "base") {
+      window.history.replaceState(
+        { ...(window.history.state || {}), [MOBILE_BACK_GUARD_KEY]: "base" },
+        "",
+        getMobileBaseHistoryUrl()
+      );
     }
-    window.history.pushState({ [MOBILE_BACK_GUARD_KEY]: "trap" }, "");
+    const route = getCurrentMobileRouteName();
+    window.history.pushState(
+      { [MOBILE_BACK_GUARD_KEY]: "trap", route },
+      "",
+      getMobileBaseHistoryUrl(route === "login" ? "app" : route)
+    );
     state.mobileBackGuardArmed = true;
+    return true;
   } catch (error) {
-    // Restricted webviews can disallow history state updates.
+    return false;
   }
+}
+
+function pushMobileHistoryStep(kind, detail = "") {
+  if (state.isExitingMobileApp || state.isHandlingPopState || typeof window === "undefined" || !window.history?.pushState) {
+    return false;
+  }
+  if (!hasActiveMobileUserGesture()) {
+    return false;
+  }
+  const currentGuard = window.history.state?.[MOBILE_BACK_GUARD_KEY];
+  if (!currentGuard || currentGuard === "base") {
+    armMobileBackGuard();
+  }
+  try {
+    if (kind === "route" && window.history.state?.[MOBILE_BACK_GUARD_KEY] === "route") {
+      window.history.replaceState(
+        { [MOBILE_BACK_GUARD_KEY]: "route", route: detail, overlay: "" },
+        "",
+        getMobileBaseHistoryUrl(detail || "route")
+      );
+      return true;
+    }
+    const hash = detail || kind;
+    window.history.pushState(
+      {
+        [MOBILE_BACK_GUARD_KEY]: kind,
+        route: kind === "route" ? detail : getCurrentMobileRouteName(),
+        overlay: kind === "overlay" ? detail : ""
+      },
+      "",
+      getMobileBaseHistoryUrl(hash)
+    );
+    state.mobileBackGuardArmed = true;
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function popMobileHistoryStepIf(expectedKind, expectedDetail = "") {
+  if (state.isExitingMobileApp || state.isHandlingPopState || typeof window === "undefined" || !window.history?.back) {
+    return;
+  }
+  const historyState = window.history.state;
+  if (historyState?.[MOBILE_BACK_GUARD_KEY] !== expectedKind) {
+    return;
+  }
+  if (expectedDetail && expectedKind === "overlay" && historyState?.overlay !== expectedDetail) {
+    return;
+  }
+  state.ignoringPopStateCount = (state.ignoringPopStateCount || 0) + 1;
+  window.history.back();
 }
 
 function handleMobileHomeKeyGuard(event) {
   const key = String(event?.key || "");
   if (key !== "BrowserHome" && key !== "GoHome" && key !== "Home") {
-    if (typeof armMobileBackGuard === "function") {
+    if (!state.isExitConfirmOpen && !state.isExitingMobileApp && typeof armMobileBackGuard === "function") {
       armMobileBackGuard();
     }
     return;
@@ -1433,13 +1537,13 @@ function exitMobileApp() {
       return;
     }
     state.isExitingMobileApp = false;
-    armMobileBackGuard();
   };
   if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
     window.setTimeout(fallbackReset, 1200);
   }
 
-  if (window.history?.state?.[MOBILE_BACK_GUARD_KEY] === "trap" && window.history?.back) {
+  const currentGuard = window.history?.state?.[MOBILE_BACK_GUARD_KEY];
+  if ((currentGuard === "trap" || currentGuard === "route" || currentGuard === "overlay") && window.history?.back) {
     window.history.back();
     return;
   }
@@ -1467,76 +1571,83 @@ function openMobileExitConfirmModal() {
 }
 
 function handleMobilePopState() {
+  if (state.ignoringPopStateCount > 0) {
+    state.ignoringPopStateCount -= 1;
+    return;
+  }
+
   if (state.isExitingMobileApp) {
     performMobileAppExitStep();
     return;
   }
 
-  armMobileBackGuard();
-
-  const openCommonDialog = document.querySelector?.("dialog.common-shipping-dialog[open]");
-  if (openCommonDialog) {
-    const cancelButton = openCommonDialog.querySelector("[data-cancel]");
-    if (cancelButton) {
-      cancelButton.click();
-    } else {
-      openCommonDialog.close?.();
+  state.isHandlingPopState = true;
+  try {
+    const openCommonDialog = document.querySelector?.("dialog.common-shipping-dialog[open]");
+    if (openCommonDialog) {
+      const cancelButton = openCommonDialog.querySelector("[data-cancel]");
+      if (cancelButton) {
+        cancelButton.click();
+      } else {
+        openCommonDialog.close?.();
+      }
+      return;
     }
-    return;
-  }
 
-  if (elements.confirmModal && !elements.confirmModal.hidden) {
-    closeConfirmModal();
-    return;
-  }
+    if (elements.confirmModal && !elements.confirmModal.hidden) {
+      closeConfirmModal();
+      return;
+    }
 
-  if (elements.shippingQuantityModal && !elements.shippingQuantityModal.hidden) {
-    closeShippingQuantityEditor();
-    return;
-  }
+    if (elements.shippingQuantityModal && !elements.shippingQuantityModal.hidden) {
+      closeShippingQuantityEditor();
+      return;
+    }
 
-  if (elements.shippingBoxPickerModal && !elements.shippingBoxPickerModal.hidden) {
-    closeShippingBoxPicker();
-    return;
-  }
+    if (elements.shippingBoxPickerModal && !elements.shippingBoxPickerModal.hidden) {
+      closeShippingBoxPicker();
+      return;
+    }
 
-  if (elements.manualShippingModal && !elements.manualShippingModal.hidden) {
-    closeManualShippingPicker();
-    return;
-  }
+    if (elements.manualShippingModal && !elements.manualShippingModal.hidden) {
+      closeManualShippingPicker();
+      return;
+    }
 
-  if (elements.productImageModal && !elements.productImageModal.hidden) {
-    closeProductImageModal();
-    return;
-  }
+    if (elements.productImageModal && !elements.productImageModal.hidden) {
+      closeProductImageModal();
+      return;
+    }
 
-  if (elements.shippingFilterMenu && !elements.shippingFilterMenu.hidden) {
-    closeShippingSortMenu();
-    return;
-  }
+    if (elements.shippingFilterMenu && !elements.shippingFilterMenu.hidden) {
+      closeShippingSortMenu();
+      return;
+    }
 
-  const openCardMenu = document.querySelector?.("details.shipping-card-menu[open]");
-  if (openCardMenu) {
-    closeShippingCardMenu(openCardMenu);
-    return;
-  }
+    const openCardMenu = document.querySelector?.("details.shipping-card-menu[open]");
+    if (openCardMenu) {
+      closeShippingCardMenu(openCardMenu);
+      return;
+    }
 
-  if (elements.scannerScreen && !elements.scannerScreen.hidden) {
-    closeScanner();
-    return;
-  }
+    if (elements.scannerScreen && !elements.scannerScreen.hidden) {
+      closeScanner();
+      return;
+    }
 
-  if (elements.shippingScreen?.classList.contains("active") || elements.inventoryMoveScreen?.classList.contains("active")) {
-    showHome();
-    return;
-  }
+    if (elements.shippingScreen?.classList.contains("active") || elements.inventoryMoveScreen?.classList.contains("active")) {
+      showHome();
+      return;
+    }
 
-  openMobileExitConfirmModal();
+    openMobileExitConfirmModal();
+  } finally {
+    state.isHandlingPopState = false;
+  }
 }
 
 function handleMobilePageShow() {
   state.isExitingMobileApp = false;
-  armMobileBackGuard();
   resumeShippingClock();
 }
 
@@ -2625,6 +2736,9 @@ async function openManualShippingPicker() {
   elements.manualShippingSearchInput.value = "";
   elements.manualShippingModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "manual");
+  }
   state.manualShippingViewportBaseHeight = getManualShippingViewportMetrics().height;
   syncManualShippingViewport();
   elements.manualShippingProductList.innerHTML = '<p class="box-picker-empty">제품 정보를 불러오는 중입니다.</p>';
@@ -2671,6 +2785,9 @@ function closeManualShippingPicker() {
   state.manualShippingViewportBaseHeight = 0;
   state.manualShippingQuery = "";
   document.body.classList.remove("modal-open");
+  if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("overlay", "manual");
+  }
 }
 
 function getManualShippingViewportMetrics() {
@@ -2782,6 +2899,9 @@ async function openShippingBoxPicker(item, mode = "edit", source = "card") {
   state.boxPickerSource = source;
   elements.shippingBoxPickerModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "box-picker");
+  }
   const isAddMode = mode === "add";
   elements.shippingBoxPickerTitle.textContent = isAddMode ? "박스 추가" : "박스 수정";
   elements.boxPickerSectionTitle.textContent = isAddMode ? "추가할 박스 선택" : "이번 출고 박스";
@@ -2850,6 +2970,9 @@ function openShippingCompletionPicker(item) {
 
   elements.shippingBoxPickerModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "box-picker");
+  }
   elements.shippingBoxPickerTitle.textContent = "출고 박스 확인";
   elements.boxPickerSectionTitle.textContent = "이번 출고 박스";
   elements.boxPickerSectionDescription.textContent = "출고하지 않을 박스는 체크를 해제해주세요. 선택한 박스만 출고됩니다.";
@@ -2880,6 +3003,9 @@ function openShippingPendingCancellationPicker(item) {
 
   elements.shippingBoxPickerModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "box-picker");
+  }
   elements.shippingBoxPickerTitle.textContent = "출고대기 취소";
   elements.boxPickerSectionTitle.textContent = "취소할 박스 선택";
   elements.boxPickerSectionDescription.textContent = "보관 상태로 되돌릴 박스만 선택해주세요. 선택하지 않은 박스는 출고대기를 유지합니다.";
@@ -2919,6 +3045,9 @@ function closeShippingBoxPicker() {
   state.boxPickerMode = "edit";
   state.boxPickerSource = "card";
   document.body.classList.remove("modal-open");
+  if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("overlay", "box-picker");
+  }
 }
 
 function findBoxPickerProduct(item) {
@@ -3873,6 +4002,9 @@ function showConfirmDialog() {
   confirmDialogReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   elements.confirmModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (!state.isExitConfirmOpen && typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "confirm");
+  }
   window.requestAnimationFrame(() => elements.closeConfirmButton?.focus({ preventScroll: true }));
 }
 
@@ -4105,6 +4237,7 @@ function closeConfirmModal(completedShippingQuantity = null) {
   state.selectedShippingAction = "complete";
   state.activeTransferReturnBoxes = [];
   state.activeTransferReturnMode = "transfer";
+  const wasExitConfirm = state.isExitConfirmOpen === true;
   state.selectedInventoryMoveMode = "single";
   state.selectedConfirmMode = "item";
   state.selectedConfirmCallback = null;
@@ -4129,6 +4262,13 @@ function closeConfirmModal(completedShippingQuantity = null) {
   syncClientToneClass(elements.confirmModal, "", { clear: true });
   elements.confirmModal.hidden = true;
   document.body.classList.remove("modal-open");
+  if (wasExitConfirm) {
+    if (!state.isExitingMobileApp && typeof armMobileBackGuard === "function") {
+      armMobileBackGuard();
+    }
+  } else if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("overlay", "confirm");
+  }
   const returnFocus = confirmDialogReturnFocus;
   confirmDialogReturnFocus = null;
   if (returnFocus?.isConnected && returnFocus.offsetParent !== null) {
@@ -4262,6 +4402,9 @@ async function handleConfirmShipping() {
       return;
     }
 
+    if (state.isExitConfirmOpen) {
+      state.isExitingMobileApp = true;
+    }
     closeConfirmModal();
     await callback();
     return;
@@ -5976,6 +6119,9 @@ async function openScanner() {
   }
 
   elements.scannerScreen.hidden = false;
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "scanner");
+  }
   state.scannerLastValue = "";
   primeScanFeedback();
   setScannerSheetExpanded(false);
@@ -6598,6 +6744,9 @@ async function closeScanner() {
   if (session !== state.hardwareScannerSession) return;
   releaseScannerStream();
   flushScannerViewUpdates();
+  if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("overlay", "scanner");
+  }
 }
 
 function flushScannerViewUpdates() {
@@ -8029,6 +8178,9 @@ function openShippingQuantityEditorModal(items) {
 
   elements.shippingQuantityModal.hidden = false;
   document.body.classList.add("modal-open");
+  if (typeof pushMobileHistoryStep === "function") {
+    pushMobileHistoryStep("overlay", "quantity");
+  }
   selectShippingQuantityItem(0);
 
   if (editableItems.length === 1) {
@@ -8145,6 +8297,9 @@ function closeShippingQuantityEditor() {
   elements.shippingQuantityMessage.textContent = "";
   elements.shippingQuantityMessage.classList.remove("is-error", "is-changed");
   document.body.classList.remove("modal-open");
+  if (typeof popMobileHistoryStepIf === "function") {
+    popMobileHistoryStepIf("overlay", "quantity");
+  }
 
   const returnFocus = quantityEditorReturnFocus;
   quantityEditorReturnFocus = null;
