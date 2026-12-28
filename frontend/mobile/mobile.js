@@ -3,6 +3,9 @@ const SESSION_KEY = "seungjinMobileSession";
 const PERSISTENT_SESSION_KEY = "seungjinMobilePersistentSession";
 const LOGIN_PREFERENCES_KEY = "seungjinMobileLoginPreferences";
 const ROUTE_KEY = "seungjinMobileRoute";
+const PERSISTENT_ROUTE_KEY = `seungjinMobilePersistentRoute:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
+const RESUME_SESSION_KEY = `seungjinMobileResumeSession:v1:${window.SEUNGJIN_CONFIG?.ENV || "prod"}`;
+const MOBILE_BACK_GUARD_KEY = "seungjinMobileBackGuard";
 const SCANNED_ROWS_KEY = "seungjinMobileScannedRows";
 const PERSISTENT_SCANNED_ROWS_KEY = "seungjinMobilePersistentScannedRows";
 const MOVE_ROWS_KEY = "seungjinMobileMoveRows";
@@ -157,6 +160,9 @@ const state = {
   activeWorkflow: "shipping",
   selectedShippingItem: null,
   selectedShippingAction: "complete",
+  isExitingMobileApp: false,
+  isExitConfirmOpen: false,
+  mobileBackGuardArmed: false,
   activeTransferReturnBoxes: [],
   activeTransferReturnMode: "transfer",
   selectedInventoryMoveMode: "single",
@@ -366,6 +372,7 @@ async function initializeMobileApp() {
   renderShippingSortMenu();
   renderMobileTransferReturnStorageOptions();
   bindEvents();
+  armMobileBackGuard();
   updateShippingClock();
   const loginPreferences = restoreLoginPreferences();
   syncLoginFieldStates();
@@ -386,6 +393,7 @@ async function initializeMobileApp() {
     sessionStorage.removeItem(SESSION_KEY);
     try {
       localStorage.removeItem(PERSISTENT_SESSION_KEY);
+      if (typeof RESUME_SESSION_KEY === "string") localStorage.removeItem(RESUME_SESSION_KEY);
     } catch (error) {
       // Private browsing or device policy can block persistent storage.
     }
@@ -477,7 +485,10 @@ function bindEvents() {
   document.addEventListener("paste", handleHardwareScannerPaste);
   document.addEventListener("visibilitychange", handlePageVisibilityChange);
   window.addEventListener("focus", resumeShippingClock);
-  window.addEventListener("pageshow", resumeShippingClock);
+  window.addEventListener("pageshow", handleMobilePageShow);
+  window.addEventListener("popstate", handleMobilePopState);
+  document.addEventListener("pointerdown", armMobileBackGuard, { passive: true });
+  document.addEventListener("keydown", handleMobileHomeKeyGuard, true);
   document.addEventListener("click", closeShippingSortMenu);
   document.addEventListener("click", handleProductImageClick);
   document.addEventListener("click", handleShippingCardMenuDocumentClick);
@@ -1232,6 +1243,8 @@ function logout() {
   sessionStorage.removeItem(SESSION_KEY);
   try {
     localStorage.removeItem(PERSISTENT_SESSION_KEY);
+    if (typeof RESUME_SESSION_KEY === "string") localStorage.removeItem(RESUME_SESSION_KEY);
+    if (typeof PERSISTENT_ROUTE_KEY === "string") localStorage.removeItem(PERSISTENT_ROUTE_KEY);
   } catch (error) {
     // Private browsing or device policy can block persistent storage.
   }
@@ -1337,12 +1350,202 @@ function showScreen(name) {
     releaseScannerStream();
   }
 
+  if (typeof armMobileBackGuard === "function") {
+    armMobileBackGuard();
+  }
+
   window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function armMobileBackGuard() {
+  if (state.isExitingMobileApp || typeof window === "undefined" || !window.history?.pushState) {
+    return;
+  }
+  if (window.history.state?.[MOBILE_BACK_GUARD_KEY] === "trap") {
+    state.mobileBackGuardArmed = true;
+    return;
+  }
+  try {
+    if (window.history.state?.[MOBILE_BACK_GUARD_KEY] !== "base") {
+      window.history.replaceState({ ...(window.history.state || {}), [MOBILE_BACK_GUARD_KEY]: "base" }, "");
+    }
+    window.history.pushState({ [MOBILE_BACK_GUARD_KEY]: "trap" }, "");
+    state.mobileBackGuardArmed = true;
+  } catch (error) {
+    // Restricted webviews can disallow history state updates.
+  }
+}
+
+function handleMobileHomeKeyGuard(event) {
+  const key = String(event?.key || "");
+  if (key !== "BrowserHome" && key !== "GoHome" && key !== "Home") {
+    if (typeof armMobileBackGuard === "function") {
+      armMobileBackGuard();
+    }
+    return;
+  }
+  const target = event?.target;
+  const tagName = String(target?.tagName || "").toUpperCase();
+  const isEditable = tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT" || target?.isContentEditable === true;
+  if (key === "Home" && isEditable) {
+    return;
+  }
+  // Prevent hardware PDA/Android Home keys from closing or navigating away from the web app.
+  event.preventDefault();
+  event.stopPropagation();
+  armMobileBackGuard();
+}
+
+function performMobileAppExitStep() {
+  try {
+    window.close();
+  } catch (error) {
+    // Mobile browsers may ignore window.close() and rely on stepping past the base entry.
+  }
+  if (window.history?.back) {
+    window.history.back();
+  }
+}
+
+function exitMobileApp() {
+  if (state.user) {
+    if (typeof saveScannedShippingRows === "function") {
+      saveScannedShippingRows();
+    }
+    if (typeof saveScannedMoveRows === "function") {
+      saveScannedMoveRows();
+    }
+    if (!elements.autoLogin?.checked && typeof RESUME_SESSION_KEY === "string") {
+      try {
+        localStorage.removeItem(RESUME_SESSION_KEY);
+      } catch (error) {
+        // Ignore storage errors while exiting.
+      }
+    }
+  }
+  releaseScannerStream();
+  state.isExitConfirmOpen = false;
+  state.isExitingMobileApp = true;
+  state.mobileBackGuardArmed = false;
+
+  const fallbackReset = () => {
+    if (!state.isExitingMobileApp || document.hidden) {
+      return;
+    }
+    state.isExitingMobileApp = false;
+    armMobileBackGuard();
+  };
+  if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+    window.setTimeout(fallbackReset, 1200);
+  }
+
+  if (window.history?.state?.[MOBILE_BACK_GUARD_KEY] === "trap" && window.history?.back) {
+    window.history.back();
+    return;
+  }
+  performMobileAppExitStep();
+}
+
+function openMobileExitConfirmModal() {
+  if (!elements.confirmModal || state.isExitConfirmOpen) {
+    return;
+  }
+  state.isExitConfirmOpen = true;
+  const isHomeActive = elements.homeScreen?.classList.contains("active");
+  openCallbackConfirm({
+    eyebrow: "승진 관리프로그램",
+    icon: "ti-logout",
+    tone: "danger",
+    title: "앱 종료 확인",
+    message: "현재 작업 목록은 자동 저장됩니다. 앱을 종료하시겠습니까?",
+    subject: "승진 관리프로그램",
+    subjectLabel: "현재 화면",
+    meta: [isHomeActive ? "메인 화면" : "로그인 화면"],
+    acceptLabel: "종료",
+    onConfirm: exitMobileApp
+  });
+}
+
+function handleMobilePopState() {
+  if (state.isExitingMobileApp) {
+    performMobileAppExitStep();
+    return;
+  }
+
+  armMobileBackGuard();
+
+  const openCommonDialog = document.querySelector?.("dialog.common-shipping-dialog[open]");
+  if (openCommonDialog) {
+    const cancelButton = openCommonDialog.querySelector("[data-cancel]");
+    if (cancelButton) {
+      cancelButton.click();
+    } else {
+      openCommonDialog.close?.();
+    }
+    return;
+  }
+
+  if (elements.confirmModal && !elements.confirmModal.hidden) {
+    closeConfirmModal();
+    return;
+  }
+
+  if (elements.shippingQuantityModal && !elements.shippingQuantityModal.hidden) {
+    closeShippingQuantityEditor();
+    return;
+  }
+
+  if (elements.shippingBoxPickerModal && !elements.shippingBoxPickerModal.hidden) {
+    closeShippingBoxPicker();
+    return;
+  }
+
+  if (elements.manualShippingModal && !elements.manualShippingModal.hidden) {
+    closeManualShippingPicker();
+    return;
+  }
+
+  if (elements.productImageModal && !elements.productImageModal.hidden) {
+    closeProductImageModal();
+    return;
+  }
+
+  if (elements.shippingFilterMenu && !elements.shippingFilterMenu.hidden) {
+    closeShippingSortMenu();
+    return;
+  }
+
+  const openCardMenu = document.querySelector?.("details.shipping-card-menu[open]");
+  if (openCardMenu) {
+    closeShippingCardMenu(openCardMenu);
+    return;
+  }
+
+  if (elements.scannerScreen && !elements.scannerScreen.hidden) {
+    closeScanner();
+    return;
+  }
+
+  if (elements.shippingScreen?.classList.contains("active") || elements.inventoryMoveScreen?.classList.contains("active")) {
+    showHome();
+    return;
+  }
+
+  openMobileExitConfirmModal();
+}
+
+function handleMobilePageShow() {
+  state.isExitingMobileApp = false;
+  armMobileBackGuard();
+  resumeShippingClock();
 }
 
 function handlePageVisibilityChange() {
   if (document.hidden) {
     if (state.user) {
+      if (typeof saveScannedShippingRows === "function") {
+        saveScannedShippingRows();
+      }
       saveScannedMoveRows();
     }
     stopShippingClock();
@@ -1354,6 +1557,11 @@ function handlePageVisibilityChange() {
       releaseScannerStream();
     }
     return;
+  }
+
+  state.isExitingMobileApp = false;
+  if (typeof armMobileBackGuard === "function") {
+    armMobileBackGuard();
   }
 
   if (elements.shippingScreen?.classList.contains("active") || elements.inventoryMoveScreen?.classList.contains("active")) {
@@ -1369,6 +1577,9 @@ function handlePageVisibilityChange() {
 
 function handleMobilePageHide() {
   if (state.user) {
+    if (typeof saveScannedShippingRows === "function") {
+      saveScannedShippingRows();
+    }
     saveScannedMoveRows();
   }
   releaseScannerStream();
@@ -1384,8 +1595,24 @@ function resumeShippingClock() {
   startShippingClock();
 }
 
+function readPersistentSavedRoute() {
+  if (typeof PERSISTENT_ROUTE_KEY !== "string") {
+    return "";
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(PERSISTENT_ROUTE_KEY) || "null");
+    const currentUserKey = getMobileCacheUserKey();
+    if (!saved || (saved.userKey && currentUserKey && saved.userKey !== currentUserKey)) {
+      return "";
+    }
+    return String(saved.route || "");
+  } catch (error) {
+    return "";
+  }
+}
+
 function restoreSavedRoute() {
-  const route = sessionStorage.getItem(ROUTE_KEY);
+  const route = sessionStorage.getItem(ROUTE_KEY) || readPersistentSavedRoute();
   if (route === "shipping") {
     showShipping();
     return;
@@ -1401,11 +1628,36 @@ function restoreSavedRoute() {
 
 function saveCurrentRoute(name) {
   if (name === "home" || name === "shipping" || name === "inventoryMove") {
-    sessionStorage.setItem(ROUTE_KEY, name);
+    try {
+      sessionStorage.setItem(ROUTE_KEY, name);
+    } catch (error) {
+      // Ignore unavailable session storage.
+    }
+    if (typeof PERSISTENT_ROUTE_KEY === "string" && state.user) {
+      try {
+        localStorage.setItem(PERSISTENT_ROUTE_KEY, JSON.stringify({
+          userKey: getMobileCacheUserKey(),
+          route: name
+        }));
+      } catch (error) {
+        // Ignore unavailable persistent storage.
+      }
+    }
     return;
   }
 
-  sessionStorage.removeItem(ROUTE_KEY);
+  try {
+    sessionStorage.removeItem(ROUTE_KEY);
+  } catch (error) {
+    // Ignore unavailable session storage.
+  }
+  if (typeof PERSISTENT_ROUTE_KEY === "string") {
+    try {
+      localStorage.removeItem(PERSISTENT_ROUTE_KEY);
+    } catch (error) {
+      // Ignore unavailable persistent storage.
+    }
+  }
 }
 
 async function loadShippingDashboard(options = {}) {
@@ -3856,6 +4108,7 @@ function closeConfirmModal(completedShippingQuantity = null) {
   state.selectedInventoryMoveMode = "single";
   state.selectedConfirmMode = "item";
   state.selectedConfirmCallback = null;
+  state.isExitConfirmOpen = false;
   if (elements.confirmTitle) {
     elements.confirmTitle.textContent = "출고 확인";
   }
@@ -8107,18 +8360,29 @@ function readSavedSession(loginPreferences = {}) {
       if (loginPreferences.autoLogin) {
         localStorage.setItem(PERSISTENT_SESSION_KEY, JSON.stringify(session));
       }
+      if (typeof RESUME_SESSION_KEY === "string") {
+        localStorage.setItem(RESUME_SESSION_KEY, JSON.stringify(session));
+      }
       return session;
     }
 
-    if (!loginPreferences.autoLogin) {
-      return null;
+    if (loginPreferences.autoLogin) {
+      const persistentSession = JSON.parse(localStorage.getItem(PERSISTENT_SESSION_KEY) || "null");
+      if (persistentSession) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(persistentSession));
+        return persistentSession;
+      }
     }
 
-    const persistentSession = JSON.parse(localStorage.getItem(PERSISTENT_SESSION_KEY) || "null");
-    if (persistentSession) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(persistentSession));
+    if (typeof RESUME_SESSION_KEY === "string") {
+      const resumedSession = JSON.parse(localStorage.getItem(RESUME_SESSION_KEY) || "null");
+      if (resumedSession) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(resumedSession));
+        return resumedSession;
+      }
     }
-    return persistentSession;
+
+    return null;
   } catch (error) {
     return null;
   }
@@ -8127,6 +8391,9 @@ function readSavedSession(loginPreferences = {}) {
 function saveSession(user) {
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    if (typeof RESUME_SESSION_KEY === "string") {
+      localStorage.setItem(RESUME_SESSION_KEY, JSON.stringify(user));
+    }
     if (elements.autoLogin?.checked) {
       localStorage.setItem(PERSISTENT_SESSION_KEY, JSON.stringify(user));
     } else {
