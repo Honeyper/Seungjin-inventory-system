@@ -2589,12 +2589,31 @@ remainingInventoryForm?.addEventListener("submit", (event) => {
   saveRemainingInventory();
 });
 remainingInventorySelectAll?.addEventListener("change", () => {
+  const checked = Boolean(remainingInventorySelectAll.checked);
   remainingInventoryBoxList?.querySelectorAll('input[name="remainingInventoryBox"]').forEach((input) => {
-    input.checked = Boolean(remainingInventorySelectAll.checked);
+    const wasChecked = input.checked;
+    input.checked = checked;
+    if (checked && !wasChecked) {
+      const quantityInput = input.closest(".remaining-inventory-box-card")
+        ?.querySelector(".remaining-inventory-quantity-input");
+      if (quantityInput && !quantityInput.value.trim()) {
+        quantityInput.value = String(input.dataset.quantity || "");
+      }
+    }
   });
   syncRemainingInventoryBoxState();
 });
-remainingInventoryForm?.addEventListener("change", syncRemainingInventoryBoxState);
+remainingInventoryForm?.addEventListener("change", (event) => {
+  const target = event?.target;
+  if (target?.matches?.('input[name="remainingInventoryBox"]') && target.checked) {
+    const quantityInput = target.closest(".remaining-inventory-box-card")
+      ?.querySelector(".remaining-inventory-quantity-input");
+    if (quantityInput && !quantityInput.value.trim()) {
+      quantityInput.value = String(target.dataset.quantity || "");
+    }
+  }
+  syncRemainingInventoryBoxState();
+});
 remainingInventoryNote?.addEventListener("input", syncRemainingInventoryBoxState);
 remainingInventoryBoxList?.addEventListener("input", (event) => {
   if (event.target?.matches?.(".remaining-inventory-quantity-input")) {
@@ -8268,6 +8287,7 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
                 class="remaining-inventory-quantity-input"
                 type="number"
                 min="1" max="${amount}" step="1" inputmode="numeric" required
+                value="${amount}"
                 placeholder="부족분" aria-label="${box.number}번 박스 부족 수량" />
               <em>개</em>
             </span>
