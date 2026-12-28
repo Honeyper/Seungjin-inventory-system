@@ -25,8 +25,10 @@ function makeClassList(initial = []) {
   };
 }
 
-function createMobileRuntime({ activeScreen = "home", local = makeStorage(), session = makeStorage() } = {}) {
-  const historyStack = [{ idx: 0, state: null }];
+function createMobileRuntime({ activeScreen = "home", local = makeStorage(), session = makeStorage(), isActive = false } = {}) {
+  const userActivation = { isActive, hasBeenActive: isActive };
+  // Model Chromium HistoryManipulationIntervention: pushState without active user gesture poisons the departed entry as skippable.
+  const historyStack = [{ idx: 0, state: null, url: "/mobile/", skippable: false }];
   let historyIndex = 0;
   let closedCalls = 0;
   let shownHome = 0;
@@ -36,22 +38,33 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
   let savedShipping = 0;
   let savedMove = 0;
   let exitModalPayload = null;
+  let exitedPastBase = false;
 
   const history = {
     get length() { return historyStack.length; },
     get state() { return historyStack[historyIndex]?.state ?? null; },
-    replaceState(state) {
-      historyStack[historyIndex] = { idx: historyIndex, state };
+    replaceState(state, _title, url) {
+      historyStack[historyIndex] = { ...historyStack[historyIndex], state, url: url || historyStack[historyIndex].url };
     },
-    pushState(state) {
+    pushState(state, _title, url) {
+      if (!userActivation.isActive) {
+        historyStack[historyIndex].skippable = true;
+      }
       historyStack.splice(historyIndex + 1);
-      historyStack.push({ idx: historyStack.length, state });
+      historyStack.push({ idx: historyStack.length, state, url: url || "/mobile/", skippable: false });
       historyIndex = historyStack.length - 1;
     },
     back() {
-      if (historyIndex > 0) {
-        historyIndex -= 1;
+      let next = historyIndex - 1;
+      while (next >= 0 && historyStack[next].skippable) {
+        next -= 1;
       }
+      if (next < 0) {
+        exitedPastBase = true;
+        return false;
+      }
+      historyIndex = next;
+      return true;
     }
   };
 
@@ -74,8 +87,10 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     localStorage: local,
     sessionStorage: session,
     console: { warn() {} },
+    navigator: { userActivation },
     window: {
       SEUNGJIN_CONFIG: { ENV: "prod" },
+      location: { pathname: "/mobile/", search: "" },
       history,
       close() { closedCalls += 1; },
       setTimeout() { return 1; }
@@ -89,6 +104,8 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
       isExitingMobileApp: false,
       isExitConfirmOpen: false,
       mobileBackGuardArmed: false,
+      isHandlingPopState: false,
+      ignoringPopStateCount: 0,
       scannedShippingRows: [],
       scannedMoveRows: []
     },
@@ -106,22 +123,27 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
       elements.shippingScreen.classList.remove("active");
       elements.inventoryMoveScreen.classList.remove("active");
       elements.homeScreen.classList.add("active");
+      context.popMobileHistoryStepIf("route");
     },
     showShipping() {
       elements.homeScreen.classList.remove("active");
       elements.shippingScreen.classList.add("active");
+      context.pushMobileHistoryStep("route", "shipping");
     },
     showInventoryMove() {
       elements.homeScreen.classList.remove("active");
       elements.inventoryMoveScreen.classList.add("active");
+      context.pushMobileHistoryStep("route", "inventoryMove");
     },
     closeScanner() {
       closedScanner += 1;
       elements.scannerScreen.hidden = true;
+      context.popMobileHistoryStepIf("overlay", "scanner");
     },
     closeShippingQuantityEditor() {
       closedQuantity += 1;
       elements.shippingQuantityModal.hidden = true;
+      context.popMobileHistoryStepIf("overlay", "quantity");
     },
     closeShippingBoxPicker() { elements.shippingBoxPickerModal.hidden = true; },
     closeManualShippingPicker() { elements.manualShippingModal.hidden = true; },
@@ -129,9 +151,13 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     closeShippingSortMenu() { elements.shippingFilterMenu.hidden = true; },
     closeShippingCardMenu() {},
     closeConfirmModal() {
+      const wasExit = context.state.isExitConfirmOpen === true;
       closedConfirm += 1;
       elements.confirmModal.hidden = true;
       context.state.isExitConfirmOpen = false;
+      if (wasExit && !context.state.isExitingMobileApp) {
+        context.armMobileBackGuard();
+      }
     },
     openCallbackConfirm(payload) {
       exitModalPayload = payload;
@@ -148,9 +174,11 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     vm.runInContext(match[0], context);
   }
   for (const name of [
-    "armMobileBackGuard", "handleMobileHomeKeyGuard", "performMobileAppExitStep",
-    "exitMobileApp", "openMobileExitConfirmModal", "handleMobilePopState",
-    "handleMobilePageShow", "handlePageVisibilityChange", "handleMobilePageHide",
+    "hasActiveMobileUserGesture", "getMobileBaseHistoryUrl", "getCurrentMobileRouteName",
+    "handleMobileUserActivationForBackGuard", "armMobileBackGuard", "pushMobileHistoryStep", "popMobileHistoryStepIf",
+    "handleMobileHomeKeyGuard", "performMobileAppExitStep", "exitMobileApp",
+    "openMobileExitConfirmModal", "handleMobilePopState", "handleMobilePageShow",
+    "handlePageVisibilityChange", "handleMobilePageHide",
     "readPersistentSavedRoute", "restoreSavedRoute", "saveCurrentRoute",
     "readSavedSession", "saveSession"
   ]) {
@@ -159,15 +187,35 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     vm.runInContext(match[0], context);
   }
 
+  function pressBack() {
+    userActivation.isActive = false;
+    const stayed = history.back();
+    if (stayed) {
+      context.handleMobilePopState();
+    }
+    return stayed;
+  }
+
+  function tap(fn) {
+    userActivation.isActive = true;
+    userActivation.hasBeenActive = true;
+    context.handleMobileUserActivationForBackGuard();
+    if (fn) fn();
+    userActivation.isActive = false;
+  }
+
   return {
     context,
     elements,
     local,
     session,
     history,
+    historyStack,
+    pressBack,
+    tap,
     stats: () => ({
       closedCalls, shownHome, closedScanner, closedQuantity, closedConfirm,
-      savedShipping, savedMove, exitModalPayload, historyIndex, historyLength: historyStack.length
+      savedShipping, savedMove, exitModalPayload, historyIndex, historyLength: historyStack.length, exitedPastBase
     })
   };
 }
@@ -177,72 +225,87 @@ test("PWA 매니페스트는 홈버튼 후 재실행 시 기존 앱 창을 유�
   assert.equal(manifest.display, "standalone");
 });
 
-test("하위 화면·스캐너·모달에서 뒤로가기 누르면 앱이 꺼지지 않고 순서대로 닫히고 메인으로 이동한다", () => {
-  const app = createMobileRuntime({ activeScreen: "shipping" });
-  app.context.armMobileBackGuard();
+test("초기 로드 시 사용자 제스처 전에는 pushState로 base 엔트리를 오염시키지 않고, 첫 터치 시에만 가드를 활성화한다", () => {
+  const app = createMobileRuntime({ activeScreen: "home", isActive: false });
+  assert.equal(app.context.armMobileBackGuard(), false);
+  assert.equal(app.stats().historyLength, 1);
+  assert.equal(app.historyStack[0].skippable, false);
+
+  // User taps anywhere on screen (touchend / click)
+  app.tap();
+  assert.equal(app.stats().historyLength, 2);
+  assert.equal(app.historyStack[0].skippable, false);
   assert.equal(app.history.state.seungjinMobileBackGuard, "trap");
 
-  // 1) Quantity modal open above scanner -> closes quantity modal first
-  app.elements.scannerScreen.hidden = false;
-  app.elements.shippingQuantityModal.hidden = false;
-  app.history.back();
-  app.context.handleMobilePopState();
+  // Pressing back must land on base (NOT skipped by Chromium!) and show exit confirm modal
+  assert.equal(app.pressBack(), true);
+  assert.equal(app.stats().exitedPastBase, false);
+  assert.equal(app.context.state.isExitConfirmOpen, true);
+  assert.equal(app.stats().exitModalPayload?.title, "앱 종료 확인");
+});
+
+test("하위 화면·스캐너·모달에서 연속 뒤로가기 눌러도 크롬에 건너뛰어지지 않고 순서대로 닫힌 뒤 종료 확인 팝업을 띄운다", () => {
+  const app = createMobileRuntime({ activeScreen: "home", isActive: false });
+
+  // 1) User taps 출고 관리 -> pushes [base, trap(home), route(shipping)]
+  app.tap(() => app.context.showShipping());
+  assert.equal(app.historyStack.every((entry) => !entry.skippable), true);
+
+  // 2) User taps QR 스캔 -> pushes overlay(scanner)
+  app.tap(() => {
+    app.elements.scannerScreen.hidden = false;
+    app.context.pushMobileHistoryStep("overlay", "scanner");
+  });
+
+  // 3) User taps 수량 -> pushes overlay(quantity)
+  app.tap(() => {
+    app.elements.shippingQuantityModal.hidden = false;
+    app.context.pushMobileHistoryStep("overlay", "quantity");
+  });
+
+  // Consecutive Back presses with ZERO intermediate taps:
+  assert.equal(app.pressBack(), true);
   assert.equal(app.stats().closedQuantity, 1);
   assert.equal(app.elements.scannerScreen.hidden, false);
-  assert.equal(app.history.state.seungjinMobileBackGuard, "trap");
 
-  // 2) Scanner open on shipping screen -> closes scanner next
-  app.history.back();
-  app.context.handleMobilePopState();
+  assert.equal(app.pressBack(), true);
   assert.equal(app.stats().closedScanner, 1);
   assert.equal(app.elements.shippingScreen.classList.contains("active"), true);
 
-  // 3) Shipping screen -> navigates back to home screen without opening exit confirm
-  app.history.back();
-  app.context.handleMobilePopState();
+  assert.equal(app.pressBack(), true);
   assert.equal(app.stats().shownHome, 1);
   assert.equal(app.elements.homeScreen.classList.contains("active"), true);
-  assert.equal(app.stats().exitModalPayload, null);
-});
-
-test("메인 화면에서 뒤로가기 누르면 종료 확인 팝업을 띄우고, 취소 시 유지·종료 선택 시에만 빠져나간다", () => {
-  const app = createMobileRuntime({ activeScreen: "home" });
-  app.context.armMobileBackGuard();
-
-  // First back on main screen -> opens exit confirmation popup
-  app.history.back();
-  app.context.handleMobilePopState();
-  assert.equal(app.context.state.isExitConfirmOpen, true);
-  assert.equal(app.elements.confirmModal.hidden, false);
-  assert.equal(app.stats().exitModalPayload?.title, "앱 종료 확인");
-  assert.equal(app.stats().exitModalPayload?.acceptLabel, "종료");
-  assert.equal(app.stats().closedCalls, 0);
-
-  // Pressing back while exit modal is open dismisses it and keeps app alive
-  app.history.back();
-  app.context.handleMobilePopState();
-  assert.equal(app.stats().closedConfirm, 1);
   assert.equal(app.context.state.isExitConfirmOpen, false);
-  assert.equal(app.context.state.isExitingMobileApp, false);
 
-  // Back again -> open exit modal -> confirm exit
-  app.history.back();
-  app.context.handleMobilePopState();
-  const onConfirm = app.stats().exitModalPayload.onConfirm;
-  app.context.closeConfirmModal();
-  onConfirm();
-  assert.equal(app.context.state.isExitingMobileApp, true);
+  // 4th Back on main screen opens exit confirmation popup!
+  assert.equal(app.pressBack(), true);
+  assert.equal(app.stats().exitedPastBase, false);
+  assert.equal(app.context.state.isExitConfirmOpen, true);
+  assert.equal(app.stats().exitModalPayload?.acceptLabel, "종료");
+
+  // Tapping 취소 closes popup and re-arms trap with real user activation
+  app.tap(() => app.context.closeConfirmModal());
+  assert.equal(app.context.state.isExitConfirmOpen, false);
+  assert.equal(app.history.state.seungjinMobileBackGuard, "trap");
+
+  // Next Back again shows exit popup; tapping 종료 exits cleanly
+  assert.equal(app.pressBack(), true);
+  assert.equal(app.context.state.isExitConfirmOpen, true);
+  app.tap(() => {
+    const onConfirm = app.stats().exitModalPayload.onConfirm;
+    app.context.state.isExitingMobileApp = true;
+    app.context.closeConfirmModal();
+    onConfirm();
+  });
   assert.equal(app.stats().savedShipping, 1);
   assert.equal(app.stats().savedMove, 1);
-
-  // Simulated popstate from stepping past trap triggers final exit step
-  app.context.handleMobilePopState();
   assert.equal(app.stats().closedCalls, 1);
+  assert.equal(app.stats().exitedPastBase, true);
 });
 
 test("하드웨어 홈 키는 입력창 밖에서 앱 이탈을 막고, 백그라운드 전환 후에도 세션과 현재 화면을 복원한다", () => {
   const local = makeStorage();
-  const app = createMobileRuntime({ activeScreen: "shipping", local });
+  const app = createMobileRuntime({ activeScreen: "shipping", local, isActive: true });
   app.context.saveSession({ accountId: "worker1", name: "작업자" });
   app.context.saveCurrentRoute("shipping");
 
