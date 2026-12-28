@@ -2588,14 +2588,72 @@ body.lucian-mobile #mobileApp #scannerScreen.inventory-move-workflow {
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel {
+  --scanner-expanded-height: calc(100svh - max(70px, calc(env(safe-area-inset-top) + 52px)));
+  --scanner-sheet-collapsed-y: max(0px, calc(var(--scanner-expanded-height) - var(--scanner-panel-height)));
+  height: var(--scanner-expanded-height);
+  min-height: 0;
+  grid-template-rows: 28px auto auto auto minmax(0, 1fr) auto;
   border-radius: 22px 22px 0 0;
-  padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+  padding: 4px 14px 0;
   background: var(--ux-page);
   box-shadow: var(--ux-float-shadow);
+  scroll-margin-bottom: var(--scanner-sheet-collapsed-y);
+  transform: translate3d(0, var(--scanner-sheet-y, var(--scanner-sheet-collapsed-y)), 0);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  contain: layout style;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.expanded {
+  height: var(--scanner-expanded-height);
+  --scanner-sheet-y: 0px;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.is-dragging,
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.is-dragging .scanner-bottom {
+  transition: none;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-sheet-handle {
+  justify-self: stretch;
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-sheet-handle::before {
+  width: 44px;
+  height: 5px;
+  margin: 0;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-sheet-handle:active::before,
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.is-dragging .scanner-sheet-handle::before {
+  width: 56px;
+  background: var(--ux-navy);
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-list-header {
   padding: 2px 2px 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.is-dragging .scanner-sheet-handle,
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel.is-dragging .scanner-list-header {
+  cursor: grabbing;
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-mode-toggle {
@@ -2737,8 +2795,13 @@ body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel > .move-control
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-scanned-list {
-  margin: 8px 0;
+  margin: 8px 0 0;
+  padding-bottom: 10px;
   gap: 8px;
+}
+
+body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel:not(.expanded) .scanner-scanned-list {
+  padding-bottom: calc(var(--scanner-sheet-collapsed-y) + 12px);
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-empty {
@@ -2757,12 +2820,18 @@ body.lucian-mobile #mobileApp #scannerScreen .scanner-empty span {
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel .scanner-bottom {
+  position: relative;
+  z-index: 4;
   gap: 8px;
   min-height: 44px;
+  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
   border-radius: 0;
   overflow: visible;
-  background: transparent;
-  box-shadow: none;
+  background: var(--ux-page);
+  box-shadow: 0 -10px 18px -12px rgba(15, 23, 42, 0.16);
+  transform: translate3d(0, calc(-1 * var(--scanner-sheet-y, var(--scanner-sheet-collapsed-y))), 0);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 body.lucian-mobile #mobileApp #scannerScreen .scanner-list-panel .scanner-bottom button {

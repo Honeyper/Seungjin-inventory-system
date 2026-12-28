@@ -1012,13 +1012,184 @@ function handleShippingCardMenuKeydown(event) {
   summary?.setAttribute("aria-expanded", "true");
 }
 
+function measureScannerSheetCollapsedOffset(panel) {
+  if (!panel) {
+    return 0;
+  }
+  const computedMargin = Number.parseFloat(window.getComputedStyle(panel).scrollMarginBottom);
+  if (Number.isFinite(computedMargin) && computedMargin >= 0) {
+    return computedMargin;
+  }
+  const panelHeight = panel.getBoundingClientRect().height || 0;
+  return Math.max(0, Math.round(panelHeight * 0.42));
+}
+
+function getCurrentScannerSheetOffset(panel, fallbackOffset) {
+  if (!panel) {
+    return fallbackOffset;
+  }
+  const transform = window.getComputedStyle(panel).transform;
+  if (!transform || transform === "none") {
+    return fallbackOffset;
+  }
+  try {
+    const matrix = new DOMMatrixReadOnly(transform);
+    return Number.isFinite(matrix.m42) ? matrix.m42 : fallbackOffset;
+  } catch (_error) {
+    const match = transform.match(/matrix\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([^)]+)\)/);
+    const parsed = match ? Number.parseFloat(match[1]) : Number.NaN;
+    return Number.isFinite(parsed) ? parsed : fallbackOffset;
+  }
+}
+
 function bindScannerSheetEvents() {
-  const dragTarget = elements.scannerSheetHandle || elements.scannerListPanel;
-  if (!dragTarget || !elements.scannerListPanel) {
+  const panel = elements.scannerListPanel;
+  const handle = elements.scannerSheetHandle;
+  if (!panel) {
+    return;
+  }
+  const header = panel.querySelector(".scanner-list-header");
+  const dragTargets = [handle, header].filter(Boolean);
+  if (!dragTargets.length) {
     return;
   }
 
-  dragTarget.addEventListener("click", () => {
+  let activePointerId = null;
+  let capturedTarget = null;
+  let startedOnHandle = false;
+  let startY = 0;
+  let startOffset = 0;
+  let maxOffset = 0;
+  let currentOffset = 0;
+  let maxMoved = 0;
+  let wasExpanded = false;
+  let rafId = 0;
+  let pendingOffset = null;
+  let samples = [];
+  let suppressHandleClickUntil = 0;
+
+  const commitOffsetFrame = () => {
+    rafId = 0;
+    if (state.scannerSheetDragging && pendingOffset !== null) {
+      panel.style.setProperty("--scanner-sheet-y", `${pendingOffset}px`);
+    }
+  };
+
+  const cleanupWindowListeners = () => {
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+  };
+
+  const onPointerMove = (event) => {
+    if (!state.scannerSheetDragging || event.pointerId !== activePointerId) {
+      return;
+    }
+
+    const deltaY = event.clientY - startY;
+    maxMoved = Math.max(maxMoved, Math.abs(deltaY));
+    if (maxMoved >= 4 && event.cancelable) {
+      event.preventDefault();
+    }
+
+    currentOffset = Math.max(0, Math.min(maxOffset, startOffset + deltaY));
+    state.scannerSheetDeltaY = deltaY;
+
+    const now = performance.now();
+    samples.push([now, event.clientY]);
+    while (samples.length > 2 && now - samples[0][0] > 110) {
+      samples.shift();
+    }
+
+    pendingOffset = currentOffset;
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(commitOffsetFrame);
+    }
+  };
+
+  const finishDrag = (event, cancelled) => {
+    if (!state.scannerSheetDragging) {
+      return;
+    }
+    if (event && event.pointerId !== activePointerId) {
+      return;
+    }
+
+    cleanupWindowListeners();
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (capturedTarget && activePointerId !== null) {
+      try {
+        capturedTarget.releasePointerCapture?.(activePointerId);
+      } catch (_error) {
+        // Ignore release errors when pointer capture was already released.
+      }
+    }
+
+    const deltaY = state.scannerSheetDeltaY || (event ? event.clientY - startY : 0);
+    const movedDistance = Math.max(maxMoved, Math.abs(deltaY));
+    state.scannerSheetDragging = false;
+    state.scannerSheetDeltaY = 0;
+    activePointerId = null;
+    capturedTarget = null;
+    pendingOffset = null;
+
+    let nextExpanded = wasExpanded;
+    if (!cancelled) {
+      if (movedDistance < 8) {
+        if (startedOnHandle) {
+          nextExpanded = !wasExpanded;
+          suppressHandleClickUntil = performance.now() + 450;
+          state.scannerSheetMoved = true;
+        }
+      } else {
+        suppressHandleClickUntil = performance.now() + 450;
+        state.scannerSheetMoved = true;
+        let velocityY = 0;
+        if (samples.length >= 2) {
+          const first = samples[0];
+          const last = samples[samples.length - 1];
+          const dt = (last[0] - first[0]) / 1000;
+          if (dt > 0.008) {
+            velocityY = (last[1] - first[1]) / dt;
+          }
+        }
+        if (velocityY <= -320 && deltaY < -10) {
+          nextExpanded = true;
+        } else if (velocityY >= 320 && deltaY > 10) {
+          nextExpanded = false;
+        } else if (maxOffset > 0) {
+          const threshold = Math.min(44, maxOffset * 0.22);
+          if (!wasExpanded) {
+            nextExpanded = maxOffset - currentOffset >= threshold;
+          } else {
+            nextExpanded = currentOffset < threshold;
+          }
+        } else if (deltaY < -30) {
+          nextExpanded = true;
+        } else if (deltaY > 30) {
+          nextExpanded = false;
+        }
+      }
+    }
+
+    panel.style.setProperty("--scanner-sheet-y", `${currentOffset}px`);
+    panel.classList.remove("is-dragging");
+    void panel.offsetWidth;
+    panel.style.removeProperty("--scanner-sheet-y");
+    setScannerSheetExpanded(nextExpanded);
+  };
+
+  const onPointerUp = (event) => finishDrag(event, false);
+  const onPointerCancel = (event) => finishDrag(event, true);
+
+  handle?.addEventListener("click", () => {
+    if (performance.now() < suppressHandleClickUntil) {
+      state.scannerSheetMoved = false;
+      return;
+    }
     if (state.scannerSheetMoved) {
       state.scannerSheetMoved = false;
       return;
@@ -1026,65 +1197,47 @@ function bindScannerSheetEvents() {
     toggleScannerSheet();
   });
 
-  dragTarget.addEventListener("pointerdown", (event) => {
-    state.scannerSheetDragging = true;
-    state.scannerSheetStartY = event.clientY;
-    state.scannerSheetDeltaY = 0;
-    elements.scannerListPanel.classList.add("is-dragging");
-    dragTarget.setPointerCapture?.(event.pointerId);
-  });
+  dragTargets.forEach((dragTarget) => {
+    dragTarget.addEventListener("pointerdown", (event) => {
+      if (event.isPrimary === false || (event.pointerType === "mouse" && event.button !== 0)) {
+        return;
+      }
+      if (
+        dragTarget !== handle &&
+        event.target?.closest?.("button, input, select, textarea, a, label")
+      ) {
+        return;
+      }
 
-  dragTarget.addEventListener("pointermove", (event) => {
-    if (!state.scannerSheetDragging) {
-      return;
-    }
-
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
-    const deltaY = event.clientY - state.scannerSheetStartY;
-    const isExpanded = elements.scannerListPanel.classList.contains("expanded");
-    const dragLimit = isExpanded ? 120 : 84;
-    const previewOffset = isExpanded
-      ? Math.max(0, Math.min(deltaY, dragLimit))
-      : Math.min(0, Math.max(deltaY, -dragLimit));
-
-    state.scannerSheetDeltaY = deltaY;
-    elements.scannerListPanel.style.transform = `translate3d(0, ${previewOffset}px, 0)`;
-  });
-
-  dragTarget.addEventListener("pointerup", (event) => {
-    if (!state.scannerSheetDragging) {
-      return;
-    }
-
-    const deltaY = state.scannerSheetDeltaY || event.clientY - state.scannerSheetStartY;
-    const moved = Math.abs(deltaY) > 36;
-    state.scannerSheetDragging = false;
-    state.scannerSheetDeltaY = 0;
-    elements.scannerListPanel.classList.remove("is-dragging");
-    elements.scannerListPanel.style.transform = "";
-    dragTarget.releasePointerCapture?.(event.pointerId);
-
-    if (deltaY < -36) {
-      state.scannerSheetMoved = true;
-      setScannerSheetExpanded(true);
-    } else if (deltaY > 36) {
-      state.scannerSheetMoved = true;
-      setScannerSheetExpanded(false);
-    }
-
-    if (!moved) {
+      maxOffset = measureScannerSheetCollapsedOffset(panel);
+      wasExpanded = panel.classList.contains("expanded");
+      const fallbackOffset = wasExpanded ? 0 : maxOffset;
+      startOffset = Math.max(0, Math.min(maxOffset, getCurrentScannerSheetOffset(panel, fallbackOffset)));
+      currentOffset = startOffset;
+      startY = event.clientY;
+      maxMoved = 0;
+      activePointerId = event.pointerId;
+      startedOnHandle = dragTarget === handle;
+      samples = [[performance.now(), event.clientY]];
+      state.scannerSheetDragging = true;
+      state.scannerSheetStartY = event.clientY;
+      state.scannerSheetDeltaY = 0;
       state.scannerSheetMoved = false;
-    }
-  });
 
-  dragTarget.addEventListener("pointercancel", () => {
-    state.scannerSheetDragging = false;
-    state.scannerSheetDeltaY = 0;
-    elements.scannerListPanel.classList.remove("is-dragging");
-    elements.scannerListPanel.style.transform = "";
+      panel.classList.add("is-dragging");
+      panel.style.setProperty("--scanner-sheet-y", `${currentOffset}px`);
+
+      try {
+        dragTarget.setPointerCapture?.(event.pointerId);
+        capturedTarget = dragTarget;
+      } catch (_error) {
+        capturedTarget = null;
+      }
+
+      window.addEventListener("pointermove", onPointerMove, { passive: false });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerCancel);
+    });
   });
 }
 
@@ -1093,9 +1246,16 @@ function toggleScannerSheet() {
 }
 
 function setScannerSheetExpanded(expanded) {
-  elements.scannerListPanel?.classList.toggle("expanded", expanded);
+  if (!elements.scannerListPanel) {
+    return;
+  }
+  elements.scannerListPanel.classList.remove("is-dragging");
+  elements.scannerListPanel.style.removeProperty("--scanner-sheet-y");
+  elements.scannerListPanel.style.transform = "";
+  elements.scannerListPanel.classList.toggle("expanded", Boolean(expanded));
   if (elements.scannerSheetHandle) {
     elements.scannerSheetHandle.setAttribute("aria-label", expanded ? "스캔 목록 접기" : "스캔 목록 펼치기");
+    elements.scannerSheetHandle.setAttribute("aria-expanded", String(Boolean(expanded)));
   }
 }
 
