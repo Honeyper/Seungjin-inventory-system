@@ -2166,24 +2166,34 @@ body.lucian-mobile #mobileApp #mobileExitModal.mobile-exit-backdrop,
 
 .mobile-exit-dialog p {
   margin: 7px 0 0;
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.5;
   letter-spacing: -0.015em;
-  color: #64748b;
+  color: #334155;
   word-break: keep-all;
+}
+
+.mobile-exit-subnote {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f4f6fa;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
 }
 
 .mobile-exit-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-  margin-top: 22px;
+  grid-template-columns: 1fr;
+  margin-top: 20px;
 }
 
 .mobile-exit-actions button {
   height: 46px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
   border-radius: 14px;
   font: inherit;
@@ -2195,25 +2205,16 @@ body.lucian-mobile #mobileApp #mobileExitModal.mobile-exit-backdrop,
 }
 
 .mobile-exit-actions button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
-.mobile-exit-cancel {
-  background: #f1f5f9;
-  color: #334155;
-}
-
-.mobile-exit-cancel:hover {
-  background: #e8eef5;
-}
-
-.mobile-exit-confirm {
+.mobile-exit-stay {
   background: #082a62;
   color: #ffffff;
-  box-shadow: 0 8px 18px -10px rgba(8, 42, 98, 0.55);
+  box-shadow: 0 8px 18px -10px rgba(8, 42, 98, 0.52);
 }
 
-.mobile-exit-confirm:hover {
+.mobile-exit-stay:hover {
   background: #0b377f;
 }
 

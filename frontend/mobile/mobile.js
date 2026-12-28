@@ -344,7 +344,6 @@ const elements = {
   acceptConfirmButton: document.querySelector("#acceptConfirmButton"),
   mobileExitModal: document.querySelector("#mobileExitModal"),
   cancelMobileExitButton: document.querySelector("#cancelMobileExitButton"),
-  confirmMobileExitButton: document.querySelector("#confirmMobileExitButton"),
   scannerScreen: document.querySelector("#scannerScreen"),
   scannerCamera: document.querySelector("#scannerCamera"),
   scannerTitle: document.querySelector("#scannerTitle"),
@@ -482,11 +481,6 @@ function bindEvents() {
   elements.closeConfirmButton?.addEventListener("click", closeConfirmModal);
   elements.acceptConfirmButton?.addEventListener("click", handleConfirmShipping);
   elements.cancelMobileExitButton?.addEventListener("click", closeMobileExitConfirmModal);
-  elements.confirmMobileExitButton?.addEventListener("click", () => {
-    state.isExitingMobileApp = true;
-    closeMobileExitConfirmModal();
-    exitMobileApp();
-  });
   elements.mobileExitModal?.addEventListener("click", (event) => {
     if (event.target === elements.mobileExitModal) {
       closeMobileExitConfirmModal();
@@ -1568,6 +1562,15 @@ function openMobileExitConfirmModal() {
   if (!elements.mobileExitModal || state.isExitConfirmOpen) {
     return;
   }
+  // Persist work immediately so pressing Back a second time exits safely without losing drafts.
+  if (state.user) {
+    if (typeof saveScannedShippingRows === "function") {
+      saveScannedShippingRows();
+    }
+    if (typeof saveScannedMoveRows === "function") {
+      saveScannedMoveRows();
+    }
+  }
   state.isExitConfirmOpen = true;
   elements.mobileExitModal.hidden = false;
   document.body?.classList?.add("modal-open");
@@ -1695,6 +1698,9 @@ function handlePageVisibilityChange() {
   }
 
   state.isExitingMobileApp = false;
+  if (state.isExitConfirmOpen && typeof closeMobileExitConfirmModal === "function") {
+    closeMobileExitConfirmModal();
+  }
   if (typeof armMobileBackGuard === "function") {
     armMobileBackGuard();
   }

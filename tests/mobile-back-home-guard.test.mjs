@@ -280,29 +280,24 @@ test("하위 화면·스캐너·모달에서 연속 뒤로가기 눌러도 크�
   assert.equal(app.elements.homeScreen.classList.contains("active"), true);
   assert.equal(app.context.state.isExitConfirmOpen, false);
 
-  // 4th Back on main screen opens dedicated exit confirmation modal!
+  // 4th Back on main screen lands at base, auto-saves work, and opens dedicated exit prompt!
   assert.equal(app.pressBack(), true);
   assert.equal(app.stats().exitedPastBase, false);
   assert.equal(app.context.state.isExitConfirmOpen, true);
   assert.equal(app.elements.mobileExitModal.hidden, false);
+  assert.equal(app.stats().savedShipping, 1);
+  assert.equal(app.stats().savedMove, 1);
 
-  // Tapping 취소 closes popup and re-arms trap with real user activation
+  // Tapping 계속 사용하기 closes popup and re-arms trap with real user activation
   app.tap(() => app.context.closeMobileExitConfirmModal());
   assert.equal(app.context.state.isExitConfirmOpen, false);
   assert.equal(app.elements.mobileExitModal.hidden, true);
   assert.equal(app.history.state.seungjinMobileBackGuard, "trap");
 
-  // Next Back again shows exit popup; tapping 종료 exits cleanly
+  // Back #1 again shows exit prompt at base; Back #2 exits natively past base!
   assert.equal(app.pressBack(), true);
   assert.equal(app.context.state.isExitConfirmOpen, true);
-  app.tap(() => {
-    app.context.state.isExitingMobileApp = true;
-    app.context.closeMobileExitConfirmModal();
-    app.context.exitMobileApp();
-  });
-  assert.equal(app.stats().savedShipping, 1);
-  assert.equal(app.stats().savedMove, 1);
-  assert.equal(app.stats().closedCalls, 1);
+  assert.equal(app.pressBack(), false);
   assert.equal(app.stats().exitedPastBase, true);
 });
 
