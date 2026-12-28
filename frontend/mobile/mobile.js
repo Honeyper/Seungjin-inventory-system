@@ -342,6 +342,9 @@ const elements = {
   closeConfirmButton: document.querySelector("#closeConfirmButton"),
   cancelConfirmButton: document.querySelector("#cancelConfirmButton"),
   acceptConfirmButton: document.querySelector("#acceptConfirmButton"),
+  mobileExitModal: document.querySelector("#mobileExitModal"),
+  cancelMobileExitButton: document.querySelector("#cancelMobileExitButton"),
+  confirmMobileExitButton: document.querySelector("#confirmMobileExitButton"),
   scannerScreen: document.querySelector("#scannerScreen"),
   scannerCamera: document.querySelector("#scannerCamera"),
   scannerTitle: document.querySelector("#scannerTitle"),
@@ -478,6 +481,17 @@ function bindEvents() {
   elements.cancelConfirmButton?.addEventListener("click", closeConfirmModal);
   elements.closeConfirmButton?.addEventListener("click", closeConfirmModal);
   elements.acceptConfirmButton?.addEventListener("click", handleConfirmShipping);
+  elements.cancelMobileExitButton?.addEventListener("click", closeMobileExitConfirmModal);
+  elements.confirmMobileExitButton?.addEventListener("click", () => {
+    state.isExitingMobileApp = true;
+    closeMobileExitConfirmModal();
+    exitMobileApp();
+  });
+  elements.mobileExitModal?.addEventListener("click", (event) => {
+    if (event.target === elements.mobileExitModal) {
+      closeMobileExitConfirmModal();
+    }
+  });
   elements.mobileInventoryAuditScopeList?.addEventListener("change", handleInventoryAuditScopeChange);
   elements.mobileTransferReturnBoxList?.addEventListener("change", syncMobileTransferReturnSummary);
   bindScannerSheetEvents();
@@ -1551,23 +1565,28 @@ function exitMobileApp() {
 }
 
 function openMobileExitConfirmModal() {
-  if (!elements.confirmModal || state.isExitConfirmOpen) {
+  if (!elements.mobileExitModal || state.isExitConfirmOpen) {
     return;
   }
   state.isExitConfirmOpen = true;
-  const isHomeActive = elements.homeScreen?.classList.contains("active");
-  openCallbackConfirm({
-    eyebrow: "승진 관리프로그램",
-    icon: "ti-logout",
-    tone: "danger",
-    title: "앱 종료 확인",
-    message: "현재 작업 목록은 자동 저장됩니다. 앱을 종료하시겠습니까?",
-    subject: "승진 관리프로그램",
-    subjectLabel: "현재 화면",
-    meta: [isHomeActive ? "메인 화면" : "로그인 화면"],
-    acceptLabel: "종료",
-    onConfirm: exitMobileApp
-  });
+  elements.mobileExitModal.hidden = false;
+  document.body?.classList?.add("modal-open");
+  window.requestAnimationFrame?.(() => elements.cancelMobileExitButton?.focus?.({ preventScroll: true }));
+}
+
+function closeMobileExitConfirmModal() {
+  if (!elements.mobileExitModal && !state.isExitConfirmOpen) {
+    return;
+  }
+  const wasOpen = state.isExitConfirmOpen === true || elements.mobileExitModal?.hidden === false;
+  state.isExitConfirmOpen = false;
+  if (elements.mobileExitModal) {
+    elements.mobileExitModal.hidden = true;
+  }
+  document.body?.classList?.remove("modal-open");
+  if (wasOpen && !state.isExitingMobileApp && !state.isHandlingPopState && typeof armMobileBackGuard === "function") {
+    armMobileBackGuard();
+  }
 }
 
 function handleMobilePopState() {
@@ -1591,6 +1610,11 @@ function handleMobilePopState() {
       } else {
         openCommonDialog.close?.();
       }
+      return;
+    }
+
+    if (elements.mobileExitModal && !elements.mobileExitModal.hidden) {
+      closeMobileExitConfirmModal();
       return;
     }
 
@@ -4282,7 +4306,15 @@ function closeConfirmModal(completedShippingQuantity = null) {
 }
 
 function handleConfirmDialogKeydown(event) {
-  if (event.key !== "Escape" || elements.confirmModal?.hidden) {
+  if (event.key !== "Escape") {
+    return;
+  }
+  if (elements.mobileExitModal && !elements.mobileExitModal.hidden) {
+    event.preventDefault();
+    closeMobileExitConfirmModal();
+    return;
+  }
+  if (elements.confirmModal?.hidden) {
     return;
   }
 
