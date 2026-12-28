@@ -75,6 +75,8 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     loginScreen: { classList: makeClassList(activeScreen === "login" ? ["active"] : []) },
     scannerScreen: { hidden: true },
     confirmModal: { hidden: true },
+    mobileExitModal: { hidden: true },
+    cancelMobileExitButton: { focus() {} },
     shippingQuantityModal: { hidden: true },
     shippingBoxPickerModal: { hidden: true },
     manualShippingModal: { hidden: true },
@@ -97,6 +99,7 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     },
     document: {
       hidden: false,
+      body: { classList: makeClassList([]) },
       querySelector: () => null
     },
     state: {
@@ -177,7 +180,7 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     "hasActiveMobileUserGesture", "getMobileBaseHistoryUrl", "getCurrentMobileRouteName",
     "handleMobileUserActivationForBackGuard", "armMobileBackGuard", "pushMobileHistoryStep", "popMobileHistoryStepIf",
     "handleMobileHomeKeyGuard", "performMobileAppExitStep", "exitMobileApp",
-    "openMobileExitConfirmModal", "handleMobilePopState", "handleMobilePageShow",
+    "openMobileExitConfirmModal", "closeMobileExitConfirmModal", "handleMobilePopState", "handleMobilePageShow",
     "handlePageVisibilityChange", "handleMobilePageHide",
     "readPersistentSavedRoute", "restoreSavedRoute", "saveCurrentRoute",
     "readSavedSession", "saveSession"
@@ -241,7 +244,7 @@ test("초기 로드 시 사용자 제스처 전에는 pushState로 base 엔트�
   assert.equal(app.pressBack(), true);
   assert.equal(app.stats().exitedPastBase, false);
   assert.equal(app.context.state.isExitConfirmOpen, true);
-  assert.equal(app.stats().exitModalPayload?.title, "앱 종료 확인");
+  assert.equal(app.elements.mobileExitModal.hidden, false);
 });
 
 test("하위 화면·스캐너·모달에서 연속 뒤로가기 눌러도 크롬에 건너뛰어지지 않고 순서대로 닫힌 뒤 종료 확인 팝업을 띄운다", () => {
@@ -277,25 +280,25 @@ test("하위 화면·스캐너·모달에서 연속 뒤로가기 눌러도 크�
   assert.equal(app.elements.homeScreen.classList.contains("active"), true);
   assert.equal(app.context.state.isExitConfirmOpen, false);
 
-  // 4th Back on main screen opens exit confirmation popup!
+  // 4th Back on main screen opens dedicated exit confirmation modal!
   assert.equal(app.pressBack(), true);
   assert.equal(app.stats().exitedPastBase, false);
   assert.equal(app.context.state.isExitConfirmOpen, true);
-  assert.equal(app.stats().exitModalPayload?.acceptLabel, "종료");
+  assert.equal(app.elements.mobileExitModal.hidden, false);
 
   // Tapping 취소 closes popup and re-arms trap with real user activation
-  app.tap(() => app.context.closeConfirmModal());
+  app.tap(() => app.context.closeMobileExitConfirmModal());
   assert.equal(app.context.state.isExitConfirmOpen, false);
+  assert.equal(app.elements.mobileExitModal.hidden, true);
   assert.equal(app.history.state.seungjinMobileBackGuard, "trap");
 
   // Next Back again shows exit popup; tapping 종료 exits cleanly
   assert.equal(app.pressBack(), true);
   assert.equal(app.context.state.isExitConfirmOpen, true);
   app.tap(() => {
-    const onConfirm = app.stats().exitModalPayload.onConfirm;
     app.context.state.isExitingMobileApp = true;
-    app.context.closeConfirmModal();
-    onConfirm();
+    app.context.closeMobileExitConfirmModal();
+    app.context.exitMobileApp();
   });
   assert.equal(app.stats().savedShipping, 1);
   assert.equal(app.stats().savedMove, 1);

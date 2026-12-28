@@ -2107,6 +2107,139 @@ body.lucian-mobile #mobileApp .product-image-lightbox > section {
   animation: lucian-lightbox-in 0.36s var(--ux-spring) both;
 }
 
+/* Centered White-Mood App Exit Confirmation Dialog */
+body.lucian-mobile #mobileApp #mobileExitModal.mobile-exit-backdrop,
+#mobileExitModal.mobile-exit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 280;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: mobile-exit-fade 0.18s ease-out both;
+}
+
+#mobileExitModal[hidden] {
+  display: none !important;
+}
+
+.mobile-exit-dialog {
+  width: min(308px, 100%);
+  padding: 26px 22px 20px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.06),
+    0 24px 48px -18px rgba(15, 23, 42, 0.28);
+  text-align: center;
+  animation: mobile-exit-pop 0.34s cubic-bezier(0.32, 1.35, 0.6, 1) both;
+}
+
+.mobile-exit-icon {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: #f4f6fa;
+  color: #1e293b;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.mobile-exit-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mobile-exit-dialog h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.mobile-exit-dialog p {
+  margin: 7px 0 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+  color: #64748b;
+  word-break: keep-all;
+}
+
+.mobile-exit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-top: 22px;
+}
+
+.mobile-exit-actions button {
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), background-color 0.16s ease;
+}
+
+.mobile-exit-actions button:active {
+  transform: scale(0.96);
+}
+
+.mobile-exit-cancel {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.mobile-exit-cancel:hover {
+  background: #e8eef5;
+}
+
+.mobile-exit-confirm {
+  background: #082a62;
+  color: #ffffff;
+  box-shadow: 0 8px 18px -10px rgba(8, 42, 98, 0.55);
+}
+
+.mobile-exit-confirm:hover {
+  background: #0b377f;
+}
+
+@keyframes mobile-exit-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mobile-exit-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mobileExitModal.mobile-exit-backdrop,
+  .mobile-exit-dialog {
+    animation: none !important;
+  }
+}
+
 @keyframes lucian-lightbox-in {
   from {
     opacity: 0;
