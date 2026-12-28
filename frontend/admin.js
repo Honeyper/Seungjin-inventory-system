@@ -941,6 +941,8 @@ const state = {
   inventoryPage: 1,
   inventoryPageSize: 10,
   inventoryLoaded: false,
+  inventoryScope: "full",
+  inventoryFullHydratePromise: null,
   inventoryStateVersion: null,
   inventoryQrStatusVersion: null,
   inventoryFilters: {
@@ -6862,7 +6864,7 @@ async function refreshActiveAdminList(context, canApply) {
       && version.qrStatusVersion === state.inventoryQrStatusVersion) return true;
     const baseline = state.inventoryDashboardSnapshot;
     const response = await readAdminListRefreshSnapshot("getInventoryDashboard", {
-      ...(baseline && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:baseline.stateVersion} : {})
+      ...(baseline && state.inventoryScope !== "active" && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:baseline.stateVersion} : {})
     }, canApply);
     if (!response) return false;
     if (!Array.isArray(response.rows)) throw new Error("재고 자동 갱신 응답을 확인할 수 없습니다.");
@@ -6939,6 +6941,7 @@ function setWorkMenuExpanded(expanded) {
 }
 
 function setActiveView(view) {
+  state.activeView = view;
   pageViews.forEach((pageView) => {
     pageView.hidden = pageView.dataset.view !== view;
   });
@@ -6991,6 +6994,9 @@ function setActiveView(view) {
   if (view === "shipping") {
     if (!state.inventoryLoaded) {
       loadInventoryDashboard(false);
+    } else if (state.inventoryScope === "active" && typeof ensureFullInventoryDashboardLoaded === "function") {
+      renderShippingTable("출고 이력을 불러오는 중입니다.");
+      void ensureFullInventoryDashboardLoaded();
     } else {
       renderShippingTable();
       loadInventoryDashboard(false);
@@ -13407,6 +13413,27 @@ async function loadInventoryDashboardRequest(showLoadingToast = true) {
   try {
     const currentStateVersion = cachedResult?.stateVersion ?? state.inventoryStateVersion;
     const currentQrStatusVersion = cachedResult?.qrStatusVersion ?? state.inventoryQrStatusVersion;
+    const activeView = state.activeView || (typeof getCurrentView === "function" ? getCurrentView() : "");
+    const needsFullHistory = activeView === "shipping" || Boolean(state.showCompletedInventory);
+    const canUseActiveFastLoad = !cachedResult && !hadLoadedData && !needsFullHistory;
+
+    if (canUseActiveFastLoad) {
+      const activeResult = await requestApi("getInventoryDashboard", { inventoryScope: "active" });
+      if (mutationRevision !== (Number(state.inventoryMutationRevision) || 0)) return false;
+      activeResult.inventoryScope = activeResult.inventoryScope || "active";
+      activeResult.versionCheckedBeforeRead = activeResult.stateVersion !== null && activeResult.stateVersion !== undefined;
+      applyInventoryDashboardResult(activeResult);
+      if (activeResult.inventoryScope !== "active") {
+        writeAdminLargeCache("inventory-dashboard:v3-discard-history", activeResult);
+      } else if (typeof hydrateFullInventoryDashboardInBackground === "function") {
+        void hydrateFullInventoryDashboardInBackground(mutationRevision);
+      }
+      if (showLoadingToast) {
+        showToast("재고 정보를 불러왔습니다.");
+      }
+      return true;
+    }
+
     let checkedVersion = null;
     let checkedQrStatusVersion = null;
     if (window.SeungjinDataGateway?.canRead("getInventoryVersion")) {
@@ -13418,7 +13445,8 @@ async function loadInventoryDashboardRequest(showLoadingToast = true) {
       }
       if (checkedVersion !== null && currentStateVersion !== null && currentStateVersion !== undefined
         && Number(versionResult?.stateVersion) === Number(currentStateVersion)
-        && checkedQrStatusVersion !== null && checkedQrStatusVersion === currentQrStatusVersion) {
+        && checkedQrStatusVersion !== null && checkedQrStatusVersion === currentQrStatusVersion
+        && state.inventoryScope !== "active") {
         if (mutationRevision !== (Number(state.inventoryMutationRevision) || 0)) return false;
         if (showLoadingToast) {
           showToast("최신 재고 정보를 표시했습니다.");
@@ -13429,14 +13457,15 @@ async function loadInventoryDashboardRequest(showLoadingToast = true) {
 
     const response = await requestApi("getInventoryDashboard", {
       knownStateVersion: checkedVersion,
-      ...(state.inventoryDashboardSnapshot && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:currentStateVersion} : {})
+      ...(state.inventoryDashboardSnapshot && state.inventoryScope !== "active" && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:currentStateVersion} : {})
     });
     if (mutationRevision !== (Number(state.inventoryMutationRevision) || 0)) return false;
     const result = response.inventoryDelta
       ? window.SeungjinInventoryIncremental.merge(state.inventoryDashboardSnapshot, response) : response;
     // The pre-read version prevents a simultaneous write from making older rows appear current.
-    result.stateVersion = checkedVersion;
-    result.qrStatusVersion = checkedQrStatusVersion;
+    result.stateVersion = checkedVersion ?? result.stateVersion ?? null;
+    result.qrStatusVersion = checkedQrStatusVersion ?? result.qrStatusVersion ?? null;
+    result.inventoryScope = "full";
     result.versionCheckedBeforeRead = checkedVersion !== null;
     applyInventoryDashboardResult(result);
     writeAdminLargeCache("inventory-dashboard:v3-discard-history", result);
@@ -13502,8 +13531,49 @@ async function refreshInventoryDashboard() {
   }
 }
 
+function hydrateFullInventoryDashboardInBackground(expectedMutationRevision = Number(state.inventoryMutationRevision) || 0) {
+  if (state.inventoryFullHydratePromise) {
+    return state.inventoryFullHydratePromise;
+  }
+  const hydratePromise = (async () => {
+    try {
+      const fullResult = await requestApi("getInventoryDashboard", {
+        knownStateVersion: state.inventoryStateVersion,
+        background: true
+      });
+      if (expectedMutationRevision !== (Number(state.inventoryMutationRevision) || 0)) {
+        return false;
+      }
+      if (!Array.isArray(fullResult?.rows)) {
+        return false;
+      }
+      fullResult.inventoryScope = "full";
+      fullResult.versionCheckedBeforeRead = fullResult.stateVersion !== null && fullResult.stateVersion !== undefined;
+      applyInventoryDashboardResult(fullResult);
+      writeAdminLargeCache("inventory-dashboard:v3-discard-history", fullResult);
+      return true;
+    } catch (_error) {
+      return false;
+    }
+  })();
+  state.inventoryFullHydratePromise = hydratePromise;
+  return hydratePromise.finally(() => {
+    if (state.inventoryFullHydratePromise === hydratePromise) {
+      state.inventoryFullHydratePromise = null;
+    }
+  });
+}
+
+function ensureFullInventoryDashboardLoaded() {
+  if (state.inventoryScope !== "active") {
+    return Promise.resolve(true);
+  }
+  return hydrateFullInventoryDashboardInBackground(Number(state.inventoryMutationRevision) || 0);
+}
+
 function applyInventoryDashboardResult(result) {
   state.inventoryLoaded = true;
+  state.inventoryScope = result?.inventoryScope === "active" ? "active" : "full";
   state.inventoryDashboardSnapshot = result;
   state.inventoryStateVersion = Number(result?.stateVersion) || null;
   state.inventoryQrStatusVersion = result?.qrStatusVersion ?? null;
@@ -13516,7 +13586,9 @@ function applyInventoryDashboardResult(result) {
   renderInventoryBars(inventoryLocationBoxBars, state.inventoryLocationBoxStats, "box");
   renderInventoryBars(inventoryLocationQuantityBars, state.inventoryLocationQuantityStats, "ea");
   applyInventoryFilters();
-  renderShippingTable();
+  if (!state.activeView || state.activeView === "shipping") {
+    renderShippingTable();
+  }
   refreshOpenInventoryAttentionList();
 }
 
@@ -14547,6 +14619,9 @@ function toggleInventoryCompleted() {
   toggleInventoryCompletedButton?.setAttribute("aria-pressed", String(state.showCompletedInventory));
   state.inventoryPage = 1;
   applyInventoryFilters();
+  if (state.showCompletedInventory && state.inventoryScope === "active" && typeof ensureFullInventoryDashboardLoaded === "function") {
+    void ensureFullInventoryDashboardLoaded();
+  }
 }
 
 function toggleInventoryDiscarded() {

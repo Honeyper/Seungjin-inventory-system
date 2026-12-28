@@ -9,11 +9,16 @@ export async function readInventoryDelta(payload, version, databaseRows, build) 
       stateVersion:to,qrStatusVersion:version.qrStatusVersion};
   }
   const events = await databaseRows(`dev_sheet_outbox?state_version=gt.${from}&state_version=lte.${to}&select=state_version,action,product_id:payload->>productId,previous_product_id:payload->>previousProductId&order=state_version.asc`);
-  const supported = new Set(['createInbound','updateInbound','changeInboundProduct','splitInboundOrders','linkShippedBoxesToOrder','reassignCommonContainerShippingOrder','deleteInbound','cancelInboundBox','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct']);
+  const noOpInventoryActions = new Set(['createProduct','deleteProduct','createPurchaseOrder','updatePurchaseOrder','deletePurchaseOrder','backfillProductProductionRates']);
+  const supported = new Set(['createInbound','updateInbound','changeInboundProduct','splitInboundOrders','linkShippedBoxesToOrder','reassignCommonContainerShippingOrder','deleteInbound','cancelInboundBox','updateShippingStatus','updateInventoryBoxMove','saveShippingInspection','cancelDiscardedBoxes','classifyRemainingInventory','adjustRemainingInventory','returnTransferredInventory','returnTakenOutInventory','updateProduct','registerAdditionalProduction']);
   const versions = new Set(), ids = new Set();
   for (const event of events) {
     // Fast QR generation shares an existing stock version; its counts are read below.
     if (event.action === 'getInboundBoxQrs') continue;
+    if (noOpInventoryActions.has(event.action)) {
+      versions.add(Number(event.state_version));
+      continue;
+    }
     if (!supported.has(event.action) || !event.product_id) return null;
     versions.add(Number(event.state_version)); ids.add(String(event.product_id));
     if (event.action === 'changeInboundProduct') {
@@ -24,6 +29,15 @@ export async function readInventoryDelta(payload, version, databaseRows, build) 
   if (versions.size !== to - from || ids.size > 24) return null;
   for (let n = from + 1; n <= to; n++) if (!versions.has(n)) return null;
   const productIds = [...ids];
+  if (!productIds.length) {
+    const qrInbounds = await databaseRows('dev_inbounds?select=management_id,product_id,qr_generated_count:data->>qrGeneratedCount');
+    return {
+      ...build([], [], [], qrInbounds),
+      inventoryDelta: {fromVersion:from, productIds:[]},
+      qrInbounds: qrInbounds.map(row => ({managementId:row.management_id,productId:row.product_id,qrGeneratedCount:row.qr_generated_count})),
+      stateVersion:to, qrStatusVersion:version.qrStatusVersion
+    };
+  }
   const filter = `product_id=in.${encodeURIComponent('(' + productIds.map(id => JSON.stringify(id)).join(',') + ')')}`;
   const [records, boxes, products, qrInbounds] = await Promise.all([
     databaseRows(`dev_inventory_records?${filter}&select=record_key,management_id,product_id,storage,data`),

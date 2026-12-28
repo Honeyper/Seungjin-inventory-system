@@ -2732,7 +2732,7 @@ export function buildInventoryDashboard(records, boxes, products = [], now = new
   });
 
   const rows = records.map((source) => {
-    const row = clone(source);
+    const row = { ...source };
     const product = productsById.get(text(row.productId));
     if (product) {
       Object.assign(row, commonContainerInfo(product));
@@ -2744,9 +2744,13 @@ export function buildInventoryDashboard(records, boxes, products = [], now = new
       row.productImageUrls = stringList(product.productImageUrls, product.productImageUrl);
     }
     const relatedKey = `${text(row.managementId)}\u0000${text(row.productId)}`;
-    const all = (boxesByInbound.get(relatedKey) || []).map(box => inventoryConfirmation.withInboundConfirmation(
-      product?.productName ? { ...box, productName: row.productName } : box, row
-    ));
+    const targetProductName = product?.productName ? row.productName : "";
+    const all = (boxesByInbound.get(relatedKey) || []).map((box) => {
+      const namedBox = targetProductName && box.productName !== targetProductName
+        ? { ...box, productName: targetProductName }
+        : box;
+      return inventoryConfirmation.withInboundConfirmation(namedBox, row);
+    });
     const checkedBoxes = all.filter(box => box.lastInventoryCheckedAt && box.lastInventoryCheckedAt !== "-");
     row.lastInventoryCheckedAt = checkedBoxes.map(box => text(box.lastInventoryCheckedAt)).sort().at(-1) || row.lastInventoryCheckedAt || "";
     const active = all.filter((box) => number(box.quantity) > 0 && !/출고완료|폐기/.test(normalizeStatus(box.rawStatus || box.status)));
