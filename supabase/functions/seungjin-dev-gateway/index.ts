@@ -1245,42 +1245,126 @@ async function applyInboundAttachmentResults(items: JsonRecord[], results: JsonR
   }
 }
 
-async function syncInboundInventoryBackup(item: JsonRecord) {
-  const managementId = String(item.payload?.managementId || "").trim();
-  const canonical = item.canonical_result as JsonRecord | undefined;
-  const managementIds: string[] = item.action === "splitInboundOrders" && Array.isArray(canonical?.managementIds)
-    ? canonical.managementIds.map(String) : [managementId];
+function hasPendingDriveAttachment(item: JsonRecord) {
+  const payload = (item.payload || {}) as JsonRecord;
+  const hasFileData = (value: unknown) => Boolean(value && typeof value === "object" && String((value as JsonRecord).data || "").trim());
+  if (hasFileData(payload.invoiceFile) || hasFileData(payload.imageFile)) return true;
+  if (Array.isArray(payload.imageFiles) && payload.imageFiles.some(hasFileData)) return true;
+  if (Array.isArray(payload.defectFiles) && payload.defectFiles.some(hasFileData)) return true;
+  return false;
+}
+
+function collectCanonicalBackupTargets(item: JsonRecord) {
+  const action = String(item.action || "").trim();
+  const payload = (item.payload || {}) as JsonRecord;
+  const canonical = (item.canonical_result || {}) as JsonRecord;
+  const cleanId = (value: unknown) => {
+    const text = String(value || "").trim();
+    return text && text !== "-" ? text : "";
+  };
+  const managementIds = [...new Set([
+    payload.managementId,
+    canonical.managementId,
+    ...(Array.isArray(canonical.managementIds) ? canonical.managementIds : []),
+    ...(Array.isArray(payload.confirmedBoxes) ? payload.confirmedBoxes.map((entry) => (entry as JsonRecord)?.managementId) : []),
+    ...(Array.isArray(payload.adjustments) ? payload.adjustments.map((entry) => (entry as JsonRecord)?.managementId) : []),
+    ...(Array.isArray(payload.items) ? payload.items.map((entry) => (entry as JsonRecord)?.managementId) : [])
+  ].map(cleanId).filter(Boolean))];
   const orderIds = [...new Set([
-    canonical?.previousPurchaseOrderId, canonical?.purchaseOrderId,
-    ...(Array.isArray(canonical?.affectedPurchaseOrderIds) ? canonical.affectedPurchaseOrderIds : [])
-  ].map(id => String(id || "").trim()).filter(id => id && id !== "-"))];
-  if (!managementId || !managementIds.length) throw new Error("백업할 입고 관리 ID가 없습니다.");
+    payload.purchaseOrderId,
+    canonical.purchaseOrderId,
+    canonical.previousPurchaseOrderId,
+    (canonical.purchaseOrder as JsonRecord | undefined)?.purchaseOrderId,
+    ...(Array.isArray(canonical.affectedPurchaseOrderIds) ? canonical.affectedPurchaseOrderIds : [])
+  ].map(cleanId).filter(Boolean))];
+  const isProductAction = ["createProduct", "updateProduct", "deleteProduct", "backfillProductProductionRates"].includes(action);
+  const productIds = isProductAction
+    ? [...new Set([
+      payload.productId,
+      canonical.productId,
+      (canonical.product as JsonRecord | undefined)?.productId
+    ].map(cleanId).filter(Boolean))]
+    : [];
+  return { managementIds, orderIds, productIds };
+}
+
+function shouldUseDirectCanonicalBackup(item: JsonRecord) {
+  const action = String(item.action || "").trim();
+  const payload = (item.payload || {}) as JsonRecord;
+  const canonical = (item.canonical_result || {}) as JsonRecord;
+  if (["cancelInboundBox", "changeInboundProduct", "splitInboundOrders", "linkShippedBoxesToOrder",
+    "deletePurchaseOrder", "adjustRemainingInventory", "adjustMissingInventory"].includes(action)) {
+    return true;
+  }
+  if (action === "updateInbound" && (canonical.preservedSplitBoxes || canonical.preservedCanonicalBoxes)) {
+    return true;
+  }
+  if (action === "updatePurchaseOrder" && ["setPriority", "clearPriority"].includes(String(payload.completionAction || ""))) {
+    return true;
+  }
+  if (action === "saveShippingInspection" && !hasPendingDriveAttachment(item)) {
+    return true;
+  }
+  return false;
+}
+
+async function syncCanonicalSheetBackup(item: JsonRecord) {
+  const { managementIds, orderIds, productIds } = collectCanonicalBackupTargets(item);
+  if (!managementIds.length && !orderIds.length && !productIds.length) {
+    throw new Error("백업할 대상 ID가 없습니다.");
+  }
+  const canonical = (item.canonical_result || {}) as JsonRecord;
   const quotedIds = (ids: string[]) => encodeURIComponent(`(${ids.map(id => JSON.stringify(id)).join(",")})`);
-  const filter = `management_id=in.${quotedIds(managementIds)}`;
-  // The backup endpoint replaces everything within the supplied key.
   const includeSplitInbounds = item.action === "splitInboundOrders"
     || Boolean(canonical?.preservedSplitBoxes)
     || Boolean(canonical?.preservedCanonicalBoxes);
-  const [stockRows, boxRows, inboundRows, orderRows] = await Promise.all([
-    databaseRows(`dev_inventory_records?${filter}&select=record_key,management_id,product_id,storage,data`),
-    databaseRows(`dev_inventory_boxes?${filter}&select=box_id,management_id,product_id,storage,box_number,data`),
-    includeSplitInbounds ? databaseRows(`dev_inbounds?${filter}&select=data`) : [],
-    orderIds.length ? databaseRows(`dev_purchase_orders?purchase_order_id=in.${quotedIds(orderIds)}&select=data`) : []
+  const [stockRows, boxRows, inboundRows, orderRows, productRows] = await Promise.all([
+    managementIds.length ? databaseRows(`dev_inventory_records?management_id=in.${quotedIds(managementIds)}&select=record_key,management_id,product_id,storage,data`) : [],
+    managementIds.length ? databaseRows(`dev_inventory_boxes?management_id=in.${quotedIds(managementIds)}&select=box_id,management_id,product_id,storage,box_number,data`) : [],
+    managementIds.length && includeSplitInbounds ? databaseRows(`dev_inbounds?management_id=in.${quotedIds(managementIds)}&select=data`) : [],
+    orderIds.length ? databaseRows(`dev_purchase_orders?purchase_order_id=in.${quotedIds(orderIds)}&select=purchase_order_id,data`) : [],
+    productIds.length ? databaseRows(`dev_products?product_id=in.${quotedIds(productIds)}&select=product_id,data`) : []
   ]);
   const inboundByKey = new Map(inboundRows.map(row => {
     const data = row.data as JsonRecord;
     return [JSON.stringify([data.managementId, data.productId]), data] as const;
   }));
-  const writeRows = async (dataset: string, keys: string[], records: JsonRecord[]) => {
-    const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
-    await fetchAppsScript("applySheetBackupRows", { token, dataset, keys, records });
+  const writeBatched = async (dataset: string, keys: string[], records: JsonRecord[], scopeField: string) => {
+    for (let offset = 0; offset < keys.length; offset += 15) {
+      const batchKeys = keys.slice(offset, offset + 15);
+      const keySet = new Set(batchKeys);
+      const batchRecords = records.filter((record) => keySet.has(String(record[scopeField] || "").trim()));
+      const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
+      await fetchAppsScript("applySheetBackupRows", { token, dataset, keys: batchKeys, records: batchRecords });
+    }
   };
-  await writeRows("boxes", managementIds, mapInventoryBoxRows(boxRows));
-  await writeRows("stock", managementIds, mapInventoryRecordRows(stockRows).map(row => {
-    const inbound = inboundByKey.get(JSON.stringify([row.managementId, row.productId]));
-    return { ...row, boxTotalCount: inbound?.boxTotalCount ?? row.boxTotalCount, status: row.stockStatus };
-  }));
-  if (orderIds.length) await writeRows("orders", orderIds, orderRows.map(row => row.data as JsonRecord));
+  if (managementIds.length) {
+    await writeBatched("boxes", managementIds, mapInventoryBoxRows(boxRows), "managementId");
+    const mappedStock = mapInventoryRecordRows(stockRows).map(row => {
+      const inbound = inboundByKey.get(JSON.stringify([row.managementId, row.productId]));
+      return {
+        ...row,
+        storage: String(row.storage || row.originalStorage || "미지정").trim() || "미지정",
+        boxTotalCount: inbound?.boxTotalCount ?? row.boxTotalCount,
+        status: row.stockStatus
+      };
+    });
+    await writeBatched("stock", managementIds, mappedStock, "managementId");
+  }
+  if (orderIds.length) {
+    const mappedOrders = orderRows.map(row => ({
+      ...(row.data as JsonRecord),
+      purchaseOrderId: String((row.data as JsonRecord)?.purchaseOrderId || row.purchase_order_id || "").trim()
+    }));
+    await writeBatched("orders", orderIds, mappedOrders, "purchaseOrderId");
+  }
+  if (productIds.length) {
+    const mappedProducts = productRows.map(row => ({
+      ...(row.data as JsonRecord),
+      productId: String((row.data as JsonRecord)?.productId || row.product_id || "").trim()
+    }));
+    await writeBatched("products", productIds, mappedProducts, "productId");
+  }
 }
 
 async function runNightlySheetSync() {
@@ -1302,17 +1386,25 @@ async function runNightlySheetSync() {
     try {
       replayItems = await Promise.all(items.map((item) => hydrateSheetOutboxItem(item)));
       const [item] = replayItems;
-      if (["cancelInboundBox", "changeInboundProduct", "splitInboundOrders", "linkShippedBoxesToOrder"].includes(item.action)
-        || (item.action === "updateInbound" && (
-          (item.canonical_result as JsonRecord | undefined)?.preservedSplitBoxes
-          || (item.canonical_result as JsonRecord | undefined)?.preservedCanonicalBoxes
-        ))) {
-        await syncInboundInventoryBackup(item);
-        results = [{ id: item.id, ok: true }];
+      if (shouldUseDirectCanonicalBackup(item)) {
+        await syncCanonicalSheetBackup(item);
+        results = [{ id: item.id, ok: true, data: { canonicalSynced: true } }];
       } else {
         const token = await createSheetSyncToken("apps_script", 10 * 60 * 1000);
         const response = await fetchAppsScript("applySupabaseOutbox", { token, items: replayItems });
         results = Array.isArray(response.results) ? response.results as JsonRecord[] : [];
+        const firstResult = results.find((entry) => String(entry.id) === String(item.id));
+        if (firstResult && firstResult.ok !== true && !hasPendingDriveAttachment(item)) {
+          const targets = collectCanonicalBackupTargets(item);
+          if (targets.managementIds.length || targets.orderIds.length || targets.productIds.length) {
+            await syncCanonicalSheetBackup(item);
+            results = [{
+              id: item.id,
+              ok: true,
+              data: { canonicalFallbackSynced: true, replayError: String(firstResult.message || "") }
+            }];
+          }
+        }
       }
       const returnedIds = new Set(results.map((result) => String(result.id)));
       for (const item of items) {
