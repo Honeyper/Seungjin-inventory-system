@@ -7730,10 +7730,18 @@ async function saveShippingInspection() {
     return;
   }
   if (!clearShippingWaiting && shippingInspectionHoldStatus?.checked && !discardRequested &&
-      !window.confirm(`선택한 ${selectedBoxes.length}박스를 보류할까요? 나머지 박스는 기존 상태를 유지합니다.`)) return;
-  if (discardRequested && !window.confirm(`${row.dataset.productName} · ${selectedBoxes.map(b => b.number + "번").join(", ")} 박스의 ${formatNumber(selectedBoxes.reduce((sum,b) => sum+b.quantity,0))}개를 폐기할까요?`)) return;
-  if (releaseHold && !window.confirm("선택한 보류 박스를 해제하고 출고대기로 등록할까요?")) return;
-  if (clearShippingWaiting && !window.confirm("대기 중인 박스를 모두 보관 상태로 돌릴까요?")) return;
+      !(await (typeof requestAdminConfirm === "function"
+        ? requestAdminConfirm(`선택한 ${selectedBoxes.length}박스를 보류할까요?\n나머지 박스는 기존 상태를 유지합니다.`, { title: "보류 처리 확인", confirmText: "보류 처리" })
+        : window.confirm(`선택한 ${selectedBoxes.length}박스를 보류할까요? 나머지 박스는 기존 상태를 유지합니다.`)))) return;
+  if (discardRequested && !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(`${row.dataset.productName} · ${selectedBoxes.map(b => b.number + "번").join(", ")} 박스의 ${formatNumber(selectedBoxes.reduce((sum,b) => sum+b.quantity,0))}개를 폐기할까요?`, { title: "박스 폐기 확인", confirmText: "폐기", tone: "danger" })
+    : window.confirm(`${row.dataset.productName} · ${selectedBoxes.map(b => b.number + "번").join(", ")} 박스의 ${formatNumber(selectedBoxes.reduce((sum,b) => sum+b.quantity,0))}개를 폐기할까요?`)))) return;
+  if (releaseHold && !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm("선택한 보류 박스를 해제하고 출고대기로 등록할까요?", { title: "보류 해제 확인", confirmText: "출고대기 등록" })
+    : window.confirm("선택한 보류 박스를 해제하고 출고대기로 등록할까요?")))) return;
+  if (clearShippingWaiting && !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm("대기 중인 박스를 모두 보관 상태로 돌릴까요?", { title: "출고대기 해제 확인", confirmText: "보관으로 변경" })
+    : window.confirm("대기 중인 박스를 모두 보관 상태로 돌릴까요?")))) return;
 
   if (state.isSavingShippingInspection) {
     return;
@@ -8380,6 +8388,85 @@ function syncRemainingInventoryBoxState() {
   saveRemainingInventoryButton.disabled = state.isSavingRemainingInventory || !checkedInputs.length || Boolean(error || needsCategory || needsNote);
 }
 
+let activeAdminConfirmResolver = null;
+
+function requestAdminConfirm(message, options = {}) {
+  const modal = typeof document !== "undefined" ? document.getElementById("adminConfirmModal") : null;
+  if (!modal) {
+    return Promise.resolve(Boolean(window.confirm(message)));
+  }
+  const dialog = modal.querySelector(".admin-confirm-dialog");
+  const titleEl = document.getElementById("adminConfirmTitle");
+  const bodyEl = document.getElementById("adminConfirmMessage");
+  const closeBtn = document.getElementById("closeAdminConfirmModal");
+  const cancelBtn = document.getElementById("cancelAdminConfirmButton");
+  const acceptBtn = document.getElementById("acceptAdminConfirmButton");
+  if (!dialog || !titleEl || !bodyEl || !cancelBtn || !acceptBtn) {
+    return Promise.resolve(Boolean(window.confirm(message)));
+  }
+
+  if (typeof activeAdminConfirmResolver === "function") {
+    activeAdminConfirmResolver(false);
+    activeAdminConfirmResolver = null;
+  }
+
+  const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  titleEl.textContent = options.title || "확인";
+  bodyEl.innerHTML = "";
+  String(message || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .forEach((line) => {
+      const p = document.createElement("p");
+      p.textContent = line;
+      bodyEl.appendChild(p);
+    });
+  cancelBtn.textContent = options.cancelText || "취소";
+  acceptBtn.textContent = options.confirmText || "확인";
+  dialog.classList.toggle("is-danger", options.tone === "danger");
+  modal.hidden = false;
+
+  return new Promise((resolve) => {
+    const cleanup = (accepted) => {
+      if (activeAdminConfirmResolver !== cleanup) return;
+      activeAdminConfirmResolver = null;
+      modal.hidden = true;
+      dialog.classList.remove("is-danger");
+      acceptBtn.removeEventListener("click", onAccept);
+      cancelBtn.removeEventListener("click", onCancel);
+      closeBtn?.removeEventListener("click", onCancel);
+      modal.removeEventListener("click", onBackdropClick);
+      document.removeEventListener("keydown", onKeyDown, true);
+      if (returnFocus && document.contains(returnFocus)) {
+        returnFocus.focus();
+      }
+      resolve(Boolean(accepted));
+    };
+
+    const onAccept = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdropClick = (event) => {
+      if (event.target === modal) cleanup(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cleanup(false);
+      }
+    };
+
+    activeAdminConfirmResolver = cleanup;
+    acceptBtn.addEventListener("click", onAccept);
+    cancelBtn.addEventListener("click", onCancel);
+    closeBtn?.addEventListener("click", onCancel);
+    modal.addEventListener("click", onBackdropClick);
+    document.addEventListener("keydown", onKeyDown, true);
+    acceptBtn.focus();
+  });
+}
+
 async function saveRemainingInventory() {
   const source = state.activeRemainingInventoryRow;
   if (!source || state.isSavingRemainingInventory) {
@@ -8450,13 +8537,23 @@ async function saveRemainingInventory() {
     (sum, input) => sum + parseShippingSettlementNumber(input.dataset.quantity || ""),
     0
   );
-  if (isAudit && !window.confirm(
-    `${source.productName || "선택 제품"}의 ${formatNumber(selectedBoxes.length)}개 박스, ${formatNumber(selectedQuantity)}ea를 재고에서 정리하시겠습니까?\n처리 후 선택 박스는 출고완료(재고조정) 상태가 됩니다.`
-  )) {
+  if (isAudit && !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(
+      `${source.productName || "선택 제품"}의 ${formatNumber(selectedBoxes.length)}개 박스, ${formatNumber(selectedQuantity)}ea를 재고에서 정리하시겠습니까?\n처리 후 선택 박스는 출고완료(재고조정) 상태가 됩니다.`,
+      { title: "재고 정리 확인", confirmText: "재고 정리" }
+    )
+    : window.confirm(
+      `${source.productName || "선택 제품"}의 ${formatNumber(selectedBoxes.length)}개 박스, ${formatNumber(selectedQuantity)}ea를 재고에서 정리하시겠습니까?\n처리 후 선택 박스는 출고완료(재고조정) 상태가 됩니다.`
+    )))) {
     return;
   }
 
-  if (correction && !window.confirm(`${source.dataset.productName} · ${selectedBoxes.map(n => n+"번").join(", ")}\n${remainingInventoryBoxSummary.textContent}\n${remainingInventoryTitle.textContent}을 진행할까요?`)) return;
+  if (correction && !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(
+      `${source.dataset.productName} · ${selectedBoxes.map(n => n+"번").join(", ")}\n${remainingInventoryBoxSummary.textContent}\n${remainingInventoryTitle.textContent}을 진행할까요?`,
+      { title: `${remainingInventoryTitle.textContent} 확인`, confirmText: saveRemainingInventoryButton?.dataset?.label || "확인" }
+    )
+    : window.confirm(`${source.dataset.productName} · ${selectedBoxes.map(n => n+"번").join(", ")}\n${remainingInventoryBoxSummary.textContent}\n${remainingInventoryTitle.textContent}을 진행할까요?`)))) return;
   state.isSavingRemainingInventory = true;
   if (saveRemainingInventoryButton) {
     saveRemainingInventoryButton.disabled = true;
@@ -8535,7 +8632,9 @@ async function cancelShippingWaiting(row) {
     return;
   }
 
-  if (!window.confirm("출고 대기 등록을 취소할까요?")) {
+  if (!(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm("출고 대기 등록을 취소할까요?", { title: "출고대기 취소 확인", confirmText: "취소 처리" })
+    : window.confirm("출고 대기 등록을 취소할까요?")))) {
     return;
   }
 
@@ -8702,7 +8801,9 @@ async function saveSelectedShippingCancellation() {
     return;
   }
 
-  if (!window.confirm(`${row.dataset.productName} 출고 ${selectedBoxes.length}건을 취소하고 ${formatNumber(selectedBoxes.reduce((sum,b) => sum + b.quantity, 0))}개를 복원할까요?`)) return;
+  if (!(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(`${row.dataset.productName} 출고 ${selectedBoxes.length}건을 취소하고 ${formatNumber(selectedBoxes.reduce((sum,b) => sum + b.quantity, 0))}개를 복원할까요?`, { title: "출고 취소 확인", confirmText: "출고 취소" })
+    : window.confirm(`${row.dataset.productName} 출고 ${selectedBoxes.length}건을 취소하고 ${formatNumber(selectedBoxes.reduce((sum,b) => sum + b.quantity, 0))}개를 복원할까요?`)))) return;
   state.isSavingShippingCancel = true;
   if (saveShippingCancelButton) {
     saveShippingCancelButton.disabled = true;
@@ -13232,7 +13333,9 @@ async function togglePurchaseOrderPriority(order) {
 }
 
 async function deletePurchaseOrder(order) {
-  if (!window.confirm(`${order.shippingProductName || order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)) return;
+  if (!(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(`${order.shippingProductName || order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`, { title: "발주 삭제 확인", confirmText: "삭제", tone: "danger" })
+    : window.confirm(`${order.shippingProductName || order.productName} ${order.orderRound || "발주명 미정"} 발주를 삭제하시겠습니까?`)))) return;
   try {
     await requestApi("deletePurchaseOrder", { purchaseOrderId: order.purchaseOrderId });
     await loadPurchaseOrders();
@@ -14344,9 +14447,14 @@ async function saveInventoryAuditBulk() {
   if (state.isInventoryAuditBulkSaving || !state.inventoryAuditSelection.size) return;
   const selected = Array.from(state.inventoryAuditSelection.entries());
   const boxes = selected.flatMap(([, item]) => item.boxes);
-  if (!boxes.length || !window.confirm(
-    `선택한 ${selected.length}건의 ${boxes.length}박스 · ${formatNumber(boxes.reduce((sum, box) => sum + box.quantity, 0))} ea를 재고 정리할까요?\n재고조사 상태와 관계없이 선택한 박스를 출고완료(재고조정)로 처리합니다.`
-  )) return;
+  if (!boxes.length || !(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(
+      `선택한 ${selected.length}건의 ${boxes.length}박스 · ${formatNumber(boxes.reduce((sum, box) => sum + box.quantity, 0))} ea를 재고 정리할까요?\n재고조사 상태와 관계없이 선택한 박스를 출고완료(재고조정)로 처리합니다.`,
+      { title: "일괄 재고 정리 확인", confirmText: "재고 정리" }
+    )
+    : window.confirm(
+      `선택한 ${selected.length}건의 ${boxes.length}박스 · ${formatNumber(boxes.reduce((sum, box) => sum + box.quantity, 0))} ea를 재고 정리할까요?\n재고조사 상태와 관계없이 선택한 박스를 출고완료(재고조정)로 처리합니다.`
+    )))) return;
   state.isInventoryAuditBulkSaving = true;
   const resultLabel = document.querySelector("#inventoryAuditBulkResult");
   resultLabel.textContent = "최신 재고를 확인하고 있습니다.";
@@ -15693,7 +15801,9 @@ async function deleteActiveProduct() {
     ? `${product.productName} (${productCode})`
     : productCode;
 
-  if (!window.confirm(`${productLabel} 제품을 삭제하시겠습니까?\n삭제하면 Google Sheet에서도 같이 삭제됩니다.`)) {
+  if (!(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(`${productLabel} 제품을 삭제하시겠습니까?\n삭제하면 Google Sheet에서도 같이 삭제됩니다.`, { title: "제품 삭제 확인", confirmText: "삭제", tone: "danger" })
+    : window.confirm(`${productLabel} 제품을 삭제하시겠습니까?\n삭제하면 Google Sheet에서도 같이 삭제됩니다.`)))) {
     return;
   }
 
@@ -15739,7 +15849,10 @@ async function deleteActiveInbound(managementId = state.activeInboundMenuRecord,
     return;
   }
   const inboundLabel = inbound?.productName ? `${inbound.productName} (${managementId})` : managementId;
-  if (!window.confirm(`${inboundLabel} 입고 내역을 삭제하시겠습니까?\n재고 DB와 박스관리 DB에서도 같이 삭제됩니다.`)) return;
+  const deleteInboundConfirmed = typeof requestAdminConfirm === "function"
+    ? await requestAdminConfirm(`${inboundLabel} 입고 내역을 삭제하시겠습니까?\n재고 DB와 박스관리 DB에서도 같이 삭제됩니다.`, { title: "입고 삭제 확인", confirmText: "삭제", tone: "danger" })
+    : window.confirm(`${inboundLabel} 입고 내역을 삭제하시겠습니까?\n재고 DB와 박스관리 DB에서도 같이 삭제됩니다.`);
+  if (!deleteInboundConfirmed) return;
 
   state.isDeletingInbound = true;
   if (managementId === state.activeInboundMenuRecord) closeInboundRowActionMenu();
@@ -17487,7 +17600,9 @@ async function cancelDiscardedBoxesFromDetail(button) {
   }
 
   const boxNumbers = discardedBoxes.map((box) => `${box.number}번`).join(", ");
-  if (!window.confirm(`${boxNumbers} 박스의 폐기를 취소하고 재고로 복구할까요?`)) {
+  if (!(await (typeof requestAdminConfirm === "function"
+    ? requestAdminConfirm(`${boxNumbers} 박스의 폐기를 취소하고 재고로 복구할까요?`, { title: "폐기 취소 확인", confirmText: "재고로 복구" })
+    : window.confirm(`${boxNumbers} 박스의 폐기를 취소하고 재고로 복구할까요?`)))) {
     return;
   }
 
