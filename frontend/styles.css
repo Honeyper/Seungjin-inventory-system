@@ -5473,6 +5473,95 @@ small, em {
   opacity: 1;
 }
 
+.admin-confirm-backdrop {
+  z-index: 260;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
+}
+
+.admin-confirm-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 24px 20px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 24px 56px -20px rgba(15, 23, 42, 0.28), 0 4px 14px rgba(15, 23, 42, 0.06);
+  animation: adminConfirmEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes adminConfirmEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.admin-confirm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.admin-confirm-header h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.admin-confirm-body {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.admin-confirm-body p {
+  margin: 0;
+}
+
+.admin-confirm-body p:first-child {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.admin-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-confirm-actions .secondary-modal-action,
+.admin-confirm-actions .primary-modal-action {
+  min-width: 82px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.admin-confirm-dialog.is-danger #acceptAdminConfirmButton {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.admin-confirm-dialog.is-danger #acceptAdminConfirmButton:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
 @media (max-width: 680px) {
   .product-form.remaining-inventory-form {
     padding: 1rem;
