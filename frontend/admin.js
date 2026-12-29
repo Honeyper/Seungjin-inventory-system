@@ -8210,8 +8210,13 @@ function openRemainingInventoryModal(source, mode = "classify", selectedBoxNumbe
   remainingInventoryBoxTitle.textContent = isAdjustment ? "박스별 부족 수량" : "대상 박스";
   remainingInventoryBoxHelp.textContent = help;
   remainingInventoryNoteField.hidden = !isCorrection;
+  const noteLabel = remainingInventoryNoteField?.querySelector("span");
+  if (noteLabel) {
+    noteLabel.textContent = isAdjustment ? "처리 사유" : "처리 사유 (필수)";
+  }
   remainingInventoryNote.value = "";
-  remainingInventoryNote.required = isCorrection;
+  remainingInventoryNote.placeholder = isAdjustment ? "재고조정" : "재고 조정 사유나 확인 내용을 입력해주세요.";
+  remainingInventoryNote.required = isCorrection && !isAdjustment;
   saveRemainingInventoryButton.dataset.label = submit;
   saveRemainingInventoryButton.textContent = submit;
   remainingInventoryForm.querySelectorAll('[name="remainingInventoryCategory"]').forEach(input => input.checked = false);
@@ -8426,7 +8431,10 @@ async function saveRemainingInventory() {
     });
   }
 
-  if (correction && !remainingInventoryNote.value.trim()) {
+  const correctionNote = correction
+    ? (remainingInventoryNote?.value.trim() || (isAdjustment ? "재고조정" : ""))
+    : "";
+  if (correction && !correctionNote) {
     remainingInventoryMessage.textContent = "처리 사유를 입력하세요.";
     return;
   }
@@ -8483,7 +8491,7 @@ async function saveRemainingInventory() {
       expectedBoxQuantities: isAudit
         ? Object.fromEntries(selectedInputs.map((input) => [input.value, parseShippingSettlementNumber(input.dataset.quantity || "")]))
         : undefined,
-      note: isAudit ? "재고 정리" : correction ? remainingInventoryNote?.value.trim() || "" : "",
+      note: isAudit ? "재고 정리" : correction ? correctionNote : "",
       selectedBoxes,
       selectedBoxIds: selectedInputs.map((input) => input.dataset.boxId || "").filter(Boolean),
       protectClassifiedInventory: isAudit,
