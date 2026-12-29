@@ -927,6 +927,7 @@ const state = {
   expandedOrder: null,
   orderPhotos: new Map(),
   purchaseOrderFormMode: "create",
+  purchaseOrderRoundManuallyEdited: false,
   editingPurchaseOrderId: "",
   isSavingPurchaseOrder: false,
   filteredProducts: [],
@@ -1398,8 +1399,13 @@ const purchaseOrderShippingProduct = document.querySelector("#purchaseOrderShipp
 const purchaseOrderClient = document.querySelector("#purchaseOrderClient");
 const purchaseOrderProductId = document.querySelector("#purchaseOrderProductId");
 const purchaseOrderRound = document.querySelector("#purchaseOrderRound");
+purchaseOrderRound?.addEventListener("input", () => {
+  if (state.purchaseOrderFormMode !== "create") return;
+  state.purchaseOrderRoundManuallyEdited = Boolean(purchaseOrderRound.value.trim());
+});
 const purchaseOrderQuantity = document.querySelector("#purchaseOrderQuantity");
 purchaseOrderQuantity?.addEventListener("input", () => formatPurchaseOrderQuantityField(purchaseOrderQuantity));
+const purchaseOrderStartDateRoot = document.querySelector('[data-segmented-date="purchaseOrderStartDate"]');
 const purchaseOrderStartDate = document.querySelector("#purchaseOrderStartDate");
 const purchaseOrderEndDate = document.querySelector("#purchaseOrderEndDate");
 const purchaseOrderDeliveryType = document.querySelector("#purchaseOrderDeliveryType");
@@ -1409,9 +1415,15 @@ const purchaseOrderDailyMinimumQuantity = document.querySelector("#purchaseOrder
 purchaseOrderDeliveryType?.addEventListener("change", syncPurchaseOrderDeliveryFields);
 purchaseOrderDailyMinimumQuantity?.addEventListener("input", () => formatPurchaseOrderQuantityField(purchaseOrderDailyMinimumQuantity));
 const purchaseOrderStartDateControl = window.SeungjinSegmentedDate?.createController(
-  document.querySelector('[data-segmented-date="purchaseOrderStartDate"]'),
+  purchaseOrderStartDateRoot,
   purchaseOrderStartDate
 );
+const handlePurchaseOrderStartDateChange = () => syncAutoPurchaseOrderRound();
+purchaseOrderStartDateRoot?.addEventListener("input", handlePurchaseOrderStartDateChange);
+purchaseOrderStartDateRoot?.addEventListener("change", handlePurchaseOrderStartDateChange);
+purchaseOrderStartDateRoot?.addEventListener("paste", handlePurchaseOrderStartDateChange);
+purchaseOrderStartDate?.addEventListener("change", handlePurchaseOrderStartDateChange);
+purchaseOrderStartDate?.addEventListener("input", handlePurchaseOrderStartDateChange);
 const purchaseOrderEndDateControl = window.SeungjinSegmentedDate?.createController(
   document.querySelector('[data-segmented-date="purchaseOrderEndDate"]'),
   purchaseOrderEndDate
@@ -13128,6 +13140,83 @@ function populatePurchaseOrderProductOptions(selectedProductId = "") {
   syncPurchaseOrderProductFields();
 }
 
+function parsePurchaseOrderCodeParts(productId, clientName = "") {
+  const normalizedId = String(productId || "").trim();
+  if (!normalizedId) return { clientCode: "", productCode: "" };
+  const hyphenIndex = normalizedId.indexOf("-");
+  if (hyphenIndex > 0 && hyphenIndex < normalizedId.length - 1) {
+    return {
+      clientCode: normalizedId.slice(0, hyphenIndex).trim(),
+      productCode: normalizedId.slice(hyphenIndex + 1).trim()
+    };
+  }
+  const fallbackClient = String(clientName || "")
+    .replace(/^\(주\)\s*|^주식회사\s*/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+  return { clientCode: fallbackClient, productCode: normalizedId };
+}
+
+function formatPurchaseOrderDateCode(dateValue) {
+  const matched = String(dateValue || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return matched ? `${matched[1].slice(-2)}${matched[2]}${matched[3]}` : "";
+}
+
+function buildAutoPurchaseOrderRound({ productId = "", clientName = "", startDate = "", orders = state.purchaseOrders } = {}) {
+  const normalizedProductId = String(productId || "").trim();
+  const normalizedStartDate = String(startDate || "").trim();
+  const dateCode = formatPurchaseOrderDateCode(normalizedStartDate);
+  if (!normalizedProductId || !dateCode) return "";
+  const { clientCode, productCode } = parsePurchaseOrderCodeParts(normalizedProductId, clientName);
+  const prefix = `${[clientCode, dateCode, productCode].filter(Boolean).join("-")}-`;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const sequencePattern = new RegExp(`^${escapedPrefix}(\\d+)$`, "i");
+  let maxSequence = 0;
+  let sameGroupCount = 0;
+  for (const order of Array.isArray(orders) ? orders : []) {
+    const existingRound = String(order?.orderRound || "").trim();
+    const matched = existingRound.match(sequencePattern);
+    if (matched) {
+      const seq = Number(matched[1]);
+      if (Number.isSafeInteger(seq) && seq > maxSequence) maxSequence = seq;
+    }
+    const existingProductId = String(order?.productId || "").trim();
+    const existingStartDate = String(order?.startDate || "").trim();
+    const existingStatus = String(order?.status || "").trim();
+    if (
+      existingProductId === normalizedProductId
+      && existingStartDate === normalizedStartDate
+      && existingStatus !== "취소"
+    ) {
+      sameGroupCount += 1;
+    }
+  }
+  const nextSequence = Math.max(maxSequence, sameGroupCount) + 1;
+  return `${prefix}${String(nextSequence).padStart(2, "0")}`;
+}
+
+function syncAutoPurchaseOrderRound({ force = false } = {}) {
+  if (!purchaseOrderRound || state.purchaseOrderFormMode !== "create") return "";
+  if (!force && state.purchaseOrderRoundManuallyEdited) return purchaseOrderRound.value;
+  const product = getProductByCode(purchaseOrderProduct?.value || "");
+  const productId = product?.productCode || purchaseOrderProductId?.value?.trim() || "";
+  if (!productId) {
+    purchaseOrderRound.value = "";
+    return "";
+  }
+  const startDate = String(purchaseOrderStartDate?.value || "").trim();
+  const generated = buildAutoPurchaseOrderRound({
+    productId,
+    clientName: product?.clientName || purchaseOrderClient?.value?.trim() || "",
+    startDate,
+    orders: state.purchaseOrders
+  });
+  if (generated) {
+    purchaseOrderRound.value = generated;
+  }
+  return generated;
+}
+
 function syncPurchaseOrderProductFields(preferredVariantName = "") {
   const product = getProductByCode(purchaseOrderProduct?.value || "");
   const original = state.editingPurchaseOrderId && getPurchaseOrderById(state.editingPurchaseOrderId);
@@ -13150,6 +13239,7 @@ function syncPurchaseOrderProductFields(preferredVariantName = "") {
     ].join("");
     purchaseOrderShippingProduct.value = optionNames.includes(currentVal) ? currentVal : "";
   }
+  syncAutoPurchaseOrderRound();
 }
 
 function selectPurchaseOrderProduct(product) {
@@ -13159,13 +13249,17 @@ function selectPurchaseOrderProduct(product) {
   syncPurchaseOrderProductFields("");
   purchaseOrderFormMessage.textContent = "";
   closeInboundProductPicker();
-  window.setTimeout(() => (purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden ? purchaseOrderShippingProduct : purchaseOrderRound)?.focus(), 0);
+  const nextFocusTarget = purchaseOrderShippingProductField && !purchaseOrderShippingProductField.hidden
+    ? purchaseOrderShippingProduct
+    : (purchaseOrderRound?.value.trim() ? purchaseOrderQuantity : purchaseOrderRound);
+  window.setTimeout(() => nextFocusTarget?.focus(), 0);
 }
 
 function openPurchaseOrderModal(order = null) {
   if (!purchaseOrderModal || !purchaseOrderForm) return;
   purchaseOrderForm.reset();
   state.purchaseOrderFormMode = order ? "edit" : "create";
+  state.purchaseOrderRoundManuallyEdited = Boolean(order);
   state.editingPurchaseOrderId = order?.purchaseOrderId || "";
   purchaseOrderId.value = order?.purchaseOrderId || "";
   purchaseOrderModalTitle.textContent = order ? "발주 정보 수정" : "신규 발주 등록";
@@ -13184,6 +13278,7 @@ function openPurchaseOrderModal(order = null) {
   purchaseOrderRound.value = order?.orderRound || "";
   purchaseOrderQuantity.value = formatPurchaseOrderQuantityInput(order?.totalOrderQuantity || "");
   purchaseOrderStartDateControl?.setValue(order?.startDate || getLocalDateInputValue());
+  if (!order) syncAutoPurchaseOrderRound();
   purchaseOrderEndDateControl?.setValue(order?.endDate || "");
   purchaseOrderDeliveryType.value = order?.deliveryType === "daily" ? "daily" : order?.endDate ? "date" : "unset";
   purchaseOrderDailyMinimumQuantity.value = formatPurchaseOrderQuantityInput(order?.dailyMinimumQuantity || "");
