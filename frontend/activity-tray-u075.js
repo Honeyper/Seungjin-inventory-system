@@ -35,7 +35,7 @@
     uploadProductImage: { label: "제품 이미지 업로드", badge: "IMG", kind: "upload", color: "linear-gradient(140deg,#2F8FE0,#119C72)" },
     uploadShippingDefectPhotos: { label: "출고 불량 사진 업로드", badge: "IMG", kind: "upload", color: "linear-gradient(140deg,#FF7A45,#E5484D)" },
     getProducts: { label: "제품 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
-    getPurchaseOrders: { label: "발주 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
+    getPurchaseOrders: { label: "발주 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getTodayInbounds: { label: "입고 목록 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getInventoryDashboard: { label: "재고 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },
     getMobileInventory: { label: "재고 현황 불러오기", badge: "DATA", kind: "load", color: "linear-gradient(140deg,#3D8BFF,#2563EB)" },

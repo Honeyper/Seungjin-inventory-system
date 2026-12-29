@@ -6,7 +6,7 @@ import test from "node:test";
 const source = fs.readFileSync(new URL("../frontend/admin.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("../frontend/admin.html", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("../frontend/styles.css", import.meta.url), "utf8");
-const routes = ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"];
+const routes = ["inbound", "purchase-orders", "sales-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"];
 const workRoutes = ["production-plan", "movement-plan", "work-status", "floor-plan"];
 
 function navigation() {
@@ -17,10 +17,17 @@ function navigation() {
     setAttribute(name, value) { this[name] = value; },
     removeAttribute(name) { delete this[name]; },
   }));
+  const sideMenus = ["workSubmenu", "orderSubmenu"].map(id => {
+    const markup = html.split('id="' + id + '"')[1].split("</div>")[0];
+    const children = links.filter(link => markup.includes('data-view-link="' + link.dataset.viewLink + '"'));
+    return {
+      button: { classList: { toggle(name, value) { this[name] = value; } }, setAttribute(name, value) { this[name] = value; } },
+      submenu: { hidden: true, querySelector: () => children.find(link => link["aria-current"] === "page") }
+    };
+  });
   const listRequests = { products: 0, inbounds: 0 };
   const context = vm.createContext({
-    workMenuButton: { classList: { toggle(name, value) { this[name] = value; } }, setAttribute(name, value) { this[name] = value; } },
-    workSubmenu: { hidden: true },
+    sideMenus, workMenuButton: sideMenus[0].button, workSubmenu: sideMenus[0].submenu,
     location: { hash: "" }, pageViews: pages, viewLinks: links,
     closeRowActionMenu() {}, closeInboundRowActionMenu() {},
     document: { querySelector: () => ({ scrollTo() {} }) },
@@ -38,7 +45,7 @@ function navigation() {
   const routeStart = source.indexOf("function getCurrentView()");
   vm.runInContext(source.slice(routeStart, source.indexOf("\n}\n", routeStart) + 3), context);
   const start = source.indexOf("function setActiveView(view)");
-  const menuStart = source.indexOf("function setWorkMenuExpanded(expanded)");
+  const menuStart = source.indexOf("function setSideMenuExpanded(button, submenu, expanded)");
   vm.runInContext(source.slice(menuStart, source.indexOf("\n}\n", menuStart) + 3), context);
   vm.runInContext(source.slice(start, source.indexOf("\n}\n", start) + 3), context);
   return { context, pages, links, listRequests };
@@ -80,6 +87,33 @@ test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재
   }
 });
 
+test("발주등록은 기존 경로를 유지하고 수주현황은 ERP 연결 안내만 표시한다", () => {
+  assert.match(html, /id="orderMenuButton" type="button" aria-expanded="false" aria-controls="orderSubmenu"/);
+  assert.match(html, /href="#purchase-orders" data-view-link="purchase-orders">발주등록<\/a>/);
+  assert.match(html, /href="#sales-orders" data-view-link="sales-orders">수주현황<\/a>/);
+  assert.match(html, /id="purchaseOrderView"[^]*?<h1>발주등록<\/h1>[^]*?id="newPurchaseOrderButton"/);
+  const sales = html.split('data-view="sales-orders" hidden')[1].split('class="page-view')[0];
+  assert.match(sales, /<h1>수주현황<\/h1>[^]*?ERP 연동이 필요합니다/);
+  assert.doesNotMatch(sales, /<table|<button|purchaseOrder/);
+  const { context, pages, links, listRequests } = navigation();
+  const [work, order] = context.sideMenus;
+  for (const route of ["sales-orders", "purchase-orders", "sales-orders"]) {
+    context.location.hash = "#" + route;
+    context.setActiveView(context.getCurrentView());
+    assert.equal(order.button["aria-expanded"], "true");
+    assert.equal(order.button.classList.active, true);
+    assert.equal(order.submenu.hidden, false);
+    assert.equal(work.submenu.hidden, true);
+    assert.deepEqual(pages.filter(page => !page.hidden).map(page => page.dataset.view), [route]);
+    assert.deepEqual(links.filter(link => link["aria-current"]).map(link => link.dataset.viewLink), [route]);
+    assert.deepEqual(listRequests, { products: 0, inbounds: 0 });
+  }
+  context.setActiveView("work-status");
+  assert.equal(order.submenu.hidden, true);
+  assert.equal(order.button.classList.active, false);
+  assert.equal(work.submenu.hidden, false);
+});
+
 test("발주관리 직접 접속에서는 제품과 입고 목록을 미리 불러오지 않는다", () => {
   const { context, listRequests } = navigation();
   context.location.hash = "#purchase-orders";
@@ -93,11 +127,11 @@ test("발주관리 직접 접속에서는 제품과 입고 목록을 미리 불�
 test("부모 메뉴를 펼치거나 접어도 현재 페이지는 변경하지 않는다", () => {
   const { context, pages } = navigation();
   context.setActiveView("work-status");
-  context.setWorkMenuExpanded(false);
+  context.setSideMenuExpanded(context.workMenuButton, context.workSubmenu, false);
   assert.equal(context.workSubmenu.hidden, true);
   assert.equal(context.workMenuButton["aria-expanded"], "false");
   assert.equal(pages.find((page) => page.dataset.view === "work-status").hidden, false);
-  context.setWorkMenuExpanded(true);
+  context.setSideMenuExpanded(context.workMenuButton, context.workSubmenu, true);
   assert.equal(context.workSubmenu.hidden, false);
   assert.equal(context.workMenuButton["aria-expanded"], "true");
 });

@@ -107,6 +107,9 @@ const PRODUCTION_MACHINE_OPTIONS = {
 const PRODUCTION_STANDARD_WORK_HOURS = 8;
 const LONG_STORAGE_MONTHS = 6;
 const SYSTEM_UPDATE_HISTORY = [
+  { date:"2026-12-29", title:"발주관리 메뉴 분리", items:[
+    "기존 발주 목록과 신규 등록은 발주등록에서 이용할 수 있습니다. 수주현황은 업체별 ERP 수주 내역 전용 화면으로, 연결 전에는 연동 안내만 표시합니다."
+  ] },
   { date:"2026-12-24", title:"현장 도면에 포장대 추가", items:[
     "인쇄 · 생산 기계에서 포장대와 회전의자를 한 세트로 배치할 수 있습니다. 가로 4칸부터 2세트, 6칸부터 3세트로 늘어납니다. 기존 작업대 / 포장대도 그대로 사용할 수 있습니다."
   ] },
@@ -1314,8 +1317,10 @@ const inboundDefectReasonPanel = document.querySelector("#inboundDefectReasonPan
 const inboundDefectReasonValue = document.querySelector("#inboundDefectReasonValue");
 const inboundDefectReasonInput = document.querySelector("#inboundDefectReason");
 const viewLinks = document.querySelectorAll("[data-view-link]");
-const workMenuButton = document.querySelector("#workMenuButton");
-const workSubmenu = document.querySelector("#workSubmenu");
+const sideMenus = Array.from(document.querySelectorAll(".side-work-toggle[aria-controls]"), button => ({
+  button,
+  submenu: document.getElementById(button.getAttribute("aria-controls"))
+})).filter(menu => menu.submenu);
 const pageViews = document.querySelectorAll("[data-view]");
 const productionPlanDate = document.querySelector("#productionPlanDate");
 const productionPlanFactory = document.querySelector("#productionPlanFactory");
@@ -2315,15 +2320,17 @@ inboundPurchaseOrder?.addEventListener("change", () => {
   updateInboundSummary();
 });
 
-workMenuButton?.addEventListener("click", () => {
-  const expanded = workMenuButton.getAttribute("aria-expanded") !== "true";
-  setWorkMenuExpanded(expanded);
-  if (!expanded || !workSubmenu) return;
+sideMenus.forEach(({ button, submenu }) => {
+  button.addEventListener("click", () => {
+    const expanded = submenu.hidden;
+    setSideMenuExpanded(button, submenu, expanded);
+    if (!expanded) return;
 
-  const sidebar = workMenuButton.closest(".admin-sidebar");
-  if (!sidebar || sidebar.scrollHeight <= sidebar.clientHeight) return;
-  const hiddenHeight = workSubmenu.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().bottom;
-  if (hiddenHeight > 0) sidebar.scrollTop += Math.ceil(hiddenHeight);
+    const sidebar = button.closest(".admin-sidebar");
+    if (!sidebar || sidebar.scrollHeight <= sidebar.clientHeight) return;
+    const hiddenHeight = submenu.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().bottom;
+    if (hiddenHeight > 0) sidebar.scrollTop += Math.ceil(hiddenHeight);
+  });
 });
 
 productionPlanDate?.addEventListener("change", () => {
@@ -6962,13 +6969,12 @@ async function refreshActiveAdminList(context, canApply) {
 
 function getCurrentView() {
   const view = location.hash.replace("#", "");
-  return ["inbound", "purchase-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
+  return ["inbound", "purchase-orders", "sales-orders", "inventory", "shipping", "products", "production-plan", "movement-plan", "work-status", "floor-plan"].includes(view) ? view : "inbound";
 }
 
-function setWorkMenuExpanded(expanded) {
-  if (!workMenuButton || !workSubmenu) return;
-  workMenuButton.setAttribute("aria-expanded", String(expanded));
-  workSubmenu.hidden = !expanded;
+function setSideMenuExpanded(button, submenu, expanded) {
+  button.setAttribute("aria-expanded", String(expanded));
+  submenu.hidden = !expanded;
 }
 
 function setActiveView(view) {
@@ -6987,15 +6993,17 @@ function setActiveView(view) {
     }
   });
 
-  const isWorkView = ["production-plan", "movement-plan", "work-status", "floor-plan"].includes(view);
-  workMenuButton?.classList.toggle("active", isWorkView);
-  setWorkMenuExpanded(isWorkView);
+  sideMenus.forEach(({ button, submenu }) => {
+    const active = Boolean(submenu.querySelector('[aria-current="page"]'));
+    button.classList.toggle("active", active);
+    setSideMenuExpanded(button, submenu, active);
+  });
 
   closeRowActionMenu();
   closeInboundRowActionMenu();
   document.querySelector(".admin-main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
 
-  if (view !== "purchase-orders" && !state.initialListsRequested) {
+  if (!["purchase-orders", "sales-orders"].includes(view) && !state.initialListsRequested) {
     state.initialListsRequested = true;
     void ensureProductsLoaded();
     void loadTodayInbounds();
