@@ -5468,6 +5468,11 @@ small, em {
   margin-top: 1.25rem;
 }
 
+.remaining-inventory-note-field textarea::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
 @media (max-width: 680px) {
   .product-form.remaining-inventory-form {
     padding: 1rem;
