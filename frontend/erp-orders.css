@@ -279,13 +279,12 @@
 }
 
 .eo-table thead th {
-  padding: 0.62rem 0.55rem;
+  padding: 0.65rem 0.6rem;
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
   color: #475569;
   font-size: 0.75rem;
   font-weight: 700;
-  text-align: left;
   white-space: nowrap;
 }
 
@@ -299,9 +298,24 @@
 }
 
 .eo-table tbody td {
-  padding: 0.6rem 0.55rem;
+  padding: 0.62rem 0.6rem;
   color: #0f172a;
   vertical-align: middle;
+}
+
+.eo-table th.eo-align-center,
+.eo-table td.eo-align-center {
+  text-align: center;
+}
+
+.eo-table th.eo-align-left,
+.eo-table td.eo-align-left {
+  text-align: left;
+}
+
+.eo-table th.eo-align-right,
+.eo-table td.eo-align-right {
+  text-align: right;
 }
 
 .eo-company-badge {
@@ -335,7 +349,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.18rem;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .eo-dday-badge {
@@ -482,6 +496,7 @@
 .eo-actions {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
 }
 
