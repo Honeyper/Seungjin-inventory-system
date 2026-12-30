@@ -211,7 +211,11 @@ def load_tabular_file(path: Path) -> list:
             else:
                 rows.append({headers[i]: cells[i] if i < len(cells) else "" for i in range(len(headers))})
         return rows
-    reader = csv.DictReader(text.splitlines())
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    delimiter = "\t" if "\t" in lines[0] else ","
+    reader = csv.DictReader(lines, delimiter=delimiter)
     return list(reader)
 
 
@@ -340,7 +344,15 @@ def main():
     parser.add_argument("--file", help="Path to exported snapshot file (for kr/jangup)")
     parser.add_argument("--dry-run", action="store_true", help="Fetch and print summary without uploading")
     parser.add_argument("--save-jeonghun-keychain", action="store_true", help="Save Jeong-Hun ID/PW from stdin lines to Keychain")
+    parser.add_argument("--init-sync-token", action="store_true", help="Generate scoped sync token into Keychain and print ONLY its SHA-256 hash")
     args = parser.parse_args()
+
+    if args.init_sync_token:
+        import hashlib, secrets
+        tok = "erp_sync_" + secrets.token_hex(32)
+        keychain_set(f"local.seungjin.{args.env}.sync", "sync_token", tok)
+        print("SYNC_TOKEN_SHA256=" + hashlib.sha256(tok.encode("utf-8")).hexdigest())
+        return
 
     if args.save_jeonghun_keychain:
         lines = sys.stdin.read().splitlines()
@@ -378,7 +390,11 @@ def main():
             print("  SAMPLE:", row["externalOrderNo"], row["orderDate"], row["dueDate"], row["productName"][:30], row["orderQuantity"])
         return
 
-    token = os.environ.get("SEUNGJIN_SESSION_TOKEN") or keychain_get(f"local.seungjin.{args.env}.sync", "session_token")
+    token = (
+        os.environ.get("SEUNGJIN_SESSION_TOKEN")
+        or keychain_get(f"local.seungjin.{args.env}.sync", "sync_token")
+        or keychain_get(f"local.seungjin.{args.env}.sync", "session_token")
+    )
     if not token:
         admin_id = os.environ.get("SEUNGJIN_ADMIN_ID") or keychain_get("local.seungjin.admin.sync", "account")
         admin_pw = os.environ.get("SEUNGJIN_ADMIN_PW") or keychain_get("local.seungjin.admin.sync", "password")

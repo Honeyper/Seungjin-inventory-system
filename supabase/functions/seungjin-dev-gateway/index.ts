@@ -1527,6 +1527,32 @@ async function handleRequest(request: Request) {
     }
     return jsonResponse(request, { ok: true, data: await runNightlySheetSync() });
   }
+  if (action === "syncErpOrdersBatch") {
+    const authHeader = request.headers.get("authorization") || "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (bearer.startsWith("erp_sync_")) {
+      const tokenHash = await sha256(bearer);
+      const tokenRows = await databaseRows(
+        `seungjin_erp_sync_tokens?token_hash=eq.${encodeURIComponent(tokenHash)}&is_active=eq.true&select=token_hash,label&limit=1`
+      );
+      if (!tokenRows.length) {
+        return jsonResponse(request, { ok: false, message: "유효하지 않은 ERP 동기화 토큰입니다." }, 401);
+      }
+      const actor = String(tokenRows[0].label || "MacSync").trim();
+      void databaseRequest(
+        `seungjin_erp_sync_tokens?token_hash=eq.${encodeURIComponent(tokenHash)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ last_used_at: new Date().toISOString() })
+        }
+      ).catch(() => null);
+      return jsonResponse(request, {
+        ok: true,
+        data: await upsertErpOrdersBatch({ databaseRequest, databaseRows, payload, syncedBy: actor })
+      });
+    }
+  }
 
   const session = await readSession(request);
   if (!session) {
