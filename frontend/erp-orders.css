@@ -1,0 +1,674 @@
+/* 수주현황 (업체별 ERP 수주 통합) — White-mood cohesive styling */
+.erp-orders-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.eo-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.eo-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.eo-sync-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.eo-sync-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.eo-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid #d5dce6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.eo-refresh-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.eo-sync-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.eo-sync-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.eo-sync-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
+.eo-sync-card.is-selected {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+.eo-sync-card-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.eo-company-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.eo-company-dot.jeonghun { background: #65a30d; }
+.eo-company-dot.kr { background: #2563eb; }
+.eo-company-dot.jangup { background: #ea580c; }
+
+.eo-sync-card-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.eo-sync-card-title strong {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.eo-sync-card-title small {
+  font-size: 0.73rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eo-sync-card-count {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eo-sync-card-count span {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: #64748b;
+  margin-left: 2px;
+}
+
+.eo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.eo-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.eo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.eo-tab:hover {
+  color: #0f172a;
+}
+
+.eo-tab.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.eo-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.15rem;
+  padding: 0 0.32rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.eo-tab.is-active .eo-tab-count {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.eo-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.eo-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.eo-search-wrap i {
+  position: absolute;
+  left: 0.65rem;
+  color: #64748b;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.eo-search-wrap input {
+  width: 240px;
+  height: 2.15rem;
+  padding: 0 0.65rem 0 1.95rem;
+  border: 1px solid #d5dce6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.8rem;
+}
+
+.eo-tools select {
+  height: 2.15rem;
+  padding: 0 0.65rem;
+  border: 1px solid #d5dce6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.eo-list {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.eo-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid #edf2f7;
+  background: #f8fafc;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.eo-scroll {
+  overflow-x: auto;
+}
+
+.eo-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.8rem;
+}
+
+.eo-table thead th {
+  padding: 0.62rem 0.55rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.eo-table tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background 0.12s ease;
+}
+
+.eo-table tbody tr:hover {
+  background: #f8fafd;
+}
+
+.eo-table tbody td {
+  padding: 0.6rem 0.55rem;
+  color: #0f172a;
+  vertical-align: middle;
+}
+
+.eo-company-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem 0.52rem;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.eo-company-badge.jeonghun { background: #d9ecc1; color: #2f5212; }
+.eo-company-badge.kr { background: #c6e0f4; color: #16446b; }
+.eo-company-badge.jangup { background: #f7caaf; color: #7c2d12; }
+
+.eo-date-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #334155;
+  font-size: 0.78rem;
+}
+
+.eo-date-cell.is-empty {
+  color: #cbd5e1;
+}
+
+.eo-due-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  align-items: flex-start;
+}
+
+.eo-dday-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.eo-dday-badge.overdue { background: #fee2e2; color: #b91c1c; }
+.eo-dday-badge.soon { background: #fef3c7; color: #b45309; }
+.eo-dday-badge.normal { background: #f1f5f9; color: #475569; }
+
+.eo-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.eo-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  object-fit: cover;
+  background: #f8fafc;
+  flex: none;
+}
+
+.eo-product-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.14rem;
+}
+
+.eo-product-name {
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.eo-product-name:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.eo-product-sub {
+  font-size: 0.72rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eo-process-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.48rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.73rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eo-qty-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eo-qty-main {
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 0.83rem;
+}
+
+.eo-qty-sub {
+  margin-top: 0.12rem;
+  font-size: 0.71rem;
+  color: #64748b;
+}
+
+.eo-qty-sub .remain {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.eo-note-cell {
+  font-size: 0.75rem;
+  color: #475569;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.eo-link-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.eo-link-badge.linked {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.eo-link-badge.unlinked {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.eo-link-round {
+  display: block;
+  margin-top: 0.18rem;
+  font-size: 0.7rem;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eo-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.eo-register-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  height: 1.9rem;
+  padding: 0 0.62rem;
+  border: 1px solid #2563eb;
+  border-radius: 7px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.eo-register-btn:hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.eo-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.9rem;
+  padding: 0 0.58rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.eo-view-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.eo-empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.eo-empty strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: #334155;
+  font-size: 0.92rem;
+}
+
+/* Detail Modal */
+.eo-detail-window {
+  width: min(640px, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.eo-detail-window header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.95rem 1.15rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.eo-detail-window header h2 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.eo-detail-body {
+  padding: 1rem 1.15rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.eo-detail-hero {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  padding: 0.8rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.eo-detail-hero img {
+  width: 68px;
+  height: 68px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  flex: none;
+}
+
+.eo-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+}
+
+.eo-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.eo-detail-item dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.eo-detail-item dd {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.eo-detail-window footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.8rem 1.15rem;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+/* ERP origin banner inside purchaseOrderModal */
+.po-erp-origin-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  background: #eff6ff;
+  font-size: 0.78rem;
+  color: #1e3a8a;
+}
+
+.po-erp-origin-banner strong {
+  display: block;
+  margin-bottom: 0.18rem;
+  font-size: 0.8rem;
+  color: #1d4ed8;
+}
+
+.po-erp-origin-banner small {
+  display: block;
+  color: #3b82f6;
+  font-size: 0.73rem;
+}
+
+@media (max-width: 960px) {
+  .eo-sync-strip {
+    grid-template-columns: 1fr;
+  }
+  .eo-search-wrap input {
+    width: 190px;
+  }
+}
