@@ -1,214 +1,141 @@
-/* 수주현황 (업체별 ERP 수주 통합) — White-mood cohesive styling */
-.erp-orders-view {
+/* PC 수주현황 — 발주등록(purchase-orders.css)과 동일한 플랫 ERP 디자인 */
+#salesOrderView,
+.eo-detail-window {
+  --eo-rule: #e2e8f2;
+  --eo-muted: #566683;
+  --eo-blue: #194ee9;
+  color: #102042;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-main:has(> #salesOrderView:not([hidden])) {
+  padding-bottom: 10px;
+  background: white;
+}
+
+#salesOrderView:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  min-width: 0;
+  height: 100%;
+  gap: 0;
+}
+
+#salesOrderView > :is(.eo-bar, .page-heading) {
+  flex: none;
 }
 
 .eo-heading-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .eo-sync-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  height: 2.25rem;
-  padding: 0 0.9rem;
-  border: 1px solid #2563eb;
-  border-radius: 8px;
-  background: #2563eb;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--eo-blue);
   color: #ffffff;
-  font-size: 0.82rem;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .eo-sync-btn:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: #1441c4;
 }
 
 .eo-sync-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: wait;
 }
 
 .eo-refresh-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  height: 2.25rem;
-  padding: 0 0.8rem;
-  border: 1px solid #d5dce6;
-  border-radius: 8px;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #ccd7e8;
+  border-radius: 6px;
   background: #ffffff;
-  color: #334155;
-  font-size: 0.82rem;
+  color: #102042;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .eo-refresh-btn:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
-}
-
-.eo-sync-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
-}
-
-.eo-sync-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #ffffff;
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.eo-sync-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
-}
-
-.eo-sync-card.is-selected {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-}
-
-.eo-sync-card-left {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
-}
-
-.eo-company-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  flex: none;
-}
-
-.eo-company-dot.jeonghun { background: #65a30d; }
-.eo-company-dot.kr { background: #2563eb; }
-.eo-company-dot.jangup { background: #ea580c; }
-
-.eo-sync-card-title {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.eo-sync-card-title strong {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.eo-sync-card-title small {
-  font-size: 0.73rem;
-  color: #64748b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.eo-sync-card-count {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #0f172a;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.eo-sync-card-count span {
-  font-size: 0.74rem;
-  font-weight: 500;
-  color: #64748b;
-  margin-left: 2px;
+  border-color: #6389f1;
+  color: var(--eo-blue);
 }
 
 .eo-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
   flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #d6dfed;
 }
 
 .eo-tabs {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.22rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  background: #f8fafc;
+  gap: 0;
+  flex-wrap: wrap;
 }
 
 .eo-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  height: 2rem;
-  padding: 0 0.75rem;
+  gap: 4px;
+  height: 40px;
+  padding: 0 clamp(8px, 0.95vw, 18px);
   border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #475569;
-  font-size: 0.8rem;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .eo-tab:hover {
-  color: #0f172a;
+  color: var(--eo-blue);
 }
 
 .eo-tab.is-active {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  color: var(--eo-blue);
+  border-bottom-color: currentColor;
 }
 
 .eo-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.25rem;
-  height: 1.15rem;
-  padding: 0 0.32rem;
-  border-radius: 999px;
-  background: #e2e8f0;
-  color: #334155;
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--eo-muted);
 }
 
 .eo-tab.is-active .eo-tab-count {
-  background: #dbeafe;
-  color: #1d4ed8;
+  color: var(--eo-blue);
 }
 
 .eo-tools {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
+  margin-left: auto;
+  padding-bottom: 5px;
   flex-wrap: wrap;
 }
 
@@ -220,87 +147,82 @@
 
 .eo-search-wrap i {
   position: absolute;
-  left: 0.65rem;
-  color: #64748b;
-  font-size: 0.9rem;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--eo-muted);
   pointer-events: none;
 }
 
-.eo-search-wrap input {
-  width: 240px;
-  height: 2.15rem;
-  padding: 0 0.65rem 0 1.95rem;
-  border: 1px solid #d5dce6;
-  border-radius: 8px;
+.eo-search-wrap input,
+.eo-tools select {
+  min-width: 0;
+  height: 31px;
+  border: 1px solid #ccd7e8;
+  border-radius: 6px;
   background: #ffffff;
-  color: #0f172a;
-  font-size: 0.8rem;
+  color: inherit;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.eo-search-wrap input {
+  padding-left: 32px;
+  width: clamp(230px, 19vw, 320px);
 }
 
 .eo-tools select {
-  height: 2.15rem;
-  padding: 0 0.65rem;
-  border: 1px solid #d5dce6;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.8rem;
+  width: 138px;
 }
 
 .eo-list {
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #ffffff;
-  overflow: hidden;
-}
-
-.eo-status-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 0.9rem;
-  border-bottom: 1px solid #edf2f7;
-  background: #f8fafc;
-  font-size: 0.78rem;
-  color: #475569;
+  flex: 1;
+  flex-direction: column;
+  background: #ffffff;
+  border-top: 1px solid var(--eo-rule);
+  min-width: 0;
+  min-height: 200px;
 }
 
 .eo-scroll {
-  overflow-x: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .eo-table {
-  width: 100%;
-  min-width: 1120px;
-  border-collapse: collapse;
   table-layout: fixed;
-  font-size: 0.8rem;
+  min-width: 1110px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
-.eo-table thead th {
-  padding: 0.65rem 0.6rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
-  font-size: 0.75rem;
-  font-weight: 700;
+.eo-table :is(th, td) {
+  padding: 5px 8px;
+  height: 44px;
+  border: 0;
+  border-bottom: 1px solid var(--eo-rule);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: inherit;
+  vertical-align: middle;
+}
+
+.eo-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 34px;
+  background: #f7f9fc;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.eo-table tbody tr {
-  border-bottom: 1px solid #f1f5f9;
-  transition: background 0.12s ease;
-}
-
 .eo-table tbody tr:hover {
-  background: #f8fafd;
-}
-
-.eo-table tbody td {
-  padding: 0.62rem 0.6rem;
-  color: #0f172a;
-  vertical-align: middle;
+  background: #edf4ff;
 }
 
 .eo-table th.eo-align-center,
@@ -316,70 +238,61 @@
 .eo-table th.eo-align-right,
 .eo-table td.eo-align-right {
   text-align: right;
+  padding-right: 14px;
 }
 
-.eo-company-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.2rem 0.52rem;
-  border-radius: 6px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: #0f172a;
+.eo-company-text {
+  font-weight: 600;
+  color: #102042;
   white-space: nowrap;
 }
-
-.eo-company-badge.jeonghun { background: #d9ecc1; color: #2f5212; }
-.eo-company-badge.kr { background: #c6e0f4; color: #16446b; }
-.eo-company-badge.jangup { background: #f7caaf; color: #7c2d12; }
 
 .eo-date-cell {
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: #334155;
-  font-size: 0.78rem;
 }
 
 .eo-date-cell.is-empty {
-  color: #cbd5e1;
+  color: #9aa7bd;
 }
 
 .eo-due-wrap {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
-  gap: 0.18rem;
   align-items: center;
+  gap: 1px;
 }
 
-.eo-dday-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.42rem;
-  border-radius: 999px;
-  font-size: 0.69rem;
-  font-weight: 700;
+.eo-dday-text {
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1.25;
 }
 
-.eo-dday-badge.overdue { background: #fee2e2; color: #b91c1c; }
-.eo-dday-badge.soon { background: #fef3c7; color: #b45309; }
-.eo-dday-badge.normal { background: #f1f5f9; color: #475569; }
+.eo-dday-text.overdue {
+  color: #ba2025;
+}
+
+.eo-dday-text.soon {
+  color: #a64200;
+}
+
+.eo-dday-text.normal {
+  color: var(--eo-muted);
+}
 
 .eo-product-cell {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 10px;
   min-width: 0;
 }
 
 .eo-thumb {
-  width: 38px;
-  height: 38px;
-  border-radius: 7px;
-  border: 1px solid #e2e8f0;
-  object-fit: cover;
-  background: #f8fafc;
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  object-fit: contain;
+  background: #f3f6fa;
   flex: none;
 }
 
@@ -387,13 +300,12 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 0.14rem;
+  gap: 1px;
 }
 
 .eo-product-name {
   font-weight: 600;
-  color: #0f172a;
-  line-height: 1.3;
+  color: #102042;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -402,58 +314,47 @@
 }
 
 .eo-product-name:hover {
-  color: #2563eb;
+  color: var(--eo-blue);
   text-decoration: underline;
 }
 
 .eo-product-sub {
-  font-size: 0.72rem;
-  color: #64748b;
+  font-size: 12px;
+  color: var(--eo-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.eo-process-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.18rem 0.48rem;
-  border-radius: 6px;
-  background: #f1f5f9;
+.eo-process-text {
+  font-weight: 500;
   color: #334155;
-  font-size: 0.73rem;
-  font-weight: 600;
   white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .eo-qty-cell {
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .eo-qty-main {
-  font-weight: 700;
-  color: #0f172a;
-  font-size: 0.83rem;
+  font-weight: 600;
+  color: #102042;
 }
 
 .eo-qty-sub {
-  margin-top: 0.12rem;
-  font-size: 0.71rem;
-  color: #64748b;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--eo-muted);
 }
 
 .eo-qty-sub .remain {
-  color: #1d4ed8;
+  color: var(--eo-blue);
   font-weight: 600;
 }
 
 .eo-note-cell {
-  font-size: 0.75rem;
-  color: #475569;
+  font-size: 12px;
+  color: var(--eo-muted);
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -462,32 +363,45 @@
   cursor: pointer;
 }
 
-.eo-link-badge {
+.eo-note-cell:hover {
+  color: #102042;
+}
+
+.eo-status-dot {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.72rem;
-  font-weight: 700;
+  gap: 6px;
   white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.eo-link-badge.linked {
-  background: #dcfce7;
-  color: #15803d;
+.eo-status-dot::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
 }
 
-.eo-link-badge.unlinked {
-  background: #f1f5f9;
-  color: #64748b;
+.eo-status-dot.linked {
+  color: #078050;
+}
+
+.eo-status-dot.linked::before {
+  background: #078050;
+}
+
+.eo-status-dot.unlinked {
+  color: var(--eo-muted);
+  font-weight: 500;
 }
 
 .eo-link-round {
   display: block;
-  margin-top: 0.18rem;
-  font-size: 0.7rem;
-  color: #475569;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--eo-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -497,193 +411,193 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
+  gap: 4px;
 }
 
-.eo-register-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  height: 1.9rem;
-  padding: 0 0.62rem;
-  border: 1px solid #2563eb;
-  border-radius: 7px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.eo-register-btn:hover {
-  background: #2563eb;
-  color: #ffffff;
-}
-
+.eo-register-btn,
 .eo-view-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 1.9rem;
-  padding: 0 0.58rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.74rem;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
+.eo-register-btn {
+  color: var(--eo-blue);
+}
+
+.eo-register-btn:hover {
+  background: #eef4ff;
+}
+
+.eo-view-btn {
+  color: #334155;
+}
+
 .eo-view-btn:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  background: #eef4ff;
+  color: var(--eo-blue);
+}
+
+.eo-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 10px;
+  border-top: 1px solid var(--eo-rule);
+  font-size: 12px;
+  color: var(--eo-muted);
 }
 
 .eo-empty {
-  padding: 3rem 1rem;
-  text-align: center;
-  color: #64748b;
-  font-size: 0.85rem;
+  padding: 42px 16px !important;
+  text-align: center !important;
+  color: var(--eo-muted);
+  font-size: 13px;
 }
 
 .eo-empty strong {
   display: block;
-  margin-bottom: 0.35rem;
-  color: #334155;
-  font-size: 0.92rem;
+  margin-bottom: 4px;
+  color: #102042;
+  font-size: 14px;
 }
 
-/* Detail Modal */
+/* Detail Modal (matching .po-window) */
+#erpOrderDetailModal {
+  backdrop-filter: none;
+  background: rgba(26, 48, 101, 0.32);
+  padding: 16px;
+}
+
 .eo-detail-window {
-  width: min(640px, calc(100vw - 2rem));
-  max-height: calc(100vh - 3rem);
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
+  border-radius: 11px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  padding-inline: 18px;
+  box-shadow: 0 12px 34px #111f4840;
   overflow: hidden;
 }
 
 .eo-detail-window header {
+  flex: 0 0 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.95rem 1.15rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--eo-rule);
 }
 
 .eo-detail-window header h2 {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 18px;
   font-weight: 700;
-  color: #0f172a;
 }
 
 .eo-detail-body {
-  padding: 1rem 1.15rem;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 14px;
 }
 
 .eo-detail-hero {
   display: flex;
-  gap: 0.85rem;
+  gap: 12px;
   align-items: flex-start;
-  padding: 0.8rem;
-  border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--eo-rule);
 }
 
 .eo-detail-hero img {
-  width: 68px;
-  height: 68px;
-  border-radius: 8px;
-  object-fit: cover;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
+  width: 60px;
+  height: 60px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #f3f6fa;
   flex: none;
 }
 
 .eo-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem 0.9rem;
+  gap: 8px 16px;
+  margin: 0;
 }
 
 .eo-detail-item {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  padding-bottom: 0.45rem;
+  gap: 2px;
+  padding-bottom: 6px;
   border-bottom: 1px solid #f1f5f9;
 }
 
 .eo-detail-item dt {
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--eo-muted);
 }
 
 .eo-detail-item dd {
   margin: 0;
-  font-size: 0.82rem;
-  color: #0f172a;
+  font-size: 13px;
+  color: #102042;
   word-break: break-word;
 }
 
 .eo-detail-window footer {
+  flex: 0 0 52px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0.8rem 1.15rem;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  gap: 8px;
+  border-top: 1px solid var(--eo-rule);
 }
 
-/* ERP origin banner inside purchaseOrderModal */
+/* ERP origin note inside purchaseOrderModal */
 .po-erp-origin-banner {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.65rem;
-  margin-bottom: 0.75rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid #bfdbfe;
-  border-radius: 9px;
-  background: #eff6ff;
-  font-size: 0.78rem;
-  color: #1e3a8a;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--eo-blue, #194ee9);
+  background: #f7f9fc;
+  font-size: 12px;
+  color: #102042;
 }
 
 .po-erp-origin-banner strong {
   display: block;
-  margin-bottom: 0.18rem;
-  font-size: 0.8rem;
-  color: #1d4ed8;
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: #194ee9;
 }
 
 .po-erp-origin-banner small {
   display: block;
-  color: #3b82f6;
-  font-size: 0.73rem;
+  color: #566683;
+  font-size: 12px;
 }
 
-@media (max-width: 960px) {
-  .eo-sync-strip {
-    grid-template-columns: 1fr;
-  }
-  .eo-search-wrap input {
-    width: 190px;
+@media (min-width: 1450px) {
+  .eo-table td {
+    font-size: 14px;
   }
 }

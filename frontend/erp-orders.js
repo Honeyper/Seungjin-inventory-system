@@ -283,13 +283,13 @@
           : "";
         return `
           <tr data-eo-key="${escapeHtml(order.orderKey)}">
-            <td class="eo-align-center"><span class="eo-company-badge ${escapeHtml(order.companyCode)}">${escapeHtml(shortCo)}</span></td>
+            <td class="eo-align-center"><span class="eo-company-text">${escapeHtml(shortCo)}</span></td>
             <td class="eo-align-center eo-date-cell${order.orderDate ? "" : " is-empty"}">${escapeHtml(order.orderDate || "—")}</td>
             <td class="eo-align-center eo-date-cell${order.expectedInboundDate ? "" : " is-empty"}">${escapeHtml(order.expectedInboundDate || "—")}</td>
             <td class="eo-align-center eo-date-cell${order.dueDate ? "" : " is-empty"}">
               <div class="eo-due-wrap">
                 <span>${escapeHtml(order.dueDate || "—")}</span>
-                ${dueBadge ? `<span class="eo-dday-badge ${dueBadge.tone}">${escapeHtml(dueBadge.label)}</span>` : ""}
+                ${dueBadge ? `<span class="eo-dday-text ${dueBadge.tone}">${escapeHtml(dueBadge.label)}</span>` : ""}
               </div>
             </td>
             <td class="eo-align-left">
@@ -301,7 +301,7 @@
                 </div>
               </div>
             </td>
-            <td class="eo-align-center">${order.processName ? `<span class="eo-process-pill" title="${escapeHtml(order.processName)}">${escapeHtml(order.processName)}</span>` : '<span class="eo-date-cell is-empty">—</span>'}</td>
+            <td class="eo-align-center">${order.processName ? `<span class="eo-process-text" title="${escapeHtml(order.processName)}">${escapeHtml(order.processName)}</span>` : '<span class="eo-date-cell is-empty">—</span>'}</td>
             <td class="eo-align-right eo-qty-cell">
               <div class="eo-qty-main">${formatNum(order.orderQuantity)}개</div>
               <div class="eo-qty-sub">납품 ${formatNum(order.deliveredQuantity)} · <span class="remain">미납 ${formatNum(order.remainingQuantity)}</span></div>
@@ -309,15 +309,15 @@
             <td class="eo-align-left"><div class="eo-note-cell" data-eo-action="detail" title="${escapeHtml(order.note)}">${escapeHtml(order.note || "—")}</div></td>
             <td class="eo-align-center">
               ${isLinked
-                ? `<span class="eo-link-badge linked"><i class="ti ti-check" aria-hidden="true"></i> 발주됨</span>
+                ? `<span class="eo-status-dot linked">발주됨</span>
                    <span class="eo-link-round" title="${escapeHtml(order.linkedPurchaseOrderRound)}">${escapeHtml(order.linkedPurchaseOrderRound || order.linkedPurchaseOrderId)}</span>`
-                : `<span class="eo-link-badge unlinked">미등록</span>`}
+                : `<span class="eo-status-dot unlinked">미등록</span>`}
             </td>
             <td class="eo-align-center">
               <div class="eo-actions">
                 ${isLinked
                   ? `<button type="button" class="eo-view-btn" data-eo-action="open-po">발주 보기</button>`
-                  : `<button type="button" class="eo-register-btn" data-eo-action="register-po"><i class="ti ti-plus" aria-hidden="true"></i> 발주 등록</button>`}
+                  : `<button type="button" class="eo-register-btn" data-eo-action="register-po">발주 등록</button>`}
               </div>
             </td>
           </tr>
@@ -341,10 +341,10 @@
         <div class="eo-detail-hero">
           ${order.photoUrl ? `<img src="${escapeHtml(order.photoUrl)}" alt="" />` : ""}
           <div style="min-width:0;flex:1">
-            <div style="display:flex;align-items:center;gap:0.45rem;margin-bottom:0.35rem;flex-wrap:wrap">
-              <span class="eo-company-badge ${escapeHtml(order.companyCode)}">${escapeHtml(order.companyName)}</span>
-              ${order.processName ? `<span class="eo-process-pill">${escapeHtml(order.processName)}</span>` : ""}
-              ${order.status ? `<span class="eo-link-badge unlinked">${escapeHtml(order.status)}</span>` : ""}
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;font-size:12px;color:#566683">
+              <strong style="color:#102042">${escapeHtml(order.companyName)}</strong>
+              ${order.processName ? `<span>· ${escapeHtml(order.processName)}</span>` : ""}
+              ${order.status ? `<span>· ${escapeHtml(order.status)}</span>` : ""}
             </div>
             <div style="font-size:0.95rem;font-weight:700;color:#0f172a;line-height:1.35">${escapeHtml(order.productName || "제품명 없음")}</div>
             <div style="margin-top:0.2rem;font-size:0.78rem;color:#64748b">${escapeHtml([order.externalOrderNo, order.partName, order.productCode].filter(Boolean).join(" · "))}</div>
