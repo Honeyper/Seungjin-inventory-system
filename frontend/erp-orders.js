@@ -125,7 +125,7 @@
       loaded: false,
       loading: false,
       syncing: false,
-      companyFilter: "all",
+      selectedCompanies: new Set(),
       linkFilter: "all",
       sortBy: "due_asc",
       search: "",
@@ -133,10 +133,9 @@
     };
 
     const els = {
-      syncStrip: document.querySelector("#erpOrdersSyncStrip"),
-      tabs: document.querySelector("#erpOrdersCompanyTabs"),
+      statusTabs: document.querySelector("#erpOrdersStatusTabs"),
+      companyTabs: document.querySelector("#erpOrdersCompanyTabs"),
       search: document.querySelector("#erpOrdersSearch"),
-      linkFilter: document.querySelector("#erpOrdersLinkFilter"),
       sortBy: document.querySelector("#erpOrdersSort"),
       syncJeonghunBtn: document.querySelector("#syncJeonghunErpButton"),
       refreshBtn: document.querySelector("#refreshErpOrdersButton"),
@@ -154,26 +153,34 @@
       return state.orders.find((o) => o.orderKey === orderKey) || null;
     }
 
-    function getFilteredOrders() {
+    function matchesSearch(order) {
       const q = String(state.search || "").trim().toLowerCase();
+      if (!q) return true;
+      const hay = [
+        order.companyName,
+        order.externalOrderNo,
+        order.productCode,
+        order.productName,
+        order.partName,
+        order.processName,
+        order.note,
+        order.linkedPurchaseOrderRound
+      ].join(" ").toLowerCase();
+      return hay.includes(q);
+    }
+
+    function matchesCompany(order) {
+      if (state.selectedCompanies.size === 0) return true;
+      return state.selectedCompanies.has(order.companyCode);
+    }
+
+    function getFilteredOrders() {
       const filtered = state.orders.filter((order) => {
-        if (state.companyFilter !== "all" && order.companyCode !== state.companyFilter) return false;
+        if (!matchesCompany(order)) return false;
         const isLinked = Boolean(order.linkedPurchaseOrderId);
         if (state.linkFilter === "unlinked" && isLinked) return false;
         if (state.linkFilter === "linked" && !isLinked) return false;
-        if (q) {
-          const hay = [
-            order.companyName,
-            order.externalOrderNo,
-            order.productCode,
-            order.productName,
-            order.partName,
-            order.processName,
-            order.note,
-            order.linkedPurchaseOrderRound
-          ].join(" ").toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
+        if (!matchesSearch(order)) return false;
         return true;
       });
 
@@ -191,45 +198,52 @@
       return filtered;
     }
 
-    function renderSyncStrip() {
-      if (!els.syncStrip) return;
-      const runMap = new Map(state.syncRuns.map((r) => [r.companyCode, r]));
-      const counts = { jeonghun: 0, kr: 0, jangup: 0 };
-      for (const order of state.orders) {
-        if (counts[order.companyCode] !== undefined) counts[order.companyCode] += 1;
-      }
-      els.syncStrip.innerHTML = ["jeonghun", "kr", "jangup"].map((code) => {
-        const meta = COMPANY_META[code];
-        const run = runMap.get(code);
-        const syncedLabel = run?.syncedAt ? `최근 동기화 ${formatRelativeSyncTime(run.syncedAt)}` : "아직 동기화 전";
-        const selected = state.companyFilter === code ? " is-selected" : "";
+    function renderStatusTabs() {
+      if (!els.statusTabs) return;
+      const scoped = state.orders.filter((o) => matchesCompany(o) && matchesSearch(o));
+      const allCount = scoped.length;
+      const unlinkedCount = scoped.filter((o) => !o.linkedPurchaseOrderId).length;
+      const linkedCount = allCount - unlinkedCount;
+      const tabs = [
+        { key: "all", label: "전체", count: allCount },
+        { key: "unlinked", label: "발주 미등록", count: unlinkedCount },
+        { key: "linked", label: "발주됨", count: linkedCount }
+      ];
+      els.statusTabs.innerHTML = tabs.map((t) => {
+        const active = state.linkFilter === t.key ? " is-active" : "";
         return `
-          <button type="button" class="eo-sync-card${selected}" data-eo-company="${code}">
-            <div class="eo-sync-card-left">
-              <span class="eo-company-dot ${code}" aria-hidden="true"></span>
-              <div class="eo-sync-card-title">
-                <strong>${escapeHtml(meta.name)}</strong>
-                <small>${escapeHtml(syncedLabel)}</small>
-              </div>
-            </div>
-            <div class="eo-sync-card-count">${formatNum(counts[code])}<span>건</span></div>
+          <button type="button" class="eo-tab${active}" data-eo-link="${t.key}" aria-pressed="${state.linkFilter === t.key}">
+            <span>${escapeHtml(t.label)}</span>
+            <span class="eo-tab-count">${formatNum(t.count)}</span>
           </button>
         `;
       }).join("");
     }
 
-    function renderTabs() {
-      if (!els.tabs) return;
-      const counts = { all: state.orders.length, jeonghun: 0, kr: 0, jangup: 0 };
-      for (const order of state.orders) {
+    function renderCompanySelector() {
+      if (!els.companyTabs) return;
+      const scoped = state.orders.filter((o) => {
+        const isLinked = Boolean(o.linkedPurchaseOrderId);
+        if (state.linkFilter === "unlinked" && isLinked) return false;
+        if (state.linkFilter === "linked" && !isLinked) return false;
+        return matchesSearch(o);
+      });
+      const counts = { all: scoped.length, jeonghun: 0, kr: 0, jangup: 0 };
+      for (const order of scoped) {
         if (counts[order.companyCode] !== undefined) counts[order.companyCode] += 1;
       }
-      els.tabs.innerHTML = COMPANIES.map((c) => {
-        const active = state.companyFilter === c.code ? " is-active" : "";
+      const isAll = state.selectedCompanies.size === 0;
+      els.companyTabs.innerHTML = COMPANIES.map((c) => {
+        const active = c.code === "all" ? isAll : state.selectedCompanies.has(c.code);
+        const count = counts[c.code] || 0;
+        const zeroClass = c.code !== "all" && count === 0 ? " is-zero" : "";
+        const title = c.code === "all"
+          ? "전체 업체 보기"
+          : `${c.name} 선택/해제 (클릭으로 복수 선택, 더블클릭으로 단독 선택)`;
         return `
-          <button type="button" class="eo-tab${active}" data-eo-company="${c.code}" aria-pressed="${state.companyFilter === c.code}">
+          <button type="button" class="eo-co-btn${active ? " is-active" : ""}${zeroClass}" data-eo-company="${c.code}" aria-pressed="${active}" title="${escapeHtml(title)}">
             <span>${escapeHtml(c.shortName)}</span>
-            <span class="eo-tab-count">${formatNum(counts[c.code] || 0)}</span>
+            <span class="eo-co-count">${formatNum(count)}</span>
           </button>
         `;
       }).join("");
@@ -237,8 +251,8 @@
 
     function renderTable() {
       if (!els.tableBody) return;
-      renderSyncStrip();
-      renderTabs();
+      renderStatusTabs();
+      renderCompanySelector();
 
       if (state.loading && !state.loaded) {
         if (els.statusBar) els.statusBar.textContent = "업체별 ERP 수주현황을 불러오는 중입니다...";
@@ -458,21 +472,40 @@
     }
 
     function bindEvents() {
-      const handleCompanyClick = (event) => {
+      els.statusTabs?.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-eo-link]");
+        if (!btn) return;
+        state.linkFilter = btn.dataset.eoLink || "all";
+        renderTable();
+      });
+      els.companyTabs?.addEventListener("click", (event) => {
         const btn = event.target.closest("[data-eo-company]");
         if (!btn) return;
         const code = btn.dataset.eoCompany || "all";
-        state.companyFilter = (event.currentTarget === els.syncStrip && state.companyFilter === code) ? "all" : code;
-        renderTable();
-      };
-      els.tabs?.addEventListener("click", handleCompanyClick);
-      els.syncStrip?.addEventListener("click", handleCompanyClick);
-      els.search?.addEventListener("input", () => {
-        state.search = els.search.value;
+        if (code === "all") {
+          state.selectedCompanies.clear();
+        } else {
+          if (state.selectedCompanies.has(code)) {
+            state.selectedCompanies.delete(code);
+          } else {
+            state.selectedCompanies.add(code);
+          }
+          if (state.selectedCompanies.size === 3) {
+            state.selectedCompanies.clear();
+          }
+        }
         renderTable();
       });
-      els.linkFilter?.addEventListener("change", () => {
-        state.linkFilter = els.linkFilter.value;
+      els.companyTabs?.addEventListener("dblclick", (event) => {
+        const btn = event.target.closest("[data-eo-company]");
+        if (!btn) return;
+        const code = btn.dataset.eoCompany || "all";
+        state.selectedCompanies.clear();
+        if (code !== "all") state.selectedCompanies.add(code);
+        renderTable();
+      });
+      els.search?.addEventListener("input", () => {
+        state.search = els.search.value;
         renderTable();
       });
       els.sortBy?.addEventListener("change", () => {
