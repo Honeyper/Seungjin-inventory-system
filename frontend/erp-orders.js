@@ -248,10 +248,16 @@
 
       const rows = getFilteredOrders();
       const unlinkedCount = rows.filter((r) => !r.linkedPurchaseOrderId).length;
+      const runMap = new Map(state.syncRuns.map((r) => [r.companyCode, r]));
+      const syncSummary = ["jeonghun", "kr", "jangup"].map((code) => {
+        const label = COMPANY_META[code].shortName;
+        const run = runMap.get(code);
+        return `${label} ${run?.syncedAt ? formatRelativeSyncTime(run.syncedAt) : "미동기화"}`;
+      }).join(" · ");
       if (els.statusBar) {
         els.statusBar.innerHTML = `
           <span>표시 <strong>${formatNum(rows.length)}건</strong> · 발주 미등록 <strong>${formatNum(unlinkedCount)}건</strong></span>
-          <span>정훈(웹) · 케이알(LZXP) · 장업(FSJUMES) 통합 조회 전용</span>
+          <span>동기화: ${escapeHtml(syncSummary)}</span>
         `;
       }
 
@@ -277,16 +283,16 @@
           : "";
         return `
           <tr data-eo-key="${escapeHtml(order.orderKey)}">
-            <td><span class="eo-company-badge ${escapeHtml(order.companyCode)}">${escapeHtml(shortCo)}</span></td>
-            <td class="eo-date-cell${order.orderDate ? "" : " is-empty"}">${escapeHtml(order.orderDate || "—")}</td>
-            <td class="eo-date-cell${order.expectedInboundDate ? "" : " is-empty"}">${escapeHtml(order.expectedInboundDate || "—")}</td>
-            <td class="eo-date-cell${order.dueDate ? "" : " is-empty"}">
+            <td class="eo-align-center"><span class="eo-company-badge ${escapeHtml(order.companyCode)}">${escapeHtml(shortCo)}</span></td>
+            <td class="eo-align-center eo-date-cell${order.orderDate ? "" : " is-empty"}">${escapeHtml(order.orderDate || "—")}</td>
+            <td class="eo-align-center eo-date-cell${order.expectedInboundDate ? "" : " is-empty"}">${escapeHtml(order.expectedInboundDate || "—")}</td>
+            <td class="eo-align-center eo-date-cell${order.dueDate ? "" : " is-empty"}">
               <div class="eo-due-wrap">
                 <span>${escapeHtml(order.dueDate || "—")}</span>
                 ${dueBadge ? `<span class="eo-dday-badge ${dueBadge.tone}">${escapeHtml(dueBadge.label)}</span>` : ""}
               </div>
             </td>
-            <td>
+            <td class="eo-align-left">
               <div class="eo-product-cell">
                 ${thumbHtml}
                 <div class="eo-product-meta">
@@ -295,19 +301,19 @@
                 </div>
               </div>
             </td>
-            <td>${order.processName ? `<span class="eo-process-pill" title="${escapeHtml(order.processName)}">${escapeHtml(order.processName)}</span>` : '<span class="eo-date-cell is-empty">—</span>'}</td>
-            <td class="eo-qty-cell">
+            <td class="eo-align-center">${order.processName ? `<span class="eo-process-pill" title="${escapeHtml(order.processName)}">${escapeHtml(order.processName)}</span>` : '<span class="eo-date-cell is-empty">—</span>'}</td>
+            <td class="eo-align-right eo-qty-cell">
               <div class="eo-qty-main">${formatNum(order.orderQuantity)}개</div>
               <div class="eo-qty-sub">납품 ${formatNum(order.deliveredQuantity)} · <span class="remain">미납 ${formatNum(order.remainingQuantity)}</span></div>
             </td>
-            <td><div class="eo-note-cell" data-eo-action="detail" title="${escapeHtml(order.note)}">${escapeHtml(order.note || "—")}</div></td>
-            <td>
+            <td class="eo-align-left"><div class="eo-note-cell" data-eo-action="detail" title="${escapeHtml(order.note)}">${escapeHtml(order.note || "—")}</div></td>
+            <td class="eo-align-center">
               ${isLinked
                 ? `<span class="eo-link-badge linked"><i class="ti ti-check" aria-hidden="true"></i> 발주됨</span>
                    <span class="eo-link-round" title="${escapeHtml(order.linkedPurchaseOrderRound)}">${escapeHtml(order.linkedPurchaseOrderRound || order.linkedPurchaseOrderId)}</span>`
                 : `<span class="eo-link-badge unlinked">미등록</span>`}
             </td>
-            <td>
+            <td class="eo-align-center">
               <div class="eo-actions">
                 ${isLinked
                   ? `<button type="button" class="eo-view-btn" data-eo-action="open-po">발주 보기</button>`
@@ -411,7 +417,7 @@
         state.syncing = false;
         if (els.syncJeonghunBtn) {
           els.syncJeonghunBtn.disabled = false;
-          els.syncJeonghunBtn.innerHTML = `<i class="ti ti-refresh" aria-hidden="true"></i> 정훈 동기화`;
+          els.syncJeonghunBtn.innerHTML = `<i class="ti ti-arrows-exchange" aria-hidden="true"></i> 정훈 동기화`;
         }
         renderTable();
       }
