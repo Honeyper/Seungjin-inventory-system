@@ -48,12 +48,14 @@ def keychain_get(service: str, account: str) -> str:
 
 
 def keychain_set(service: str, account: str, secret: str) -> None:
-    subprocess.run(
+    proc = subprocess.run(
         ["/usr/bin/security", "add-generic-password", "-U", "-s", service, "-a", account, "-w", secret],
-        check=True,
         capture_output=True,
         text=True,
     )
+    if proc.returncode != 0:
+        err_msg = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(f"macOS Keychain 저장 실패 (service={service}, rc={proc.returncode}): {err_msg}")
 
 
 def strip_tags(raw: str) -> str:
@@ -363,20 +365,43 @@ def gateway_post(env: str, action: str, payload: dict, token: str = "") -> dict:
         return data.get("data", {})
 
 
+def resolve_env_token(env: str, allow_admin_login: bool = True) -> str:
+    token = (
+        os.environ.get(f"SEUNGJIN_{env.upper()}_SESSION_TOKEN")
+        or os.environ.get("SEUNGJIN_SESSION_TOKEN")
+        or keychain_get(f"local.seungjin.{env}.sync", "sync_token")
+        or keychain_get(f"local.seungjin.{env}.sync", "session_token")
+    )
+    if token or not allow_admin_login:
+        return token
+    admin_id = os.environ.get("SEUNGJIN_ADMIN_ID") or keychain_get("local.seungjin.admin.sync", "account")
+    admin_pw = os.environ.get("SEUNGJIN_ADMIN_PW") or keychain_get("local.seungjin.admin.sync", "password")
+    if not admin_id or not admin_pw:
+        return ""
+    login_res = gateway_post(env, "login", {"accountId": admin_id, "password": admin_pw})
+    return login_res.get("supabaseSessionToken", "")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sync external ERP orders (read-only) to Seungjin 수주현황")
-    parser.add_argument("--env", choices=["dev", "prod"], default="dev")
+    parser.add_argument("--env", choices=["dev", "prod", "all"], default="dev")
     parser.add_argument("--company", choices=["jeonghun", "kr", "jangup"], required=True)
     parser.add_argument("--file", help="Path to exported snapshot file (for kr/jangup)")
     parser.add_argument("--dry-run", action="store_true", help="Fetch and print summary without uploading")
+    parser.add_argument("--no-mirror", action="store_true", help="When --env dev, do not auto-mirror to prod")
     parser.add_argument("--save-jeonghun-keychain", action="store_true", help="Save Jeong-Hun ID/PW from stdin lines to Keychain")
     parser.add_argument("--init-sync-token", action="store_true", help="Generate scoped sync token into Keychain and print ONLY its SHA-256 hash")
     args = parser.parse_args()
 
     if args.init_sync_token:
+        if args.env == "all":
+            sys.exit("--init-sync-token requires --env dev or --env prod")
         import hashlib, secrets
         tok = "erp_sync_" + secrets.token_hex(32)
-        keychain_set(f"local.seungjin.{args.env}.sync", "sync_token", tok)
+        try:
+            keychain_set(f"local.seungjin.{args.env}.sync", "sync_token", tok)
+        except RuntimeError as exc:
+            sys.exit(str(exc))
         print("SYNC_TOKEN_SHA256=" + hashlib.sha256(tok.encode("utf-8")).hexdigest())
         return
 
@@ -384,8 +409,11 @@ def main():
         lines = sys.stdin.read().splitlines()
         if len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
             sys.exit("Expected 2 lines on stdin: account and password")
-        keychain_set("local.jeonghun.erp.sync", "account", lines[0].strip())
-        keychain_set("local.jeonghun.erp.sync", "password", lines[1].strip())
+        try:
+            keychain_set("local.jeonghun.erp.sync", "account", lines[0].strip())
+            keychain_set("local.jeonghun.erp.sync", "password", lines[1].strip())
+        except RuntimeError as exc:
+            sys.exit(str(exc))
         print("JEONGHUN_KEYCHAIN_SAVED=1")
         return
 
@@ -398,14 +426,22 @@ def main():
         source_mode = "mac-http"
     elif args.company == "kr":
         if not args.file:
-            default_path = Path.home() / "Library/Application Support/LZXP-Viewer/orders-snapshot.json"
-            args.file = str(default_path)
+            candidates = [
+                Path.home() / "Library/Application Support/LZXP-ReadOnly-0.2.5/orders-snapshot.json",
+                Path.home() / "Library/Application Support/LZXP-Viewer/orders-snapshot.json",
+            ]
+            chosen = next((p for p in candidates if p.exists()), candidates[0])
+            args.file = str(chosen)
         raw_rows = load_tabular_file(Path(args.file))
         orders = normalize_kr_rows(raw_rows)
         source_mode = "mac-lzxp"
     else:
         if not args.file:
-            sys.exit("Please pass --file <exported_xls_or_csv_or_json> for jangup.")
+            default_jangup = Path.home() / "Library/Application Support/JangUp-Viewer-1.0/ERP/jangup-orders.tsv"
+            if default_jangup.exists():
+                args.file = str(default_jangup)
+            else:
+                sys.exit("Please pass --file <exported_xls_or_csv_or_json> for jangup.")
         raw_rows = load_tabular_file(Path(args.file))
         orders = normalize_jangup_rows(raw_rows)
         source_mode = "mac-jangup"
@@ -416,33 +452,34 @@ def main():
             print("  SAMPLE:", row["externalOrderNo"], row["orderDate"], row["dueDate"], row["productName"][:30], row["orderQuantity"])
         return
 
-    token = (
-        os.environ.get("SEUNGJIN_SESSION_TOKEN")
-        or keychain_get(f"local.seungjin.{args.env}.sync", "sync_token")
-        or keychain_get(f"local.seungjin.{args.env}.sync", "session_token")
-    )
-    if not token:
-        admin_id = os.environ.get("SEUNGJIN_ADMIN_ID") or keychain_get("local.seungjin.admin.sync", "account")
-        admin_pw = os.environ.get("SEUNGJIN_ADMIN_PW") or keychain_get("local.seungjin.admin.sync", "password")
-        if not admin_id or not admin_pw:
-            sys.exit("Seungjin admin session token or credentials required in Keychain/env.")
-        login_res = gateway_post(args.env, "login", {"accountId": admin_id, "password": admin_pw})
-        token = login_res.get("supabaseSessionToken", "")
+    target_envs = ["dev", "prod"] if args.env == "all" else [args.env]
+    payload = {
+        "companyCode": args.company,
+        "orders": orders,
+        "replaceActive": True,
+        "sourceMode": source_mode,
+    }
+    for env_name in target_envs:
+        token = resolve_env_token(env_name, allow_admin_login=True)
         if not token:
-            sys.exit("Failed to obtain Seungjin session token.")
+            sys.exit(f"Seungjin {env_name} sync/session token required in Keychain/env.")
+        result = gateway_post(env_name, "syncErpOrdersBatch", payload, token=token)
+        print(
+            f"SYNCED_OK=1 env={env_name} company={args.company} "
+            f"fetched={result.get('fetchedCount')} deactivated={result.get('deactivatedCount')}"
+        )
 
-    result = gateway_post(
-        args.env,
-        "syncErpOrdersBatch",
-        {
-            "companyCode": args.company,
-            "orders": orders,
-            "replaceActive": True,
-            "sourceMode": source_mode,
-        },
-        token=token,
-    )
-    print(f"SYNCED_OK=1 company={args.company} fetched={result.get('fetchedCount')} deactivated={result.get('deactivatedCount')}")
+    if args.env == "dev" and not args.no_mirror:
+        prod_token = resolve_env_token("prod", allow_admin_login=False)
+        if prod_token:
+            try:
+                prod_res = gateway_post("prod", "syncErpOrdersBatch", payload, token=prod_token)
+                print(
+                    f"MIRROR_PROD_OK=1 company={args.company} "
+                    f"fetched={prod_res.get('fetchedCount')} deactivated={prod_res.get('deactivatedCount')}"
+                )
+            except Exception as exc:
+                print(f"MIRROR_PROD_ERR={exc}", file=sys.stderr)
 
 
 if __name__ == "__main__":
