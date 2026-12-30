@@ -32,6 +32,12 @@ import { createOperationalReadCache } from "./operational-read-cache.js";
 import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from "./movement-plan.js";
 import { deleteFloorPlan, listFloorPlans, readFloorPlan, saveFloorPlan } from "./floor-plan.js";
 import { readProductionPlan, saveProductionBaseline, saveProductionPlan } from "./production-plan.js";
+import {
+  linkErpOrderPurchaseOrder,
+  readErpOrders,
+  syncJeonghunErpOrders,
+  upsertErpOrdersBatch
+} from "./erp-orders.js";
 
 const operationalReads = createOperationalReadCache();
 
@@ -1574,6 +1580,43 @@ async function handleRequest(request: Request) {
       return jsonResponse(request, { ok: true, data: await saveProductionPlan({ databaseRequest, payload, userName: actor }) });
     }
     return jsonResponse(request, { ok: true, data: await saveProductionBaseline({ databaseRequest, payload, userName: actor }) });
+  }
+
+  if (
+    action === "getErpOrders"
+    || action === "syncErpOrdersBatch"
+    || action === "syncJeonghunErpOrders"
+    || action === "linkErpOrderPurchaseOrder"
+  ) {
+    if (session.user_payload.role !== "admin") {
+      return jsonResponse(request, { ok: false, message: "관리자만 수주현황을 이용할 수 있습니다." }, 403);
+    }
+    const actor = String(session.user_payload.name || "").trim() || session.user_payload.accountId;
+    if (action === "getErpOrders") {
+      return jsonResponse(request, { ok: true, data: await readErpOrders({ databaseRows, payload }) });
+    }
+    if (action === "syncErpOrdersBatch") {
+      return jsonResponse(request, {
+        ok: true,
+        data: await upsertErpOrdersBatch({ databaseRequest, databaseRows, payload, syncedBy: actor })
+      });
+    }
+    if (action === "syncJeonghunErpOrders") {
+      return jsonResponse(request, {
+        ok: true,
+        data: await syncJeonghunErpOrders({
+          databaseRequest,
+          databaseRows,
+          account: Deno.env.get("JEONGHUN_ERP_ID") || "",
+          password: Deno.env.get("JEONGHUN_ERP_PW") || "",
+          syncedBy: actor
+        })
+      });
+    }
+    return jsonResponse(request, {
+      ok: true,
+      data: await linkErpOrderPurchaseOrder({ databaseRequest, payload })
+    });
   }
 
   if (action === "listFloorPlans" || action === "getFloorPlan" || action === "saveFloorPlan" || action === "deleteFloorPlan") {

@@ -87,14 +87,16 @@ test("작업 페이지 전환 시 하나만 표시하고 부모 메뉴와 현재
   }
 });
 
-test("발주등록은 기존 경로를 유지하고 수주현황은 ERP 연결 안내만 표시한다", () => {
+test("발주등록은 기존 경로를 유지하고 수주현황은 통합 ERP 수주 테이블을 표시한다", () => {
   assert.match(html, /id="orderMenuButton" type="button" aria-expanded="false" aria-controls="orderSubmenu"/);
   assert.match(html, /href="#purchase-orders" data-view-link="purchase-orders">발주등록<\/a>/);
   assert.match(html, /href="#sales-orders" data-view-link="sales-orders">수주현황<\/a>/);
   assert.match(html, /id="purchaseOrderView"[^]*?<h1>발주등록<\/h1>[^]*?id="newPurchaseOrderButton"/);
   const sales = html.split('data-view="sales-orders" hidden')[1].split('class="page-view')[0];
-  assert.match(sales, /<h1>수주현황<\/h1>[^]*?ERP 연동이 필요합니다/);
-  assert.doesNotMatch(sales, /<table|<button|purchaseOrder/);
+  assert.match(sales, /<h1>수주현황<\/h1>/);
+  assert.match(sales, /id="erpOrdersCompanyTabs"/);
+  assert.match(sales, /id="erpOrdersTableBody"/);
+  assert.match(sales, /id="syncJeonghunErpButton"/);
   const { context, pages, links, listRequests } = navigation();
   const [work, order] = context.sideMenus;
   for (const route of ["sales-orders", "purchase-orders", "sales-orders"]) {

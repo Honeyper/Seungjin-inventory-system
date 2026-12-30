@@ -2481,7 +2481,30 @@ inboundNumberInputs.forEach(({ input }) => {
 });
 
 setCurrentInboundTimeButton?.addEventListener("click", () => {
-  setCurrentInboundTime();
+  const erpOrders = window.SeungjinErpOrders?.createController({
+  requestApi,
+  showToast,
+  getProducts: () => state.products || [],
+  ensureProductsAndOrdersLoaded: async () => {
+    await Promise.all([
+      ensureProductsLoaded(),
+      state.purchaseOrdersLoaded ? Promise.resolve() : loadPurchaseOrders()
+    ]);
+  },
+  openLinkedPurchaseOrder: async (purchaseOrderId) => {
+    if (!state.purchaseOrdersLoaded) await loadPurchaseOrders();
+    const order = getPurchaseOrderById(purchaseOrderId);
+    if (order) {
+      orderDetail.open(order);
+    } else {
+      showToast("연결된 발주를 찾을 수 없습니다. 발주관리에서 확인해주세요.", "error");
+    }
+  },
+  openPurchaseOrderFromErp: (erpOrder, matchedProduct) => {
+    openPurchaseOrderModalFromErpOrder(erpOrder, matchedProduct);
+  }
+});
+setCurrentInboundTime();
   inboundTime.focus();
 });
 
@@ -3522,6 +3545,29 @@ const movementPlan = window.SeungjinMovementPlan?.create({
     selectMovementPlanProduct = onSelect;
     openInboundProductPicker("movementPlan", { manualName });
     void ensureProductsLoaded();
+  }
+});
+const erpOrders = window.SeungjinErpOrders?.createController({
+  requestApi,
+  showToast,
+  getProducts: () => state.products || [],
+  ensureProductsAndOrdersLoaded: async () => {
+    await Promise.all([
+      ensureProductsLoaded(),
+      state.purchaseOrdersLoaded ? Promise.resolve() : loadPurchaseOrders()
+    ]);
+  },
+  openLinkedPurchaseOrder: async (purchaseOrderId) => {
+    if (!state.purchaseOrdersLoaded) await loadPurchaseOrders();
+    const order = getPurchaseOrderById(purchaseOrderId);
+    if (order) {
+      orderDetail.open(order);
+    } else {
+      showToast("연결된 발주를 찾을 수 없습니다. 발주관리에서 확인해주세요.", "error");
+    }
+  },
+  openPurchaseOrderFromErp: (erpOrder, matchedProduct) => {
+    openPurchaseOrderModalFromErpOrder(erpOrder, matchedProduct);
   }
 });
 setCurrentInboundTime();
@@ -7011,6 +7057,10 @@ function setActiveView(view) {
 
   if (view === "inventory") {
     loadInventoryDashboard(!state.inventoryLoaded);
+  }
+
+  if (view === "sales-orders" && typeof erpOrders !== "undefined") {
+    erpOrders?.activate();
   }
 
   if (view === "purchase-orders" || (["inbound", "inventory", "shipping"].includes(view) && !state.purchaseOrdersLoaded)) {
@@ -13263,8 +13313,16 @@ function selectPurchaseOrderProduct(product) {
   window.setTimeout(() => nextFocusTarget?.focus(), 0);
 }
 
-function openPurchaseOrderModal(order = null) {
+function openPurchaseOrderModal(order = null, options = {}) {
   if (!purchaseOrderModal || !purchaseOrderForm) return;
+  if (!options.preserveErpOrigin) {
+    state.pendingErpOrderLink = null;
+    const banner = document.querySelector("#poErpOriginBanner");
+    if (banner) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+  }
   purchaseOrderForm.reset();
   state.purchaseOrderFormMode = order ? "edit" : "create";
   state.purchaseOrderRoundManuallyEdited = Boolean(order);
@@ -13301,9 +13359,68 @@ function openPurchaseOrderModal(order = null) {
   window.setTimeout(() => (isProductLocked ? purchaseOrderRound : purchaseOrderProductName).focus(), 0);
 }
 
+function openPurchaseOrderModalFromErpOrder(erpOrder, matchedProduct = null) {
+  if (!erpOrder) return;
+  state.pendingErpOrderLink = erpOrder;
+  openPurchaseOrderModal(null, { preserveErpOrigin: true });
+
+  const banner = document.querySelector("#poErpOriginBanner");
+  if (banner) {
+    const metaLine = [
+      erpOrder.companyName,
+      erpOrder.externalOrderNo,
+      erpOrder.processName ? `공정 ${erpOrder.processName}` : "",
+      erpOrder.remainingQuantity ? `미납 ${formatNumber(erpOrder.remainingQuantity)}개` : ""
+    ].filter(Boolean).join(" · ");
+    const matchHint = matchedProduct
+      ? `제품 자동 매칭됨: ${matchedProduct.productName} (${matchedProduct.productCode})`
+      : "일치하는 등록 제품을 찾지 못했습니다. 위 ‘제품 선택’에서 등록 제품을 골라주세요.";
+    banner.innerHTML = `
+      <div>
+        <strong>ERP 수주에서 발주 등록 (${escapeHtml(metaLine)})</strong>
+        <div>${escapeHtml(erpOrder.productName || "")}${erpOrder.partName ? ` · ${escapeHtml(erpOrder.partName)}` : ""}</div>
+        <small>${escapeHtml(matchHint)}</small>
+      </div>
+    `;
+    banner.hidden = false;
+  }
+
+  const startDate = erpOrder.orderDate || getLocalDateInputValue();
+  purchaseOrderStartDateControl?.setValue(startDate);
+  const qty = Number(erpOrder.remainingQuantity) > 0
+    ? Number(erpOrder.remainingQuantity)
+    : Number(erpOrder.orderQuantity) || 0;
+  if (qty > 0) {
+    purchaseOrderQuantity.value = formatPurchaseOrderQuantityInput(qty);
+  }
+  if (erpOrder.dueDate) {
+    purchaseOrderDeliveryType.value = "date";
+    purchaseOrderEndDateControl?.setValue(erpOrder.dueDate);
+    syncPurchaseOrderDeliveryFields();
+  }
+  const noteParts = [
+    erpOrder.externalOrderNo ? `[${erpOrder.companyName} ${erpOrder.externalOrderNo}]` : `[${erpOrder.companyName}]`,
+    erpOrder.processName ? `공정:${erpOrder.processName}` : "",
+    erpOrder.note || ""
+  ].filter(Boolean);
+  purchaseOrderNote.value = noteParts.join(" ");
+
+  if (matchedProduct && purchaseOrderProduct) {
+    purchaseOrderProduct.value = matchedProduct.productCode || "";
+    syncPurchaseOrderProductFields("");
+    syncAutoPurchaseOrderRound({ force: true });
+  }
+}
+
 function closePurchaseOrderModal(saved = false) {
   if (!purchaseOrderModal || (state.isSavingPurchaseOrder && !saved)) return;
   purchaseOrderModal.hidden = true;
+  state.pendingErpOrderLink = null;
+  const banner = document.querySelector("#poErpOriginBanner");
+  if (banner) {
+    banner.hidden = true;
+    banner.innerHTML = "";
+  }
   purchaseOrderProductSearchButton.disabled = false;
   purchaseOrderProductName.removeAttribute("aria-disabled");
   if (purchaseOrderShippingProduct) purchaseOrderShippingProduct.disabled = false;
@@ -13383,11 +13500,19 @@ async function savePurchaseOrder() {
     const result = await requestApi(action, {...payload,returnSavedRecord:true});
     saved = true;
     if (action === "createPurchaseOrder" && result?.savedRecord?.purchaseOrderId) {
+      const pendingErpKey = state.pendingErpOrderLink?.orderKey || "";
       state.purchaseOrderMutationRevision = (state.purchaseOrderMutationRevision || 0) + 1;
       state.purchaseOrders = [result.savedRecord,...state.purchaseOrders.filter(row=>row.purchaseOrderId !== result.savedRecord.purchaseOrderId)];
       state.purchaseOrdersLoaded = true;
       applyPurchaseOrderFilters();
       populateInboundPurchaseOrders(inboundProductId?.value.trim());
+      if (pendingErpKey) {
+        void erpOrders?.markOrderLinked(
+          pendingErpKey,
+          result.savedRecord.purchaseOrderId,
+          result.savedRecord.orderRound || payload.orderRound || ""
+        );
+      }
       const active = state.purchaseOrdersLoadPromise;
       Promise.resolve(active).catch(()=>null).then(()=>loadPurchaseOrders()).catch(()=>null);
     } else await loadPurchaseOrders();

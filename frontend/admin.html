@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="./icons.css?v=20261016-thin-r116-star-truck-v1" />
     <link rel="icon" type="image/svg+xml" href="./assets/seungjin-symbol.svg?v=20261016-blue-r117" />
     <link rel="stylesheet" href="./purchase-orders.css?v=20261218-1-heading-1-shared-receipt" />
+    <link rel="stylesheet" href="./erp-orders.css?v=20261230-eo-v1" />
     <link rel="stylesheet" href="./production-plan-ux.css?v=20261224-pp-v6-option-a-chain" />
     <link rel="stylesheet" href="./shipping-workflow.css?v=20261217-5-heading-1-photo-inventory-list-fit" />
   </head>
@@ -1100,17 +1101,79 @@
           </section>
         </div>
 
-        <div class="page-view" id="salesOrderView" data-view="sales-orders" hidden>
+        <div class="page-view erp-orders-view" id="salesOrderView" data-view="sales-orders" hidden>
           <section class="page-heading management-page-heading">
             <div class="management-heading-trail">
               <p class="eyebrow">발주관리</p>
               <h1>수주현황</h1>
             </div>
+            <div class="eo-heading-actions">
+              <button class="eo-sync-btn" type="button" id="syncJeonghunErpButton">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                정훈 동기화
+              </button>
+              <button class="eo-refresh-btn" type="button" id="refreshErpOrdersButton">
+                <i class="ti ti-reload" aria-hidden="true"></i>
+                새로고침
+              </button>
+            </div>
           </section>
-          <section class="work-page-placeholder" aria-labelledby="salesOrderConnectionTitle">
-            <i class="ti ti-file-invoice" aria-hidden="true"></i>
-            <h2 id="salesOrderConnectionTitle">ERP 연동이 필요합니다</h2>
-            <p>ERP를 연결하면 이곳에서 업체별 수주 내역을 확인할 수 있습니다.</p>
+
+          <div class="eo-sync-strip" id="erpOrdersSyncStrip" aria-label="업체별 동기화 상태"></div>
+
+          <div class="eo-bar">
+            <div class="eo-tabs" id="erpOrdersCompanyTabs" role="group" aria-label="업체 필터"></div>
+            <div class="eo-tools">
+              <label class="eo-search-wrap">
+                <i class="ti ti-search" aria-hidden="true"></i>
+                <input id="erpOrdersSearch" type="search" aria-label="수주 검색" placeholder="제품명, 수주번호, 부품명, 공정, 비고" />
+              </label>
+              <select id="erpOrdersLinkFilter" aria-label="발주 등록 상태">
+                <option value="all">발주 상태 전체</option>
+                <option value="unlinked">발주 미등록</option>
+                <option value="linked">발주 등록됨</option>
+              </select>
+              <select id="erpOrdersSort" aria-label="정렬 기준">
+                <option value="due_asc">완료요청일 임박순</option>
+                <option value="order_desc">발주일자 최신순</option>
+                <option value="qty_desc">미납수량 많은순</option>
+              </select>
+            </div>
+          </div>
+
+          <section class="eo-list" aria-label="통합 수주 목록">
+            <div class="eo-status-bar" id="erpOrdersStatusBar" role="status">수주 정보를 불러오는 중입니다.</div>
+            <div class="eo-scroll">
+              <table class="eo-table">
+                <colgroup>
+                  <col style="width:7%" />
+                  <col style="width:8%" />
+                  <col style="width:8%" />
+                  <col style="width:10%" />
+                  <col style="width:23%" />
+                  <col style="width:8%" />
+                  <col style="width:11%" />
+                  <col style="width:11%" />
+                  <col style="width:7%" />
+                  <col style="width:7%" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>업체</th>
+                    <th>발주일자</th>
+                    <th>입고일자</th>
+                    <th>완료요청일자</th>
+                    <th>제품명</th>
+                    <th>공정</th>
+                    <th>발주량</th>
+                    <th>비고</th>
+                    <th>발주 연결</th>
+                    <th>작업</th>
+                  </tr>
+                </thead>
+                <tbody id="erpOrdersTableBody"></tbody>
+              </table>
+            </div>
           </section>
         </div>
 
@@ -3343,6 +3406,20 @@
       </section>
     </div>
 
+    <div class="modal-backdrop" id="erpOrderDetailModal" hidden>
+      <section class="eo-detail-window" role="dialog" aria-modal="true" aria-labelledby="erpOrderDetailTitle">
+        <header>
+          <h2 id="erpOrderDetailTitle">ERP 수주 상세</h2>
+          <button type="button" class="modal-close" id="closeErpOrderDetailModal" aria-label="닫기"><i class="ti ti-x"></i></button>
+        </header>
+        <div class="eo-detail-body" id="erpOrderDetailBody"></div>
+        <footer>
+          <button type="button" class="eo-view-btn" id="cancelErpOrderDetailModal">닫기</button>
+          <button type="button" class="eo-sync-btn" id="erpOrderDetailRegisterButton">발주관리로 등록</button>
+        </footer>
+      </section>
+    </div>
+
     <div class="modal-backdrop" id="purchaseOrderModal" hidden>
       <section class="po-window" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderModalTitle">
         <header><h2 id="purchaseOrderModalTitle">신규 발주 등록</h2>
@@ -3352,6 +3429,7 @@
           <input id="purchaseOrderId" type="hidden" /><input id="purchaseOrderProduct" type="hidden" />
           <input id="purchaseOrderClient" type="hidden" /><input id="purchaseOrderProductId" type="hidden" />
           <div class="po-content">
+            <div class="po-erp-origin-banner" id="poErpOriginBanner" hidden></div>
             <div class="po-item">
               <span id="poFormImage"></span>
               <div><input id="purchaseOrderProductName" aria-label="제품" placeholder="제품을 검색해 선택하세요" readonly /><small id="poFormMeta"></small></div>
@@ -3654,7 +3732,7 @@
     <script src="./inventory-confirmation.js?v=20261001-monthly-day30-v3"></script>
     <script src="./http-client.js?v=20260918-reliability-r20-performance-r177"></script>
     <script src="./attachments.js?v=20261216-fast-photo-opt-r1"></script>
-    <script src="./supabase-gateway.js?v=supabase-r208-r184-inbound-product-change-r217-r228-r229-fp-r5-shipped-link-r1"></script>
+    <script src="./supabase-gateway.js?v=supabase-r208-r184-inbound-product-change-r217-r228-r229-fp-r5-shipped-link-r1-erp-orders-v1"></script>
     <script src="./activity-tray-u075.js?v=20261215-u075-r5-heavy-only-order-menu-v1"></script>
     <script src="./product-sort.js?v=20260907-product-picker-direction-prd"></script>
     <script src="./inbound-sort.js?v=20260901-recent-first-prd"></script>
@@ -3687,6 +3765,7 @@
     <script src="./sort-u317.js?v=20261214-u317-r1"></script>
     <script src="./floor-plan-3d.js?v=20261224-fp-r50-packing"></script>
     <script src="./floor-plan.js?v=20261224-fp-r50-packing"></script>
-    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c-pp-redesign-v3-product-validation-toast-v1-fp-r43-labeler-pp-v5-clean-next-job-fp-r50-packing-pp-v6-option-a-chain-inv-active-fast-v1-adjust-autofill-v1-adjust-note-default-v1-admin-confirm-modal-v1-po-auto-round-v1-order-menu-v1"></script>
+    <script src="./erp-orders.js?v=20261230-eo-v1"></script>
+    <script src="./admin.js?v=20260918-audit-bulk-v1-prd-process-font-r19-reliability-r20-monthly-r21-qr-status-r22-common-shipping-r23-count20-r24-process-rates-r25-shipping-fix-r26-notification-read-r27-inbound-confirmation-r32-bulk-move-r33-survey-r34-completed-r35-monthly-day30-r36-storage-r37-qr-bulk-r38-audit-storage-r41-camera-focus-r42-auto-order-r43-legacy-dashes-r44-reopen-cache-r45-shipping-performance-r46-name-fit-r47-expanded-space-r48-equal-rows-r49-search-batch-r50-compact-r51-product-copy-r52-inbound-totals-r53-inline-r54-divider-r55-medicube-one-row-r60-daily-delivery-r61-objet-two-stage-r62-staff-role-r63-employee-label-r64-stage-picker-r65-stage-label-r66-print-types-r67-caption-r68-auto-machines-r69-plan-save-r70-simple-plan-r71-cost-aware-r90-max-loss-r89-control-center-r88-no-blue-lines-r87-work-hours-r86-remaining-days-r85-daily-total-r84-loss-default-r83-auto-workdays-r82-details-slide-r81-plan-metrics-r80-worktime-label-r79-plan-no-stripe-r78-plan-delivery-r77-plan-details-r76-target-floor500-r75-plan-density-r74-product-cell-r73-remaining-production-r91-mixed-print-progress-r92-setup-carryover-r93-no-unassigned-history-r94-row-details-r95-row-toggle-r96-retry1-popup-escape-r97-chevron-center-r98-deadline-window-r99-remaining-quantity-r100-weekday-r101-inventory-fit-r102-order-picker-r103-date-details-r104-balanced-hours-r105-inline-selectors-r106-weekday-position-r107-minimum-shift-r108-order-continuation-r109-selector-spacing-r110-saturday-first-r111-target-caption-r112-hours-highlight-r113-login-minimal-r114-thin-icons-r116-blue-symbol-r117-purchase-compact-r118-shipping-pending-boxes-r119-mobile-icons-r120-home-align-r121-action-contrast-r122-app-icon-padding-r123-auto-refresh-r124-filter-placeholder-r125-add-plan-row-r126-plan-button-position-r127-details-outside-r128-plan-row-menu-r129-plan-row-drag-r130-plan-picker-edit-r131-selected-order-hours-r132-whole-row-drag-r133-inbound-delete-performance-r134-read-write-performance-r135-inventory-r136-save-guard-registration-r137-add-names-r138-common-partial-r139-inbound-upload-r140-drive-r141-discard-r142-inventory-r143-staff-sheet-r145-staff-popup-r146-staff-server-r147-plan-all-products-r148-foil-worker-r149-rate-defaults-r150-carry-rows-r151-product-rate-auto-r152-rate-audit-r153-rate-edit-r154-qr-stage-methods-r155-qr-quantity-size-r156-quantity-space-r157-photo-batch-r158-print-align-r159-additional-production-r160-work-order-r161-inventory-menu-r162-menu-label-r163-inbound-open-orders-r164-inventory-audit-r165-shipping-routing-r166-simple-additional-r167-discard-reason-r168-inventory-discard-r169-compact-reason-r170-discard-history-r171-discard-cancel-r172-production-baseline-r173-red-discard-button-r174-label-sequence-r175-cloudflare-r176-performance-r177-mobile-shipping-r178-notification-r179-2-quota-r180-common-unregistered-top-r182-r183-quota-refresh-r184-r185-admin-pwa-r186-r187-r188-r189-r190-r191-r192-r193-r194-r195-r196-quota-r197-r198-r199-r200-r201-r202-r203-r204-r205-r207-r208-r209-r210-r211-r212-r213-r214-r215-r216-r217-r223-r224-viewer-guard-r225-r226-r227-r228-r229-r230-r231-audit-wording-r232-product-image-order-r233-inline-product-change-r234-toast-stack-r235-notifications-usage-r237-inbound-edit-product-r238-long-storage-six-months-r240-plan-rows-u430-r1-u432-r1-fp-r1-inbound-upload-copy-inbound-sort-fit-inbound-delta-palette-scroll-asset-lock-rotate-door-list-fit-pan-upright-mobile-scope-v1-fp455-pallet-uv-v1-ux-btn-r2-global-att-r5-silk-uv-v1-foil-uv-v1-dryer-uv-v1-dryer-belt-v2-led-dryer-v1-auto2-v1-auto1-v1-auto3-v1-auto4-v1-shipped-link-r1-flame-v2-fast-upload-r1-shipping-row-3-photo-4-status-5-po-1-repack-1-heading-1-wall20-door-hinge-workbench-depth-zone-label-pillar-shadow-3d-perf-tag-center-tape-width-layer-order-inspector-fit-name-visibility-ynj-inbound-compact-headings-qr-photo-order-shared-receipt-inventory-list-fit-storage-446c-pp-redesign-v3-product-validation-toast-v1-fp-r43-labeler-pp-v5-clean-next-job-fp-r50-packing-pp-v6-option-a-chain-inv-active-fast-v1-adjust-autofill-v1-adjust-note-default-v1-admin-confirm-modal-v1-po-auto-round-v1-order-menu-v1-erp-orders-v1"></script>
   </body>
 </html>
