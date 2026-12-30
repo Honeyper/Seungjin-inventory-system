@@ -207,7 +207,7 @@
       const tabs = [
         { key: "all", label: "전체", count: allCount },
         { key: "unlinked", label: "발주 미등록", count: unlinkedCount },
-        { key: "linked", label: "발주됨", count: linkedCount }
+        { key: "linked", label: "발주 등록 완료", count: linkedCount }
       ];
       els.statusTabs.innerHTML = tabs.map((t) => {
         const active = state.linkFilter === t.key ? " is-active" : "";
@@ -323,7 +323,7 @@
             <td class="eo-align-left"><div class="eo-note-cell" data-eo-action="detail" title="${escapeHtml(order.note)}">${escapeHtml(order.note || "—")}</div></td>
             <td class="eo-align-center">
               ${isLinked
-                ? `<span class="eo-status-dot linked">발주됨</span>
+                ? `<span class="eo-status-dot linked">발주 등록 완료</span>
                    <span class="eo-link-round" title="${escapeHtml(order.linkedPurchaseOrderRound)}">${escapeHtml(order.linkedPurchaseOrderRound || order.linkedPurchaseOrderId)}</span>`
                 : `<span class="eo-status-dot unlinked">미등록</span>`}
             </td>
