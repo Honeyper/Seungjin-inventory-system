@@ -172,7 +172,64 @@
 }
 
 .eo-tools select {
-  width: 138px;
+  width: 156px;
+}
+
+/* 단일/복수 선택 가능한 컴팩트 인라인 업체 세그먼트 (발주등록 툴바 높이 31px 통일) */
+.eo-company-seg {
+  display: inline-flex;
+  align-items: center;
+  height: 31px;
+  border: 1px solid #ccd7e8;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.eo-co-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 11px;
+  border: 0;
+  border-right: 1px solid #e2e8f2;
+  background: transparent;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.eo-co-btn:last-child {
+  border-right: 0;
+}
+
+.eo-co-btn:hover {
+  background: #f5f8fd;
+  color: var(--eo-blue);
+}
+
+.eo-co-btn.is-zero:not(.is-active) {
+  color: #9aa7bd;
+  font-weight: 500;
+}
+
+.eo-co-btn.is-active {
+  background: #edf4ff;
+  color: var(--eo-blue);
+}
+
+.eo-co-count {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.eo-co-btn.is-active .eo-co-count {
+  opacity: 1;
 }
 
 .eo-list {
