@@ -67,7 +67,8 @@ def normalize_date(value: str) -> str:
     s = str(value or "").strip()
     if not s:
         return ""
-    m = re.match(r"^(\d{4})[-./](\d{1,2})[-./](\d{1,2})", s)
+    # Matches YYYY-MM-DD, YYYY.MM.DD, YYYY. M. D., YYYY/M/D
+    m = re.match(r"^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})", s)
     if m:
         return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
     m = re.match(r"^(\d{4})(\d{2})(\d{2})$", s)
@@ -214,8 +215,27 @@ def load_tabular_file(path: Path) -> list:
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
         return []
-    delimiter = "\t" if "\t" in lines[0] else ","
-    reader = csv.DictReader(lines, delimiter=delimiter)
+    if "\t" in lines[0]:
+        headers = [h.strip() for h in lines[0].split("\t")]
+        expected_tabs = len(headers) - 1
+        stitched = []
+        buf = ""
+        for ln in lines[1:]:
+            if not buf:
+                buf = ln
+            else:
+                buf = buf + " " + ln.strip()
+            if buf.count("\t") >= expected_tabs:
+                stitched.append(buf)
+                buf = ""
+        if buf and buf.count("\t") >= max(1, expected_tabs // 2):
+            stitched.append(buf)
+        rows = []
+        for ln in stitched:
+            cols = ln.split("\t")
+            rows.append({headers[i]: cols[i].strip() if i < len(cols) else "" for i in range(len(headers))})
+        return rows
+    reader = csv.DictReader(lines, delimiter=",")
     return list(reader)
 
 
@@ -235,36 +255,42 @@ def normalize_kr_rows(raw_rows: list) -> list:
     for idx, r in enumerate(raw_rows):
         if not isinstance(r, dict):
             continue
-        order_no = pick_first(r, ["pono", "po_no", "ordno", "발주번호", "수주번호"])
-        seq = pick_first(r, ["poseq", "po_seq", "seq", "항번", "순번"])
-        prod_code = pick_first(r, ["itemcd", "pdcd", "품목코드", "제품코드"])
-        prod_name = pick_first(r, ["itemnm", "pdnm", "품명", "제품명"])
+        order_no = pick_first(r, ["수주번호", "cc_poid", "cc_spoid", "pono", "po_no", "cc_pono", "ordno", "발주번호"])
+        seq = pick_first(r, ["poseq", "po_seq", "항번"])
+        prod_code = pick_first(r, ["품목코드", "cc_pdcd", "itemcd", "pdcd", "제품코드"])
+        prod_name = pick_first(r, ["품목명", "cc_pdnm", "itemnm", "pdnm", "품명", "제품명"])
         if not order_no and not prod_name:
             continue
         key = f"{order_no}_{seq}" if (order_no and seq) else (order_no or f"row_{idx}")
-        order_qty = parse_qty(pick_first(r, ["poqty", "ordqty", "qty", "발주수량", "수주수량", "발주량"]))
-        deliv_qty = parse_qty(pick_first(r, ["inqty", "delivqty", "입고수량", "납품수량", "입고량"]))
-        rem_raw = pick_first(r, ["remqty", "miqty", "잔량", "미납수량", "미입고수량"])
+        order_qty = parse_qty(pick_first(r, ["수주수량", "cc_qty", "cc_eaqty", "poqty", "ordqty", "qty", "발주수량", "발주량"]))
+        deliv_qty = parse_qty(pick_first(r, ["출하수량", "합격수량", "cc_iqqty", "cc_qcokqty", "inqty", "delivqty", "입고수량", "납품수량", "입고량"]))
+        rem_raw = pick_first(r, ["미입고량", "출하잔량", "janqty", "eajanqty", "remqty", "miqty", "잔량", "미납수량", "미입고수량"])
         rem_qty = parse_qty(rem_raw) if rem_raw != "" else max(0, order_qty - deliv_qty)
+        part_parts = [
+            pick_first(r, ["거래처명", "cc_ordcustnm"]),
+            pick_first(r, ["cc_spec1", "partnm", "부품명", "자재명"]),
+        ]
         note_parts = [
-            pick_first(r, ["spec", "규격", "사양"]),
-            pick_first(r, ["rmk", "bigo", "비고", "특이사항"]),
+            pick_first(r, ["규격", "cc_std", "spec", "사양"]),
+            pick_first(r, ["비고", "cc_urmk", "rmk", "bigo", "특이사항"]),
+            f"후공정:{pick_first(r, ['후공정', 'cc_nextproc'])}" if pick_first(r, ["후공정", "cc_nextproc"]) else "",
+            f"납품처:{pick_first(r, ['납품처', 'pd_delivloc'])}" if pick_first(r, ["납품처", "pd_delivloc"]) else "",
         ]
         out.append({
             "orderKey": f"kr:{key}",
             "externalOrderNo": f"{order_no}-{seq}" if (order_no and seq) else order_no,
-            "orderDate": normalize_date(pick_first(r, ["podt", "orddt", "발주일자", "수주일자"])),
-            "expectedInboundDate": normalize_date(pick_first(r, ["indt", "planindt", "입고일자", "예상입고일자"])),
-            "dueDate": normalize_date(pick_first(r, ["delivdt", "duedt", "납기일자", "완료요청일자", "입고요청일자"])),
+            "orderDate": normalize_date(pick_first(r, ["수주일자", "cc_podt", "podt", "orddt", "발주일자"])),
+            "expectedInboundDate": normalize_date(pick_first(r, ["입고일자(반출건)", "출하일자", "cc_indt", "indt", "planindt", "입고일자", "예상입고일자"])),
+            "dueDate": normalize_date(pick_first(r, ["납기일자", "cc_delivdt", "delivdt", "duedt", "완료요청일자", "입고요청일자"])),
             "productCode": prod_code,
             "productName": prod_name,
-            "partName": pick_first(r, ["partnm", "부품명", "자재명"]),
-            "processName": pick_first(r, ["procnm", "gongnm", "공정", "공정명", "유형"]),
+            "partName": " · ".join(x for x in part_parts if x),
+            "processName": pick_first(r, ["색상", "cc_color", "pd_color", "procnm", "gongnm", "공정", "공정명", "유형"]),
             "orderQuantity": order_qty,
             "deliveredQuantity": deliv_qty,
             "remainingQuantity": rem_qty,
             "note": " / ".join(x for x in note_parts if x),
-            "status": pick_first(r, ["statnm", "status", "상태"]) or "진행중",
+            "status": pick_first(r, ["statnm", "상태", "cc_status", "status"]) or "진행중",
             "rawPayload": r,
         })
     return out
@@ -294,18 +320,18 @@ def normalize_jangup_rows(raw_rows: list) -> list:
             f"사출:{pick_first(r, ['사출색상', '색상'])}" if pick_first(r, ["사출색상", "색상"]) else "",
             f"후가공:{pick_first(r, ['후가공색상', '색상2'])}" if pick_first(r, ["후가공색상", "색상2"]) else "",
             pick_first(r, ["변경비고", "비고"]),
-            pick_first(r, ["영업부서"]),
+            pick_first(r, ["영업부서명", "영업부서"]),
         ]
         out.append({
             "orderKey": f"jangup:{key}",
             "externalOrderNo": f"{order_no}-{detail_key}" if (order_no and detail_key) else order_no,
             "orderDate": normalize_date(pick_first(r, ["발주일자"])),
             "expectedInboundDate": normalize_date(pick_first(r, ["입고일자", "제조일자"])),
-            "dueDate": normalize_date(pick_first(r, ["입고요청일자", "납기일자"])),
+            "dueDate": normalize_date(pick_first(r, ["납기일자", "입고요청일자"])),
             "productCode": pick_first(r, ["품목코드", "제품코드"]),
             "productName": prod_name,
             "partName": " · ".join(x for x in part_parts if x and x != prod_name),
-            "processName": pick_first(r, ["공정", "공정명"]),
+            "processName": pick_first(r, ["공정명", "공정"]),
             "orderQuantity": order_qty,
             "deliveredQuantity": deliv_qty,
             "remainingQuantity": rem_qty,
