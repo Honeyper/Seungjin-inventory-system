@@ -33,6 +33,10 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
   let closedCalls = 0;
   let shownHome = 0;
   let closedScanner = 0;
+  let openedScanner = 0;
+  let stoppedCamera = 0;
+  let startedCamera = 0;
+  let releasedStream = 0;
   let closedQuantity = 0;
   let closedConfirm = 0;
   let savedShipping = 0;
@@ -110,15 +114,27 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
       isHandlingPopState: false,
       ignoringPopStateCount: 0,
       scannedShippingRows: [],
-      scannedMoveRows: []
+      scannedMoveRows: [],
+      scannerInputMode: "camera",
+      selectedInventoryMoveAction: ""
     },
     elements,
-    releaseScannerStream() {},
+    releaseScannerStream() {
+      releasedStream += 1;
+      elements.scannerScreen.hidden = true;
+    },
+    stopScannerCamera() { stoppedCamera += 1; },
     stopShippingClock() {},
     startShippingClock() {},
+    resumeShippingClock() {},
     flushHardwareScannerView() {},
     getReusableScannerStream: () => null,
-    startScannerCamera: () => Promise.resolve(),
+    startScannerCamera: () => { startedCamera += 1; return Promise.resolve(); },
+    openScanner() {
+      openedScanner += 1;
+      elements.scannerScreen.hidden = false;
+      context.saveCurrentRoute(context.getCurrentMobileRouteName());
+    },
     saveScannedShippingRows() { savedShipping += 1; },
     saveScannedMoveRows() { savedMove += 1; },
     showHome() {
@@ -217,7 +233,7 @@ function createMobileRuntime({ activeScreen = "home", local = makeStorage(), ses
     pressBack,
     tap,
     stats: () => ({
-      closedCalls, shownHome, closedScanner, closedQuantity, closedConfirm,
+      closedCalls, shownHome, closedScanner, openedScanner, stoppedCamera, startedCamera, releasedStream, closedQuantity, closedConfirm,
       savedShipping, savedMove, exitModalPayload, historyIndex, historyLength: historyStack.length, exitedPastBase
     })
   };
@@ -338,4 +354,37 @@ test("하드웨어 홈 키는 입력창 밖에서 앱 이탈을 막고, 백그�
   assert.equal(restoredUser?.accountId, "worker1");
   resumed.context.restoreSavedRoute();
   assert.equal(resumed.elements.shippingScreen.classList.contains("active"), true);
+});
+
+test("QR 스캔 화면에서 홈으로 나갔다 돌아와도 스캐너가 닫히지 않고 카메라만 재시작하며, OS 재로딩 시에도 스캐너와 처리유형을 복원한다", () => {
+  const local = makeStorage();
+  const app = createMobileRuntime({ activeScreen: "inventoryMove", local, isActive: true });
+  app.context.state.selectedInventoryMoveAction = "audit";
+  app.elements.scannerScreen.hidden = false;
+  app.context.saveCurrentRoute("inventoryMove");
+
+  // 1) Home button -> visibilitychange(hidden) + pagehide
+  app.context.document.hidden = true;
+  app.context.handlePageVisibilityChange();
+  app.context.handleMobilePageHide();
+
+  // Scanner UI must remain open (only camera stream stopped, releaseScannerStream not called)
+  assert.equal(app.elements.scannerScreen.hidden, false);
+  assert.equal(app.stats().releasedStream, 0);
+  assert.ok(app.stats().stoppedCamera >= 2);
+
+  // 2) Return to app -> visibilitychange(visible) + pageshow
+  app.context.document.hidden = false;
+  app.context.handlePageVisibilityChange();
+  app.context.handleMobilePageShow();
+  assert.equal(app.elements.scannerScreen.hidden, false);
+  assert.ok(app.stats().startedCamera >= 2);
+
+  // 3) Even if OS discarded and reloaded the PWA tab, restoreSavedRoute reopens scanner + selected action
+  const reloaded = createMobileRuntime({ activeScreen: "login", local, session: makeStorage() });
+  reloaded.context.restoreSavedRoute();
+  assert.equal(reloaded.elements.inventoryMoveScreen.classList.contains("active"), true);
+  assert.equal(reloaded.elements.scannerScreen.hidden, false);
+  assert.equal(reloaded.stats().openedScanner, 1);
+  assert.equal(reloaded.context.state.selectedInventoryMoveAction, "audit");
 });
