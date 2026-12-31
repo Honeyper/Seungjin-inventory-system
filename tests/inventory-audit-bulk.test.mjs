@@ -11,6 +11,7 @@ function setup({ failure = '', changed = false, quantityChanged = false, cancel 
   const nodes = new Map();
   const node = id => { if(!nodes.has(id)) nodes.set(id,{}); return nodes.get(id); };
   const mutations=[];
+  const dashboardReads=[];
   const app=vm.createContext({
     state:{inventoryRows:dashboard().rows,inventoryAuditSelection:new Map(),isInventoryAuditBulkSaving:false},
     document:{querySelector:node},inventoryAttentionSearchInput:{},closeInventoryAttentionModalButton:{},
@@ -20,6 +21,7 @@ function setup({ failure = '', changed = false, quantityChanged = false, cancel 
     applyInventoryDashboardResult:result=>{app.state.inventoryRows=result.rows;},
     requestApi:async(action,payload)=>{
       if(action==='getInventoryDashboard') {
+        dashboardReads.push(payload || {});
         if(readFail) throw new Error('offline');
         if(changed) db.boxes[0].lastInventoryCheckedAt='now';
         if(quantityChanged) db.boxes[0].quantity=99;
@@ -34,7 +36,7 @@ function setup({ failure = '', changed = false, quantityChanged = false, cancel 
     const match=source.match(new RegExp(`^(?:async )?function ${name}\\([^]*?\\n\\}`,'m')); assert.ok(match,name);vm.runInContext(match[0],app);
   }
   for(const row of app.state.inventoryRows) app.state.inventoryAuditSelection.set(app.getInventoryAuditSelectionKey(row),app.getInventoryAuditSelectionSnapshot(row));
-  return {app,mutations,node,db:()=>db};
+  return {app,mutations,dashboardReads,node,db:()=>db};
 }
 test('bulk removes confirmed and unconfirmed eligible boxes, includes waiting and preserves held/discarded boxes',async()=>{
   const h=setup();await h.app.saveInventoryAuditBulk();
@@ -92,4 +94,20 @@ test('aging list can select all physically confirmed boxes and clean them up',as
   await h.app.saveInventoryAuditBulk();
   assert.equal(h.db().boxes.filter(b=>b.shippingType==='재고조정').length,6);
   assert.ok(h.db().boxes.every(b=>b.lastInventoryCheckedAt));
+});
+
+test('bulk cleanup reads active inventory scope only, skips redundant refresh on pre-read failure, and confirm modal stacks above attention modal', async () => {
+  const ok = setup();
+  await ok.app.saveInventoryAuditBulk();
+  assert.deepEqual(JSON.parse(JSON.stringify(ok.dashboardReads)), [{ inventoryScope: 'active' }, { inventoryScope: 'active' }]);
+
+  const fail = setup({ readFail: true });
+  await fail.app.saveInventoryAuditBulk();
+  assert.equal(fail.dashboardReads.length, 1);
+  assert.doesNotMatch(fail.node('#inventoryAuditBulkResult').textContent, /목록 갱신에 실패/);
+
+  const html = fs.readFileSync(new URL('../frontend/admin.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../frontend/styles.css', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('id="adminConfirmModal"') > html.indexOf('id="inventoryAttentionModal"'));
+  assert.match(css, /\.modal-backdrop\.admin-confirm-backdrop,\s*#adminConfirmModal\s*\{[^}]*z-index:\s*420;/);
 });
