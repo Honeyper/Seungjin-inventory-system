@@ -278,6 +278,48 @@
   white-space: nowrap;
 }
 
+.eo-table .eo-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 2px 5px;
+  margin: -2px -5px;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.eo-table .eo-sort-btn:hover {
+  color: var(--eo-blue);
+  background: rgba(33, 85, 245, 0.06);
+}
+
+.eo-table th[aria-sort="ascending"] > .eo-sort-btn,
+.eo-table th[aria-sort="descending"] > .eo-sort-btn,
+.eo-table .eo-sort-btn.is-sorted {
+  color: var(--eo-blue);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(33, 85, 245, 0.16);
+}
+
+.eo-table .eo-sort-arrow {
+  font-size: 10px;
+  line-height: 1;
+  color: #9aa7bd;
+}
+
+.eo-table .eo-sort-btn:hover .eo-sort-arrow,
+.eo-table .eo-sort-btn.is-sorted .eo-sort-arrow {
+  color: var(--eo-blue);
+}
+
 .eo-table tbody tr:hover {
   background: #edf4ff;
 }

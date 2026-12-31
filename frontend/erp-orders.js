@@ -127,9 +127,36 @@
       syncing: false,
       selectedCompany: "all",
       linkFilter: "all",
-      sortBy: "due_asc",
+      sortKey: "dueDate",
+      sortDir: "asc",
       search: "",
       selectedOrderKey: ""
+    };
+
+    const SORT_DEFAULTS = {
+      company: "asc",
+      orderDate: "desc",
+      expectedInboundDate: "asc",
+      dueDate: "asc",
+      productName: "asc",
+      processName: "asc",
+      orderQuantity: "desc",
+      remainingQuantity: "desc",
+      note: "asc",
+      linked: "asc"
+    };
+
+    const SORT_LABELS = {
+      company: "업체",
+      orderDate: "발주일자",
+      expectedInboundDate: "입고일자",
+      dueDate: "완료요청일자",
+      productName: "제품명",
+      processName: "공정",
+      orderQuantity: "발주량",
+      remainingQuantity: "미납수량",
+      note: "비고",
+      linked: "발주 연결"
     };
 
     const els = {
@@ -137,6 +164,7 @@
       companyTabs: document.querySelector("#erpOrdersCompanyTabs"),
       search: document.querySelector("#erpOrdersSearch"),
       sortBy: document.querySelector("#erpOrdersSort"),
+      tableHead: document.querySelector("#erpOrdersTableHead"),
       syncJeonghunBtn: document.querySelector("#syncJeonghunErpButton"),
       refreshBtn: document.querySelector("#refreshErpOrdersButton"),
       statusBar: document.querySelector("#erpOrdersStatusBar"),
@@ -174,6 +202,20 @@
       return order.companyCode === state.selectedCompany;
     }
 
+    function compareEmptyLast(aVal, bVal, cmpFn, dir) {
+      const aEmpty = aVal === "" || aVal === null || aVal === undefined;
+      const bEmpty = bVal === "" || bVal === null || bVal === undefined;
+      if (aEmpty && bEmpty) return 0;
+      if (aEmpty) return 1;
+      if (bEmpty) return -1;
+      const diff = cmpFn(aVal, bVal);
+      return dir === "desc" ? -diff : diff;
+    }
+
+    function compareKoreanText(a, b) {
+      return String(a || "").localeCompare(String(b || ""), "ko-KR", { numeric: true, sensitivity: "base" });
+    }
+
     function getFilteredOrders() {
       const filtered = state.orders.filter((order) => {
         if (!matchesCompany(order)) return false;
@@ -184,18 +226,106 @@
         return true;
       });
 
+      const key = state.sortKey || "dueDate";
+      const dir = state.sortDir === "desc" ? "desc" : "asc";
       filtered.sort((a, b) => {
-        if (state.sortBy === "order_desc") {
-          return (b.orderDate || "").localeCompare(a.orderDate || "")
-            || (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99");
+        let primary = 0;
+        switch (key) {
+          case "company": {
+            const aCo = COMPANY_META[a.companyCode]?.shortName || a.companyName || "";
+            const bCo = COMPANY_META[b.companyCode]?.shortName || b.companyName || "";
+            primary = compareEmptyLast(aCo, bCo, compareKoreanText, dir);
+            break;
+          }
+          case "orderDate":
+            primary = compareEmptyLast(a.orderDate || "", b.orderDate || "", (x, y) => x.localeCompare(y), dir);
+            break;
+          case "expectedInboundDate":
+            primary = compareEmptyLast(a.expectedInboundDate || "", b.expectedInboundDate || "", (x, y) => x.localeCompare(y), dir);
+            break;
+          case "dueDate":
+            primary = compareEmptyLast(a.dueDate || "", b.dueDate || "", (x, y) => x.localeCompare(y), dir);
+            break;
+          case "productName":
+            primary = compareEmptyLast(a.productName || "", b.productName || "", compareKoreanText, dir);
+            break;
+          case "processName":
+            primary = compareEmptyLast(a.processName || "", b.processName || "", compareKoreanText, dir);
+            break;
+          case "orderQuantity": {
+            const diff = (Number(a.orderQuantity) || 0) - (Number(b.orderQuantity) || 0);
+            primary = dir === "desc" ? -diff : diff;
+            break;
+          }
+          case "remainingQuantity": {
+            const aQty = Number(a.remainingQuantity ?? a.orderQuantity) || 0;
+            const bQty = Number(b.remainingQuantity ?? b.orderQuantity) || 0;
+            const diff = aQty - bQty;
+            primary = dir === "desc" ? -diff : diff;
+            break;
+          }
+          case "note":
+            primary = compareEmptyLast(a.note || "", b.note || "", compareKoreanText, dir);
+            break;
+          case "linked": {
+            const aRank = a.linkedPurchaseOrderId ? 1 : 0;
+            const bRank = b.linkedPurchaseOrderId ? 1 : 0;
+            const diff = aRank - bRank;
+            primary = dir === "desc" ? -diff : diff;
+            break;
+          }
+          default:
+            primary = compareEmptyLast(a.dueDate || "", b.dueDate || "", (x, y) => x.localeCompare(y), "asc");
+            break;
         }
-        if (state.sortBy === "qty_desc") {
-          return (b.remainingQuantity || b.orderQuantity || 0) - (a.remainingQuantity || a.orderQuantity || 0);
-        }
+        if (primary !== 0) return primary;
         return (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99")
-          || (b.orderDate || "").localeCompare(a.orderDate || "");
+          || (b.orderDate || "").localeCompare(a.orderDate || "")
+          || compareKoreanText(a.productName, b.productName);
       });
       return filtered;
+    }
+
+    function syncSortUi() {
+      const key = state.sortKey || "dueDate";
+      const dir = state.sortDir === "desc" ? "desc" : "asc";
+      if (els.tableHead) {
+        els.tableHead.querySelectorAll("button[data-eo-sort]").forEach((btn) => {
+          const btnKey = btn.dataset.eoSort;
+          const isSorted = btnKey === key;
+          const th = btn.closest("th");
+          btn.classList.toggle("is-sorted", isSorted);
+          if (th) {
+            th.setAttribute("aria-sort", isSorted ? (dir === "desc" ? "descending" : "ascending") : "none");
+          }
+          const arrow = btn.querySelector(".eo-sort-arrow");
+          if (arrow) {
+            arrow.textContent = isSorted ? (dir === "desc" ? "▼" : "▲") : "↕";
+          }
+        });
+      }
+      if (els.sortBy) {
+        let preset = "";
+        if (key === "dueDate" && dir === "asc") preset = "due_asc";
+        else if (key === "orderDate" && dir === "desc") preset = "order_desc";
+        else if (key === "remainingQuantity" && dir === "desc") preset = "qty_desc";
+
+        let customOpt = els.sortBy.querySelector('option[data-eo-custom-sort="1"]');
+        if (preset) {
+          if (customOpt) customOpt.remove();
+          els.sortBy.value = preset;
+        } else {
+          if (!customOpt) {
+            customOpt = document.createElement("option");
+            customOpt.value = "custom";
+            customOpt.dataset.eoCustomSort = "1";
+            els.sortBy.appendChild(customOpt);
+          }
+          const label = SORT_LABELS[key] || key;
+          customOpt.textContent = `${label} ${dir === "desc" ? "내림차순" : "오름차순"}`;
+          els.sortBy.value = "custom";
+        }
+      }
     }
 
     function renderStatusTabs() {
@@ -250,6 +380,7 @@
       if (!els.tableBody) return;
       renderStatusTabs();
       renderCompanySelector();
+      syncSortUi();
 
       if (state.loading && !state.loaded) {
         if (els.statusBar) els.statusBar.textContent = "업체별 ERP 수주현황을 불러오는 중입니다...";
@@ -485,8 +616,31 @@
         state.search = els.search.value;
         renderTable();
       });
+      els.tableHead?.addEventListener("click", (event) => {
+        const btn = event.target.closest("button[data-eo-sort]");
+        if (!btn) return;
+        const nextKey = btn.dataset.eoSort;
+        if (!nextKey) return;
+        if (state.sortKey === nextKey) {
+          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.sortKey = nextKey;
+          state.sortDir = SORT_DEFAULTS[nextKey] || "asc";
+        }
+        renderTable();
+      });
       els.sortBy?.addEventListener("change", () => {
-        state.sortBy = els.sortBy.value;
+        const val = els.sortBy.value;
+        if (val === "order_desc") {
+          state.sortKey = "orderDate";
+          state.sortDir = "desc";
+        } else if (val === "qty_desc") {
+          state.sortKey = "remainingQuantity";
+          state.sortDir = "desc";
+        } else if (val === "due_asc") {
+          state.sortKey = "dueDate";
+          state.sortDir = "asc";
+        }
         renderTable();
       });
       els.refreshBtn?.addEventListener("click", () => void loadOrders({ force: true }));
