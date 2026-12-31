@@ -144,4 +144,53 @@ test("allowRestoreToPhysicalConfirm restores shipped and adjusted boxes to 보�
     },
     boxQuantities: { 1: 300 }
   }, partialState, now), /수량 출고/);
+
+  // 4) Canonical 3-step fallback sequence (compatible with v118 gateway before v119 deploy)
+  const fallbackState = makeState({
+    quantity: 0,
+    status: "출고완료",
+    rawStatus: "출고완료(재고조정)",
+    shippingType: "재고조정",
+    shippingDate: "(조정일)2026-12-28"
+  });
+  const fbBox = fallbackState.boxes[0];
+  const step1 = applyMutation("updateShippingStatus", {
+    managementId: "IN-1",
+    productId: "P-1",
+    selectedBoxes: ["1"],
+    selectedBoxIds: [fbBox.boxId],
+    status: "출고대기",
+    allowReopenCompleted: true,
+    expectedCompletedBox: {
+      boxId: fbBox.boxId,
+      quantity: 0,
+      rawStatus: fbBox.rawStatus,
+      shippingUpdatedAt: fbBox.shippingUpdatedAt,
+      shippingDate: fbBox.shippingDate,
+      shippingType: fbBox.shippingType
+    },
+    boxQuantities: { 1: 180 },
+    userName: "강경모"
+  }, fallbackState, now);
+  const step2 = applyMutation("updateShippingStatus", {
+    managementId: "IN-1",
+    productId: "P-1",
+    selectedBoxes: ["1"],
+    selectedBoxIds: [fbBox.boxId],
+    status: "보관",
+    userName: "강경모"
+  }, step1.state, now);
+  const step3 = applyMutation("adjustMissingInventory", {
+    adjustments: [],
+    confirmedBoxes: [{ managementId: "IN-1", productId: "P-1", selectedBoxes: [1] }],
+    confirmationOnly: true,
+    targetStorage: "C-1",
+    userName: "강경모"
+  }, step2.state, now);
+  const finalBox = step3.state.boxes[0];
+  assert.equal(finalBox.status, "보관");
+  assert.equal(finalBox.storage, "C-1");
+  assert.equal(finalBox.quantity, 180);
+  assert.equal(finalBox.inventoryConfirmationSource, "manual");
+  assert.ok(finalBox.lastInventoryCheckedAt);
 });

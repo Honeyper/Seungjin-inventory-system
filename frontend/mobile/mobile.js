@@ -7949,23 +7949,75 @@ async function restoreCompletedInventoryMoveScan(row, box, parsedIdentity, rawVa
   }
   const targetStorage = String(state.inventoryMoveBulkStorage || "").trim();
   setScannerHelp("보관 복구 및 실물 확인 처리 중입니다...");
-  const result = await requestApi("updateShippingStatus", {
-    managementId: row.managementId,
-    productId: row.productId,
-    selectedBoxes: [String(box.number)],
-    selectedBoxIds: expectedCompletedBox.boxId ? [expectedCompletedBox.boxId] : [],
-    status: "보관",
-    allowRestoreToPhysicalConfirm: true,
-    expectedCompletedBox,
-    boxQuantities: { [box.number]: quantity },
-    ...(targetStorage ? { targetStorage } : {}),
-    userName: user?.name || "Admin"
-  });
-  if (parseNumber(result?.updatedBoxRows) !== 1) {
-    throw new Error("보관 상태로 복구된 박스를 확인하지 못했습니다.");
+  const boxIds = expectedCompletedBox.boxId ? [expectedCompletedBox.boxId] : [];
+  let checkedAt = "";
+  try {
+    const result = await requestApi("updateShippingStatus", {
+      managementId: row.managementId,
+      productId: row.productId,
+      selectedBoxes: [String(box.number)],
+      selectedBoxIds: boxIds,
+      status: "보관",
+      allowRestoreToPhysicalConfirm: true,
+      expectedCompletedBox,
+      boxQuantities: { [box.number]: quantity },
+      ...(targetStorage ? { targetStorage } : {}),
+      userName: user?.name || "Admin"
+    });
+    if (parseNumber(result?.updatedBoxRows) !== 1) {
+      throw new Error("보관 상태로 복구된 박스를 확인하지 못했습니다.");
+    }
+    checkedAt = new Date().toISOString();
+  } catch (error) {
+    // Fallback for gateways that don't yet expose allowRestoreToPhysicalConfirm:
+    // reopen completed -> 출고대기 -> 보관 -> 실물 확인 using existing canonical actions.
+    if (!/출고 취소 권한/.test(String(error?.message || ""))) {
+      throw error;
+    }
+    const reopened = await requestApi("updateShippingStatus", {
+      managementId: row.managementId,
+      productId: row.productId,
+      selectedBoxes: [String(box.number)],
+      selectedBoxIds: boxIds,
+      status: "출고대기",
+      allowReopenCompleted: true,
+      expectedCompletedBox,
+      boxQuantities: { [box.number]: quantity },
+      userName: user?.name || "Admin"
+    });
+    if (parseNumber(reopened?.updatedBoxRows) !== 1) {
+      throw new Error("박스 복구 단계(출고대기 전환)를 확인하지 못했습니다.");
+    }
+    const returnedToStock = await requestApi("updateShippingStatus", {
+      managementId: row.managementId,
+      productId: row.productId,
+      selectedBoxes: [String(box.number)],
+      selectedBoxIds: boxIds,
+      status: "보관",
+      userName: user?.name || "Admin"
+    });
+    if (parseNumber(returnedToStock?.updatedBoxRows) !== 1) {
+      throw new Error("박스 복구 단계(보관 전환)를 확인하지 못했습니다.");
+    }
+    const confirmed = await requestApi("adjustMissingInventory", {
+      adjustments: [],
+      confirmedBoxes: [{
+        managementId: row.managementId,
+        productId: row.productId,
+        clientName: row.clientName || "",
+        productName: row.productName || "",
+        selectedBoxes: [Number(box.number)]
+      }],
+      confirmationOnly: true,
+      targetStorage,
+      userName: user?.name || "Admin"
+    });
+    if (parseNumber(confirmed?.confirmedBoxRows) <= 0) {
+      throw new Error("보관 복구 후 실물 확인 저장을 확인하지 못했습니다.");
+    }
+    checkedAt = confirmed?.inventoryCheckedAt || new Date().toISOString();
   }
   if (user !== state.user) return null;
-  const checkedAt = new Date().toISOString();
   const restoredBox = {
     ...box,
     quantity,
