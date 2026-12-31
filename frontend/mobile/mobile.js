@@ -4587,7 +4587,7 @@ async function handleConfirmShipping() {
     const quantity = Number(input?.value);
     if (!Number.isSafeInteger(quantity) || quantity <= 0) {
       input?.reportValidity();
-      showToast("출고대기로 등록할 실제 수량을 입력해주세요.");
+      showToast("처리할 실제 수량을 입력해주세요.");
       return;
     }
     closeConfirmModal(quantity);
@@ -5515,7 +5515,24 @@ function renderInventoryAuditScopeOptions(anchorItem, preparedPlans = null) {
   return availablePlans;
 }
 
-async function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferredScope = "scannedProducts") {
+function buildImmediateAuditRows() {
+  const byLot = new Map();
+  const addRow = (row) => {
+    if (!row?.managementId) return;
+    const key = `${normalizeScanValue(row.managementId)}|${normalizeScanValue(row.productId)}`;
+    if (!byLot.has(key)) byLot.set(key, row);
+  };
+  state.dashboard.forEach(addRow);
+  state.scannedMoveRows.forEach(addRow);
+  if (state.mobileProductOverview instanceof Map) {
+    state.mobileProductOverview.forEach((productRows) => {
+      if (Array.isArray(productRows)) productRows.forEach(addRow);
+    });
+  }
+  return Array.from(byLot.values());
+}
+
+function openMissingInventoryAdjustmentScopePicker(selectedItem = null, preferredScope = "scannedProducts") {
   if (state.isCompletingShipping) {
     return;
   }
@@ -5525,15 +5542,14 @@ async function openMissingInventoryAdjustmentScopePicker(selectedItem = null, pr
     return;
   }
 
-  const rows = window.SeungjinDataGateway?.canRead("getMobileInventory")
-    ? await readInventoryOverview() : state.dashboard;
-  if (!rows || !state.scannedMoveRows.length || state.isCompletingShipping) return;
+  // Open immediately using already-loaded lots (0ms delay instead of blocking on a full-warehouse RPC).
+  let activeRows = buildImmediateAuditRows();
   const anchorItem = getInventoryAuditAnchorItem(selectedItem);
   state.selectedInventoryAuditAnchor = anchorItem;
   state.selectedInventoryAuditScope = normalizeInventoryAuditScope(preferredScope);
   const previewPlans = INVENTORY_AUDIT_SCOPE_DEFINITIONS.map((option) => ({
     ...option,
-    plan: buildMissingInventoryAdjustmentPlan({ scope: option.value, selectedItem: anchorItem, rows })
+    plan: buildMissingInventoryAdjustmentPlan({ scope: option.value, selectedItem: anchorItem, rows: activeRows })
   }));
   if (!previewPlans.some(({ plan }) => plan.confirmedBoxCount > 0 && plan.invalidBoxCount === 0)) {
     const protectedBoxCount = Math.max(...previewPlans.map(({ plan }) => plan.protectedBoxCount), 0);
@@ -5555,13 +5571,43 @@ async function openMissingInventoryAdjustmentScopePicker(selectedItem = null, pr
     acceptLabel: "확인 대상 보기",
     onConfirm: () => openMissingInventoryAdjustmentConfirm({
       scope: state.selectedInventoryAuditScope,
-      selectedItem: state.selectedInventoryAuditAnchor, rows,
+      selectedItem: state.selectedInventoryAuditAnchor,
+      rows: activeRows,
       targetStorage: elements.mobileInventoryAuditStorage?.value || ""
     })
   });
   renderInventoryAuditScopeOptions(anchorItem, previewPlans);
   if (elements.mobileInventoryAuditStorage) {
     elements.mobileInventoryAuditStorage.innerHTML = `<option value="">기존 위치 유지</option>${INVENTORY_STORAGE_OPTIONS.map((storage) => `<option value="${escapeHtml(storage)}">${escapeHtml(storage)}</option>`).join("")}`;
+  }
+
+  // Silently enrich sibling unscanned counts ONLY for the scanned products in the background (never the whole warehouse).
+  if (window.SeungjinDataGateway?.canRead("getMobileInventory")) {
+    const scannedProductIds = [...new Set(
+      state.scannedMoveRows.map((row) => String(row?.productId || "").trim()).filter(Boolean)
+    )].filter((pid) => !(state.mobileProductOverview instanceof Map && state.mobileProductOverview.has(pid)));
+    if (scannedProductIds.length > 0 && scannedProductIds.length <= 5) {
+      const openedAtRevision = state.shippingMutationRevision;
+      Promise.all(scannedProductIds.map((pid) => readInventoryOverview(pid).then((rows) => ({ pid, rows }))))
+        .then((results) => {
+          let updated = false;
+          results.forEach(({ pid, rows }) => {
+            if (Array.isArray(rows) && rows.length) {
+              state.mobileProductOverview.set(pid, rows);
+              updated = true;
+            }
+          });
+          if (!updated || openedAtRevision !== state.shippingMutationRevision) return;
+          if (elements.confirmModal?.hidden || elements.mobileInventoryAuditScopeControls?.hidden) return;
+          activeRows = buildImmediateAuditRows();
+          const refreshedPlans = INVENTORY_AUDIT_SCOPE_DEFINITIONS.map((option) => ({
+            ...option,
+            plan: buildMissingInventoryAdjustmentPlan({ scope: option.value, selectedItem: anchorItem, rows: activeRows })
+          }));
+          renderInventoryAuditScopeOptions(anchorItem, refreshedPlans);
+        })
+        .catch(() => {});
+    }
   }
 }
 
@@ -5607,12 +5653,51 @@ function openMissingInventoryAdjustmentConfirm({ scope = "scannedProducts", sele
   });
 }
 
+function patchConfirmedAuditBoxesLocally(plan, checkedAt) {
+  if (!checkedAt || !Array.isArray(plan?.confirmedBoxes)) return;
+  const targetStorage = String(plan.targetStorage || "").trim();
+  const groupBoxes = new Map();
+  plan.confirmedBoxes.forEach((group) => {
+    const key = `${normalizeScanValue(group.managementId)}|${normalizeScanValue(group.productId)}`;
+    const set = groupBoxes.get(key) || new Set();
+    (group.selectedBoxes || []).forEach((n) => set.add(String(n)));
+    groupBoxes.set(key, set);
+  });
+  const patchBox = (box, selectedSet) => {
+    if (!selectedSet.has(String(box?.number || box?.sequence || "").trim())) return box;
+    return {
+      ...box,
+      lastInventoryCheckedAt: checkedAt,
+      inventoryConfirmationSource: "manual",
+      ...(targetStorage ? { storage: targetStorage } : {})
+    };
+  };
+  state.dashboard = state.dashboard.map((row) => {
+    const key = `${normalizeScanValue(row.managementId)}|${normalizeScanValue(row.productId)}`;
+    const selectedSet = groupBoxes.get(key);
+    if (!selectedSet) return row;
+    const patchList = (list) => Array.isArray(list) ? list.map((b) => patchBox(b, selectedSet)) : list;
+    return {
+      ...row,
+      allShippingBoxes: patchList(row.allShippingBoxes),
+      activeShippingBoxes: patchList(row.activeShippingBoxes),
+      boxes: patchList(row.boxes),
+      lastInventoryCheckedAt: checkedAt
+    };
+  });
+}
+
 async function completeMissingInventoryAdjustment(plan) {
   if (state.isCompletingShipping || !plan?.confirmedBoxes?.length) {
     return;
   }
 
   state.isCompletingShipping = true;
+  const auditButton = elements.scannerInventoryAuditButton;
+  const previousAuditLabel = auditButton?.textContent || "";
+  if (auditButton) {
+    auditButton.textContent = "실물 확인 저장 중...";
+  }
   [
     elements.scannerPendingButton,
     elements.scannerDoneButton,
@@ -5624,6 +5709,7 @@ async function completeMissingInventoryAdjustment(plan) {
     }
   });
 
+  let savedSuccessfully = false;
   try {
     const result = await requestApi("adjustMissingInventory", {
       adjustments: [],
@@ -5637,6 +5723,7 @@ async function completeMissingInventoryAdjustment(plan) {
       throw new Error("서버에서 실물 확인된 박스를 확인하지 못했습니다.");
     }
 
+    patchConfirmedAuditBoxesLocally(plan, result?.inventoryCheckedAt || "");
     const completedScannedBoxKeys = new Set(plan.scannedBoxKeys || []);
     state.scannedMoveRows = state.scannedMoveRows.filter((row) => (
       !completedScannedBoxKeys.has(getInventoryAuditBoxKey(row))
@@ -5649,12 +5736,18 @@ async function completeMissingInventoryAdjustment(plan) {
     if (!state.scannedMoveRows.length && !elements.scannerScreen?.hidden) {
       closeScanner();
     }
-    await loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
+    savedSuccessfully = true;
   } catch (error) {
     showToast(error.message || "재고 실물 확인 중 문제가 발생했습니다.", { type: "error" });
   } finally {
     state.isCompletingShipping = false;
+    if (auditButton && previousAuditLabel) {
+      auditButton.textContent = previousAuditLabel;
+    }
     updateScannerActionLabels();
+    if (savedSuccessfully) {
+      void loadShippingDashboard({ scoped: true, afterWrite: true, silent: true });
+    }
   }
 }
 
@@ -7619,23 +7712,33 @@ async function handleQrValue(rawValue, options = {}) {
       if (lookup?.box) {
         const { box, row } = lookup;
         const status = normalizeText(box.rawStatus || box.status);
-        const message = /입고취소/.test(status) ? "입고 취소된 박스입니다."
-          : /폐기/.test(status) ? "폐기된 박스입니다."
-          : !row ? "박스 기록은 있지만 현재 처리할 수 있는 재고가 없습니다."
-          : workflow === "inventoryMove" && !getMovableBoxes(row).some(item => item.boxId === box.boxId)
-          ? "현재 상태에서는 재고수정할 수 없는 박스입니다." : "";
-        if (message) {
-          setScannerHelp(message);
-          showToast(message);
-          return;
-        }
+        const isMovable = workflow !== "inventoryMove"
+          || (row && getMovableBoxes(row).some(item => item.boxId === box.boxId));
 
-        // This is a full read of the matched lot, with no change to the whole-list version.
-        const sameInbound = item => item.managementId === row.managementId && item.productId === row.productId;
-        state.dashboard = [row, ...state.dashboard.filter(item => !sameInbound(item))];
-        matched = workflow === "inventoryMove"
-          ? buildInventoryMoveItem(row, box, parsedIdentity, value)
-          : buildScannedBoxItem(row, box, parsedIdentity, value);
+        if (workflow === "inventoryMove" && row && !isMovable && canRestoreInventoryMoveBox(box)) {
+          const sameInbound = item => item.managementId === row.managementId && item.productId === row.productId;
+          state.dashboard = [row, ...state.dashboard.filter(item => !sameInbound(item))];
+          const restored = await restoreCompletedInventoryMoveScan(row, box, parsedIdentity, value);
+          if (!restored) return;
+          matched = restored;
+        } else {
+          const message = workflow === "inventoryMove"
+            ? (!isMovable ? describeBlockedInventoryMoveBox(box, row) : "")
+            : (/입고취소/.test(status) ? "입고 취소된 박스입니다."
+              : /폐기/.test(status) ? "폐기된 박스입니다."
+              : !row ? "박스 기록은 있지만 현재 처리할 수 있는 재고가 없습니다." : "");
+          if (message) {
+            setScannerHelp(message);
+            showToast(message);
+            return;
+          }
+          // This is a full read of the matched lot, with no change to the whole-list version.
+          const sameInbound = item => item.managementId === row.managementId && item.productId === row.productId;
+          state.dashboard = [row, ...state.dashboard.filter(item => !sameInbound(item))];
+          matched = workflow === "inventoryMove"
+            ? buildInventoryMoveItem(row, box, parsedIdentity, value)
+            : buildScannedBoxItem(row, box, parsedIdentity, value);
+        }
       }
     } else if (!matched) {
       const refreshed = await loadShippingDashboard({ silent: true, suppressToast: true });
@@ -7712,8 +7815,13 @@ async function handleQrValue(rawValue, options = {}) {
     }
     triggerScanFeedback(SCAN_SUCCESS_VIBRATION);
     if (state.activeWorkflow === "inventoryMove") {
-      setScannerHelp("스캔 완료. 다음 제품 박스를 계속 스캔할 수 있습니다.");
-      if (inputMode !== "hardware") showToast("박스가 성공적으로 등록되었습니다.");
+      if (matched._justRestoredPhysicalConfirm) {
+        delete matched._justRestoredPhysicalConfirm;
+        setScannerHelp("보관 복구 및 실물 확인 완료. 다음 박스를 계속 스캔할 수 있습니다.");
+      } else {
+        setScannerHelp("스캔 완료. 다음 제품 박스를 계속 스캔할 수 있습니다.");
+        if (inputMode !== "hardware") showToast("박스가 성공적으로 등록되었습니다.");
+      }
     } else {
       const successMessage = "스캔 완료. 목록에 성공적으로 추가했습니다.";
       setScannerHelp(successMessage);
@@ -7734,6 +7842,164 @@ async function handleQrValue(rawValue, options = {}) {
   }
 }
 
+function canRestoreInventoryMoveBox(box) {
+  if (!box || box.sourceBoxId) return false;
+  const status = normalizeText(box.rawStatus || box.status);
+  if (/폐기|입고취소/.test(status)) return false;
+  return /^출고완료(?:\(|$)/.test(status);
+}
+
+function getBlockedInventoryMoveReasonParts(box) {
+  const rawStatus = normalizeText(box?.rawStatus || box?.status);
+  const shippingType = normalizeText(box?.shippingType);
+  const shippingDate = normalizeText(box?.shippingDate).replace(/^\(조정일\)/, "");
+  const isAdjustment = /재고조정/.test(rawStatus.replace(/\s/g, ""))
+    || /재고조정/.test(shippingType.replace(/\s/g, ""))
+    || /^\(조정일\)/.test(normalizeText(box?.shippingDate));
+  const isTransferOrTakeout = /^(이관|반출)/.test(shippingType);
+  const quantity = parseNumber(box?.quantity);
+  return { rawStatus, shippingType, shippingDate, isAdjustment, isTransferOrTakeout, quantity };
+}
+
+function describeBlockedInventoryMoveBox(box, row) {
+  const { rawStatus, shippingType, shippingDate, isAdjustment, isTransferOrTakeout, quantity } = getBlockedInventoryMoveReasonParts(box);
+  const boxLabel = box?.number ? `${box.number}번 박스` : "박스";
+  if (/입고취소/.test(rawStatus)) return `${boxLabel}: 입고 취소된 박스입니다.`;
+  if (/폐기/.test(rawStatus)) return `${boxLabel}: 폐기된 박스입니다. PC 재고관리에서 폐기 취소 후 처리할 수 있습니다.`;
+  if (box?.sourceBoxId) return `${boxLabel}: 수량 출고로 분리된 기록입니다. 출고 취소에서 처리해주세요.`;
+  if (!row) return `${boxLabel}: 박스 기록은 있지만 현재 재고 장부를 찾을 수 없습니다. (상태: ${rawStatus || "-"})`;
+  if (isAdjustment) {
+    return `${boxLabel}: 이미 재고정리(재고조정${shippingDate ? `, ${shippingDate}` : ""})된 박스입니다.`;
+  }
+  if (isTransferOrTakeout) {
+    return `${boxLabel}: 이미 ${shippingType}${shippingDate ? `(${shippingDate})` : ""} 처리된 박스입니다.`;
+  }
+  if (/^출고완료/.test(rawStatus)) {
+    return `${boxLabel}: 이미 출고 완료(${shippingType || "정상출고"}${shippingDate ? `, ${shippingDate}` : ""})된 박스입니다.`;
+  }
+  if (quantity <= 0) {
+    return `${boxLabel}: 남은 수량이 0 ea인 소진 박스입니다. (현재 상태: ${rawStatus || "-"})`;
+  }
+  return `${boxLabel}: 현재 상태(${rawStatus || "-"}${shippingType ? ` · ${shippingType}` : ""}${shippingDate ? ` · ${shippingDate}` : ""})에서는 재고수정할 수 없습니다.`;
+}
+
+function confirmRestoreInventoryMoveScan(row, box) {
+  const { rawStatus, shippingType, shippingDate, isAdjustment, isTransferOrTakeout, quantity } = getBlockedInventoryMoveReasonParts(box);
+  const title = isAdjustment
+    ? "재고정리 박스 실물 복구"
+    : isTransferOrTakeout
+      ? `${shippingType} 박스 실물 복구`
+      : "출고 완료 박스 실물 복구";
+  const reasonLabel = isAdjustment
+    ? `재고정리(재고조정)${shippingDate ? ` · ${shippingDate}` : ""}`
+    : isTransferOrTakeout
+      ? `${shippingType}${shippingDate ? ` · ${shippingDate}` : ""}`
+      : `${shippingType || rawStatus || "정상출고"}${shippingDate ? ` · ${shippingDate}` : ""}`;
+  const message = isAdjustment
+    ? "이미 재고정리(재고조정) 처리된 박스입니다. 보관 상태로 되돌리고 실물 확인 처리하시겠습니까?"
+    : isTransferOrTakeout
+      ? `이미 ${shippingType} 처리된 박스입니다. 보관 상태로 되돌리고 실물 확인 처리하시겠습니까?`
+      : `이미 출고 완료(${shippingType || "정상출고"})된 박스입니다. 기존 출고를 취소해 보관 상태로 되돌리고 실물 확인 처리하시겠습니까?`;
+  const boxLabel = box?.number ? `${box.number}번 박스` : "박스";
+  return new Promise((resolve) => {
+    state.resolveCompletedShippingScan = resolve;
+    openCallbackConfirm({
+      eyebrow: "재고 수정 · 실물 복구",
+      title,
+      message,
+      subject: normalizeDisplay(row.productName),
+      meta: [
+        row.managementId,
+        boxLabel,
+        `이전 상태: ${reasonLabel}`,
+        quantity > 0 ? `${formatNumber(quantity)} ea` : "복구할 실제 수량 입력 필요"
+      ],
+      acceptLabel: "보관 복구 · 실물 확인",
+      tone: "move",
+      icon: "ti-clipboard-check",
+      onConfirm: () => {}
+    });
+    state.selectedConfirmMode = "completedShippingScan";
+    const field = document.querySelector("#completedShippingQuantityField");
+    const labelSpan = field?.querySelector("span");
+    const input = document.querySelector("#completedShippingQuantity");
+    if (labelSpan) labelSpan.textContent = "복구할 실제 수량 (ea)";
+    if (field) field.hidden = quantity > 0;
+    if (input) input.value = quantity > 0 ? String(quantity) : "";
+  });
+}
+
+async function restoreCompletedInventoryMoveScan(row, box, parsedIdentity, rawValue) {
+  const user = state.user;
+  const workflow = state.activeWorkflow;
+  const session = state.hardwareScannerSession;
+  const expectedCompletedBox = {
+    boxId: String(box?.boxId || ""),
+    quantity: parseNumber(box?.quantity),
+    rawStatus: String(box?.rawStatus || box?.status || ""),
+    shippingUpdatedAt: String(box?.shippingUpdatedAt || ""),
+    shippingDate: String(box?.shippingDate || ""),
+    shippingType: String(box?.shippingType || "")
+  };
+  const quantity = await confirmRestoreInventoryMoveScan(row, box);
+  if (quantity === null || user !== state.user || workflow !== state.activeWorkflow || session !== state.hardwareScannerSession) {
+    const cancelReason = describeBlockedInventoryMoveBox(box, row);
+    setScannerHelp(`${cancelReason} (복구 취소)`);
+    return null;
+  }
+  const targetStorage = String(state.inventoryMoveBulkStorage || "").trim();
+  setScannerHelp("보관 복구 및 실물 확인 처리 중입니다...");
+  const result = await requestApi("updateShippingStatus", {
+    managementId: row.managementId,
+    productId: row.productId,
+    selectedBoxes: [String(box.number)],
+    selectedBoxIds: expectedCompletedBox.boxId ? [expectedCompletedBox.boxId] : [],
+    status: "보관",
+    allowRestoreToPhysicalConfirm: true,
+    expectedCompletedBox,
+    boxQuantities: { [box.number]: quantity },
+    ...(targetStorage ? { targetStorage } : {}),
+    userName: user?.name || "Admin"
+  });
+  if (parseNumber(result?.updatedBoxRows) !== 1) {
+    throw new Error("보관 상태로 복구된 박스를 확인하지 못했습니다.");
+  }
+  if (user !== state.user) return null;
+  const checkedAt = new Date().toISOString();
+  const restoredBox = {
+    ...box,
+    quantity,
+    currentQuantity: `${formatNumber(quantity)} ea`,
+    status: "보관",
+    rawStatus: "보관",
+    storage: targetStorage || box.storage || row.storage || "",
+    shippingDate: "",
+    shippingTime: "",
+    shippingType: "",
+    transferCompany: "",
+    shipper: "",
+    inspectionDate: "",
+    inspectionTime: "",
+    inspector: "",
+    inspectionQuantity: 0,
+    defectQuantity: 0,
+    defectRate: 0,
+    defectReason: "",
+    defectPhotoFolderUrl: "",
+    defectPhotoCount: 0,
+    lastInventoryCheckedAt: checkedAt,
+    inventoryConfirmationSource: "manual"
+  };
+  const item = buildInventoryMoveItem(row, restoredBox, parsedIdentity, rawValue);
+  const retained = patchReopenedShippingDashboard(item, restoredBox);
+  invalidateShippingDashboardRead({ retainLoadedSnapshot: retained });
+  if (retained && state.dashboardLoadedAt) saveDashboardCache({ rows: state.dashboard });
+  if (workflow !== state.activeWorkflow || session !== state.hardwareScannerSession) return null;
+  item._justRestoredPhysicalConfirm = true;
+  showToast(`${box.number}번 박스를 보관 상태로 복구하고 실물 확인 완료했습니다.`);
+  return item;
+}
+
 function confirmCompletedShippingScan(item) {
   const box = getScannedBox(item);
   // Use this box's saved quantity, never the product or whole-inbound quantity.
@@ -7750,7 +8016,9 @@ function confirmCompletedShippingScan(item) {
     });
     state.selectedConfirmMode = "completedShippingScan";
     const field = document.querySelector("#completedShippingQuantityField");
+    const labelSpan = field?.querySelector("span");
     const input = document.querySelector("#completedShippingQuantity");
+    if (labelSpan) labelSpan.textContent = "출고대기 수량 (ea)";
     field.hidden = quantity > 0;
     input.value = quantity > 0 ? String(quantity) : "";
   });
