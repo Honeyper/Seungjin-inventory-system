@@ -6947,8 +6947,11 @@ async function refreshActiveAdminList(context, canApply) {
       && version.qrStatusVersion !== null && version.qrStatusVersion !== undefined
       && version.qrStatusVersion === state.inventoryQrStatusVersion) return true;
     const baseline = state.inventoryDashboardSnapshot;
+    const useActiveScope = state.inventoryScope === "active" && !state.showCompletedInventory && view === "inventory";
     const response = await readAdminListRefreshSnapshot("getInventoryDashboard", {
-      ...(baseline && state.inventoryScope !== "active" && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:baseline.stateVersion} : {})
+      ...(useActiveScope
+        ? { inventoryScope: "active" }
+        : (baseline && state.inventoryScope !== "active" && window.SeungjinInventoryIncremental ? {allowInventoryDelta:true,deltaSinceVersion:baseline.stateVersion} : {}))
     }, canApply);
     if (!response) return false;
     if (!Array.isArray(response.rows)) throw new Error("재고 자동 갱신 응답을 확인할 수 없습니다.");
@@ -14688,10 +14691,13 @@ async function saveInventoryAuditBulk() {
   resultLabel.textContent = "최신 재고를 확인하고 있습니다.";
   refreshOpenInventoryAttentionList();
   let completed = 0;
+  let preReadFailed = false;
   const failures = [];
   try {
-    // Read the server snapshot directly: a cached dashboard must never authorize a bulk adjustment.
-    applyInventoryDashboardResult(await requestApi("getInventoryDashboard"));
+    // Read the active server snapshot directly: avoids loading ~30k historical shipped boxes (Edge Function OOM) while validating current active quantities.
+    const freshDashboard = await requestApi("getInventoryDashboard", { inventoryScope: "active" });
+    if (freshDashboard && !freshDashboard.inventoryScope) freshDashboard.inventoryScope = "active";
+    applyInventoryDashboardResult(freshDashboard);
     for (const [key, item] of selected) {
       const latest = state.inventoryRows.find((row) => getInventoryAuditSelectionKey(row) === key);
       const eligible = latest ? getInventoryAuditTargetBoxes(latest) : [];
@@ -14719,14 +14725,20 @@ async function saveInventoryAuditBulk() {
       }
     }
   } catch (error) {
+    preReadFailed = true;
     failures.push(`최신 재고 조회 실패: ${error.message || "잠시 후 다시 시도해주세요."}`);
   } finally {
-    try {
-      const latest = await requestApi("getInventoryDashboard");
-      applyInventoryDashboardResult(latest);
-      writeAdminCache(INVENTORY_DASHBOARD_CACHE_KEY, latest);
-    } catch (_) {
-      failures.push("목록 갱신에 실패했습니다. 완료된 항목은 재처리하지 않고, 창을 닫은 뒤 새로고침해주세요.");
+    if (!preReadFailed) {
+      try {
+        const latest = await requestApi("getInventoryDashboard", { inventoryScope: "active" });
+        if (latest && !latest.inventoryScope) latest.inventoryScope = "active";
+        applyInventoryDashboardResult(latest);
+        if (latest?.inventoryScope !== "active") {
+          writeAdminCache(INVENTORY_DASHBOARD_CACHE_KEY, latest);
+        }
+      } catch (_) {
+        failures.push("목록 갱신에 실패했습니다. 완료된 항목은 재처리하지 않고, 창을 닫은 뒤 새로고침해주세요.");
+      }
     }
     state.isInventoryAuditBulkSaving = false;
     refreshOpenInventoryAttentionList();

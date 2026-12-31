@@ -5473,8 +5473,9 @@ small, em {
   opacity: 1;
 }
 
-.admin-confirm-backdrop {
-  z-index: 260;
+.modal-backdrop.admin-confirm-backdrop,
+#adminConfirmModal {
+  z-index: 420;
   background: rgba(15, 23, 42, 0.36);
   backdrop-filter: blur(4px);
 }
