@@ -65,3 +65,11 @@ test("empty scanner guidance is vertically centered as one text group", () => {
     /\.scanner-empty\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?align-items:\s*center;[\s\S]*?justify-content:\s*center;/
   );
 });
+
+test("inventory move does not pre-select move action or show move controls by default", () => {
+  assert.match(html, /<div class="move-controls" data-move-controls="main" hidden><\/div>/);
+  assert.doesNotMatch(html, /name="inventoryMoveScanAction"\s+value="move"\s+checked/);
+  assert.match(script, /selectedInventoryMoveAction:\s*""/);
+  assert.match(script, /function openInventoryMoveScanner\(\)\s*\{\s*state\.activeWorkflow = "inventoryMove";\s*state\.selectedInventoryMoveAction = "";/);
+  assert.match(script, /panel\.hidden = scanner\s*\?\s*\(state\.activeWorkflow !== "inventoryMove" \|\| !isMoveAction\)\s*:\s*\(!state\.scannedMoveRows\.length \|\| !isMoveAction\);/);
+});

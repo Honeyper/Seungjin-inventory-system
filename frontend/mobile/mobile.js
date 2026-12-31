@@ -168,7 +168,7 @@ const state = {
   activeTransferReturnBoxes: [],
   activeTransferReturnMode: "transfer",
   selectedInventoryMoveMode: "single",
-  selectedInventoryMoveAction: "move",
+  selectedInventoryMoveAction: "",
   inventoryMoveBoxScopes: {},
   inventoryMoveDestinationMode: "individual",
   inventoryMoveBulkStorage: "",
@@ -3490,10 +3490,13 @@ function applyInventoryMoveBulkStorage() {
 
 function renderInventoryMoveControls() {
   applyInventoryMoveBulkStorage();
-  elements.scannerScreen?.classList.toggle("inventory-move-workflow", state.activeWorkflow === "inventoryMove" && getInventoryMoveScanAction() === "move");
+  const isMoveAction = getInventoryMoveScanAction() === "move";
+  elements.scannerScreen?.classList.toggle("inventory-move-workflow", state.activeWorkflow === "inventoryMove" && isMoveAction);
   document.querySelectorAll("[data-move-controls]").forEach((panel) => {
     const scanner = panel.dataset.moveControls === "scanner";
-    panel.hidden = scanner && (state.activeWorkflow !== "inventoryMove" || getInventoryMoveScanAction() !== "move");
+    panel.hidden = scanner
+      ? (state.activeWorkflow !== "inventoryMove" || !isMoveAction)
+      : (!state.scannedMoveRows.length || !isMoveAction);
     const bulk = state.inventoryMoveDestinationMode === "bulk";
     const disabled = state.isCompletingShipping || isHardwareScannerBusy();
     panel.innerHTML = `
@@ -3601,7 +3604,7 @@ function renderInventoryMoveList() {
             <i class="ti ti-package-export"></i>
           </span>
           <h2>등록된 박스가 없습니다</h2>
-          <p>QR 스캔으로 재고 위치를 수정할 박스를 등록해주세요.</p>
+          <p>QR 스캔으로 재고를 수정할 박스를 등록해주세요.</p>
           <button class="primary-action" type="button" id="emptyInventoryScanButton">QR 스캔</button>
         </div>
       </div>
@@ -4799,6 +4802,10 @@ function handleScannerDoneAction() {
   if (isHardwareScannerBusy()) return;
   if (state.activeWorkflow === "inventoryMove") {
     const action = getInventoryMoveScanAction();
+    if (!action) {
+      showToast("처리 유형을 먼저 선택해주세요.");
+      return;
+    }
     if (action === "audit") {
       handleScannerInventoryAuditAction();
       return;
@@ -6015,7 +6022,7 @@ function isInventoryDiscardScanAction(action) {
 function getInventoryMoveScanAction() {
   return INVENTORY_MOVE_SCAN_ACTIONS[state.selectedInventoryMoveAction]
     ? state.selectedInventoryMoveAction
-    : "move";
+    : "";
 }
 
 async function handleCompleteScannedInventoryShipping(mode) {
@@ -6379,7 +6386,7 @@ function applyInventoryStockResultLocally(item, selectedBoxes, status) {
 
 function openInventoryMoveScanner() {
   state.activeWorkflow = "inventoryMove";
-  state.selectedInventoryMoveAction = "move";
+  state.selectedInventoryMoveAction = "";
   openScanner();
 }
 
@@ -6476,17 +6483,22 @@ async function setScannerInputMode(mode, options = {}) {
     }
   }
 
+  const inventoryActionLabel = INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()]?.label || "";
   if (nextMode === "hardware") {
     stopScannerCamera();
     setHardwareScannerStatus("스캐너 입력을 기다리고 있습니다.");
     setScannerHelp(state.activeWorkflow === "inventoryMove"
-      ? `외부 스캐너로 ${INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()].label} 처리할 박스 QR을 읽어주세요.`
+      ? (inventoryActionLabel
+        ? `외부 스캐너로 ${inventoryActionLabel} 처리할 박스 QR을 읽어주세요.`
+        : "처리 유형을 선택한 뒤 외부 스캐너로 박스 QR을 읽어주세요.")
       : "외부 스캐너로 제품 박스 QR을 읽으면 자동으로 등록됩니다.");
     return;
   }
 
   setScannerHelp(state.activeWorkflow === "inventoryMove"
-    ? `${INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()].label} 처리할 박스 QR을 카메라에 비춰주세요.`
+    ? (inventoryActionLabel
+      ? `${inventoryActionLabel} 처리할 박스 QR을 카메라에 비춰주세요.`
+      : "처리 유형을 선택한 뒤 박스 QR을 카메라에 비춰주세요.")
     : "QR이 흐리면 화면 가운데를 눌러 초점을 맞춰주세요.");
   await startScannerCamera();
 }
@@ -6644,11 +6656,12 @@ function updateScannerActionLabels() {
   if (state.activeWorkflow === "inventoryMove") {
     const hasScannedMoveRows = state.scannedMoveRows.length > 0;
     const action = getInventoryMoveScanAction();
+    const actionInfo = INVENTORY_MOVE_SCAN_ACTIONS[action] || null;
     const isMoveAction = action === "move";
     if (elements.inventoryMoveActionPicker) {
       elements.inventoryMoveActionPicker.hidden = false;
       elements.inventoryMoveActionPicker.querySelectorAll("input[name='inventoryMoveScanAction']").forEach((input) => {
-        input.checked = input.value === action;
+        input.checked = Boolean(action) && input.value === action;
         input.disabled = scanPending || state.isCompletingShipping;
       });
     }
@@ -6666,12 +6679,15 @@ function updateScannerActionLabels() {
     elements.scannerDoneButton.innerHTML = isMoveAction ? `
       <svg viewBox="0 0 24 24"><path d="M4 12h14"></path><path d="m13 5 7 7-7 7"></path></svg>
       ${state.inventoryMoveDestinationMode === "bulk" ? "같은 입고 건 전량" : "박스 전량 이동"}
+    ` : actionInfo ? `
+      <svg viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"></path></svg>
+      ${actionInfo.label}
     ` : `
       <svg viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"></path></svg>
-      ${INVENTORY_MOVE_SCAN_ACTIONS[action].label}
+      처리 유형 선택
     `;
     elements.scannerPendingButton.disabled = scanPending || state.isCompletingShipping || !hasScannedMoveRows;
-    elements.scannerDoneButton.disabled = scanPending || state.isCompletingShipping || !hasScannedMoveRows;
+    elements.scannerDoneButton.disabled = scanPending || state.isCompletingShipping || !hasScannedMoveRows || !actionInfo;
     return;
   }
 
@@ -7751,7 +7767,7 @@ async function handleQrValue(rawValue, options = {}) {
     }
 
     if (!matched) {
-      const inventoryActionLabel = INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()].label;
+      const inventoryActionLabel = INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()]?.label || "재고 수정";
       setScannerHelp(state.activeWorkflow === "inventoryMove" ? `${inventoryActionLabel} 처리할 박스를 찾지 못했습니다. QR 또는 보관 상태를 확인해주세요.` : "일치하는 박스를 찾지 못했습니다. QR 또는 박스 정보를 확인해주세요.");
       showToast(state.activeWorkflow === "inventoryMove" ? `${inventoryActionLabel} 처리할 박스가 없습니다.` : "일치하는 박스가 없습니다.");
       return;
@@ -8484,10 +8500,15 @@ function renderScannerScannedList() {
   }
 
   if (!rows.length) {
+    const inventoryActionLabel = INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()]?.label || "";
     const emptyInstruction = isInventoryMove
       ? state.scannerInputMode === "hardware"
-        ? `외부 스캐너로 ${INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()].label} 처리할 박스 QR을 읽어주세요.`
-        : `${INVENTORY_MOVE_SCAN_ACTIONS[getInventoryMoveScanAction()].label} 처리할 박스 QR을 카메라에 맞춰주세요.`
+        ? (inventoryActionLabel
+          ? `외부 스캐너로 ${inventoryActionLabel} 처리할 박스 QR을 읽어주세요.`
+          : "처리 유형을 선택한 뒤 외부 스캐너로 박스 QR을 읽어주세요.")
+        : (inventoryActionLabel
+          ? `${inventoryActionLabel} 처리할 박스 QR을 카메라에 맞춰주세요.`
+          : "처리 유형을 선택한 뒤 박스 QR을 카메라에 맞춰주세요.")
       : state.scannerInputMode === "hardware"
         ? "외부 스캐너로 제품 박스 QR을 읽어주세요."
         : "상단 카메라에 제품 박스 QR을 맞춰주세요.";
