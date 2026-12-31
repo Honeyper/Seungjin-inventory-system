@@ -125,7 +125,7 @@
       loaded: false,
       loading: false,
       syncing: false,
-      selectedCompanies: new Set(),
+      selectedCompany: "all",
       linkFilter: "all",
       sortBy: "due_asc",
       search: "",
@@ -170,8 +170,8 @@
     }
 
     function matchesCompany(order) {
-      if (state.selectedCompanies.size === 0) return true;
-      return state.selectedCompanies.has(order.companyCode);
+      if (state.selectedCompany === "all") return true;
+      return order.companyCode === state.selectedCompany;
     }
 
     function getFilteredOrders() {
@@ -232,14 +232,11 @@
       for (const order of scoped) {
         if (counts[order.companyCode] !== undefined) counts[order.companyCode] += 1;
       }
-      const isAll = state.selectedCompanies.size === 0;
       els.companyTabs.innerHTML = COMPANIES.map((c) => {
-        const active = c.code === "all" ? isAll : state.selectedCompanies.has(c.code);
+        const active = state.selectedCompany === c.code;
         const count = counts[c.code] || 0;
         const zeroClass = c.code !== "all" && count === 0 ? " is-zero" : "";
-        const title = c.code === "all"
-          ? "전체 업체 보기"
-          : `${c.name} 선택/해제 (클릭으로 복수 선택, 더블클릭으로 단독 선택)`;
+        const title = c.code === "all" ? "전체 업체 보기" : `${c.name} 수주 보기`;
         return `
           <button type="button" class="eo-co-btn${active ? " is-active" : ""}${zeroClass}" data-eo-company="${c.code}" aria-pressed="${active}" title="${escapeHtml(title)}">
             <span>${escapeHtml(c.shortName)}</span>
@@ -481,27 +478,7 @@
       els.companyTabs?.addEventListener("click", (event) => {
         const btn = event.target.closest("[data-eo-company]");
         if (!btn) return;
-        const code = btn.dataset.eoCompany || "all";
-        if (code === "all") {
-          state.selectedCompanies.clear();
-        } else {
-          if (state.selectedCompanies.has(code)) {
-            state.selectedCompanies.delete(code);
-          } else {
-            state.selectedCompanies.add(code);
-          }
-          if (state.selectedCompanies.size === 3) {
-            state.selectedCompanies.clear();
-          }
-        }
-        renderTable();
-      });
-      els.companyTabs?.addEventListener("dblclick", (event) => {
-        const btn = event.target.closest("[data-eo-company]");
-        if (!btn) return;
-        const code = btn.dataset.eoCompany || "all";
-        state.selectedCompanies.clear();
-        if (code !== "all") state.selectedCompanies.add(code);
+        state.selectedCompany = btn.dataset.eoCompany || "all";
         renderTable();
       });
       els.search?.addEventListener("input", () => {
