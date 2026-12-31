@@ -542,3 +542,128 @@ export async function syncJeonghunErpOrders({
     ...latest
   };
 }
+
+function normalizeSyncRequestCompany(value) {
+  const raw = String(value || "all").trim().toLowerCase();
+  if (raw === "all" || raw === "") return "all";
+  return normalizeCompanyCode(raw);
+}
+
+export async function createErpSyncRequest({ databaseRequest, databaseRows, payload, requestedBy = "Admin" }) {
+  const companyCode = normalizeSyncRequestCompany(payload?.companyCode);
+  const nowIso = new Date().toISOString();
+  const recentCutoff = new Date(Date.now() - 15 * 1000).toISOString();
+
+  // Reuse an active pending/running request created within the last 15s to prevent duplicate storms.
+  const existing = await databaseRows(
+    `seungjin_erp_sync_requests?status=in.(pending,running)&requested_at=gte.${encodeURIComponent(recentCutoff)}&order=requested_at.desc&limit=1`
+  );
+  if (existing.length) {
+    return {
+      requestId: existing[0].id,
+      companyCode: existing[0].company_code,
+      status: existing[0].status,
+      requestedAt: existing[0].requested_at
+    };
+  }
+
+  const inserted = await databaseRequest("seungjin_erp_sync_requests", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify([{
+      company_code: companyCode,
+      status: "pending",
+      requested_by: cleanText(requestedBy, 80) || "Admin",
+      requested_at: nowIso,
+      summary: {},
+      error_message: ""
+    }])
+  });
+  const row = Array.isArray(inserted) ? inserted[0] : inserted;
+  return {
+    requestId: row?.id || "",
+    companyCode: row?.company_code || companyCode,
+    status: row?.status || "pending",
+    requestedAt: row?.requested_at || nowIso
+  };
+}
+
+export async function getErpSyncRequestStatus({ databaseRows, payload }) {
+  const requestId = cleanText(payload?.requestId, 80);
+  if (!requestId) throw new ValidationError("동기화 요청 ID가 필요합니다.");
+  const rows = await databaseRows(
+    `seungjin_erp_sync_requests?id=eq.${encodeURIComponent(requestId)}&limit=1`
+  );
+  if (!rows.length) {
+    throw new ValidationError("동기화 요청을 찾을 수 없습니다.");
+  }
+  const reqRow = rows[0];
+  const base = {
+    requestId: reqRow.id,
+    companyCode: reqRow.company_code,
+    status: reqRow.status,
+    requestedAt: reqRow.requested_at || "",
+    startedAt: reqRow.started_at || "",
+    finishedAt: reqRow.finished_at || "",
+    summary: reqRow.summary || {},
+    errorMessage: reqRow.error_message || ""
+  };
+  if (reqRow.status === "done") {
+    const latest = await readErpOrders({ databaseRows, payload: {} });
+    return { ...base, ...latest };
+  }
+  return base;
+}
+
+export async function claimErpSyncRequest({ databaseRequest, databaseRows }) {
+  const staleCutoff = new Date(Date.now() - 120 * 1000).toISOString();
+  const pending = await databaseRows(
+    `seungjin_erp_sync_requests?status=eq.pending&requested_at=gte.${encodeURIComponent(staleCutoff)}&order=requested_at.asc&limit=1`
+  );
+  if (!pending.length) {
+    return { request: null };
+  }
+  const target = pending[0];
+  const nowIso = new Date().toISOString();
+  const updated = await databaseRequest(
+    `seungjin_erp_sync_requests?id=eq.${encodeURIComponent(target.id)}&status=eq.pending`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status: "running", started_at: nowIso })
+    }
+  );
+  const claimed = Array.isArray(updated) && updated.length ? updated[0] : null;
+  if (!claimed) return { request: null };
+  return {
+    request: {
+      requestId: claimed.id,
+      companyCode: claimed.company_code,
+      requestedBy: claimed.requested_by || "",
+      requestedAt: claimed.requested_at || ""
+    }
+  };
+}
+
+export async function completeErpSyncRequest({ databaseRequest, payload }) {
+  const requestId = cleanText(payload?.requestId, 80);
+  if (!requestId) throw new ValidationError("동기화 요청 ID가 필요합니다.");
+  const status = payload?.status === "error" ? "error" : "done";
+  const nowIso = new Date().toISOString();
+  const summary = payload?.summary && typeof payload.summary === "object" ? payload.summary : {};
+  const errorMessage = cleanText(payload?.errorMessage, 500);
+  await databaseRequest(
+    `seungjin_erp_sync_requests?id=eq.${encodeURIComponent(requestId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        status,
+        finished_at: nowIso,
+        summary,
+        error_message: errorMessage
+      })
+    }
+  );
+  return { requestId, status, finishedAt: nowIso };
+}

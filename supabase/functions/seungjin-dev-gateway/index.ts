@@ -33,6 +33,10 @@ import { readMovementPlan, readMovementPlanWithActuals, saveMovementPlan } from 
 import { deleteFloorPlan, listFloorPlans, readFloorPlan, saveFloorPlan } from "./floor-plan.js";
 import { readProductionPlan, saveProductionBaseline, saveProductionPlan } from "./production-plan.js";
 import {
+  claimErpSyncRequest,
+  completeErpSyncRequest,
+  createErpSyncRequest,
+  getErpSyncRequestStatus,
   linkErpOrderPurchaseOrder,
   readErpOrders,
   syncJeonghunErpOrders,
@@ -1527,7 +1531,11 @@ async function handleRequest(request: Request) {
     }
     return jsonResponse(request, { ok: true, data: await runNightlySheetSync() });
   }
-  if (action === "syncErpOrdersBatch") {
+  if (
+    action === "syncErpOrdersBatch"
+    || action === "claimErpSyncRequest"
+    || action === "completeErpSyncRequest"
+  ) {
     const authHeader = request.headers.get("authorization") || "";
     const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
     if (bearer.startsWith("erp_sync_")) {
@@ -1539,17 +1547,29 @@ async function handleRequest(request: Request) {
         return jsonResponse(request, { ok: false, message: "유효하지 않은 ERP 동기화 토큰입니다." }, 401);
       }
       const actor = String(tokenRows[0].label || "MacSync").trim();
-      void databaseRequest(
-        `seungjin_erp_sync_tokens?token_hash=eq.${encodeURIComponent(tokenHash)}`,
-        {
-          method: "PATCH",
-          headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ last_used_at: new Date().toISOString() })
-        }
-      ).catch(() => null);
+      if (action === "syncErpOrdersBatch") {
+        void databaseRequest(
+          `seungjin_erp_sync_tokens?token_hash=eq.${encodeURIComponent(tokenHash)}`,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=minimal" },
+            body: JSON.stringify({ last_used_at: new Date().toISOString() })
+          }
+        ).catch(() => null);
+        return jsonResponse(request, {
+          ok: true,
+          data: await upsertErpOrdersBatch({ databaseRequest, databaseRows, payload, syncedBy: actor })
+        });
+      }
+      if (action === "claimErpSyncRequest") {
+        return jsonResponse(request, {
+          ok: true,
+          data: await claimErpSyncRequest({ databaseRequest, databaseRows })
+        });
+      }
       return jsonResponse(request, {
         ok: true,
-        data: await upsertErpOrdersBatch({ databaseRequest, databaseRows, payload, syncedBy: actor })
+        data: await completeErpSyncRequest({ databaseRequest, payload })
       });
     }
   }
@@ -1613,6 +1633,8 @@ async function handleRequest(request: Request) {
     || action === "syncErpOrdersBatch"
     || action === "syncJeonghunErpOrders"
     || action === "linkErpOrderPurchaseOrder"
+    || action === "requestErpSync"
+    || action === "getErpSyncRequestStatus"
   ) {
     if (session.user_payload.role !== "admin") {
       return jsonResponse(request, { ok: false, message: "관리자만 수주현황을 이용할 수 있습니다." }, 403);
@@ -1620,6 +1642,18 @@ async function handleRequest(request: Request) {
     const actor = String(session.user_payload.name || "").trim() || session.user_payload.accountId;
     if (action === "getErpOrders") {
       return jsonResponse(request, { ok: true, data: await readErpOrders({ databaseRows, payload }) });
+    }
+    if (action === "requestErpSync") {
+      return jsonResponse(request, {
+        ok: true,
+        data: await createErpSyncRequest({ databaseRequest, databaseRows, payload, requestedBy: actor })
+      });
+    }
+    if (action === "getErpSyncRequestStatus") {
+      return jsonResponse(request, {
+        ok: true,
+        data: await getErpSyncRequestStatus({ databaseRows, payload })
+      });
     }
     if (action === "syncErpOrdersBatch") {
       return jsonResponse(request, {
