@@ -1836,6 +1836,12 @@ function handleMobilePopState() {
 function handleMobilePageShow() {
   state.isExitingMobileApp = false;
   resumeShippingClock();
+  if (!document.hidden
+    && !elements.scannerScreen?.hidden
+    && state.scannerInputMode === "camera"
+    && !getReusableScannerStream()) {
+    void startScannerCamera({ resumeRetry: true });
+  }
 }
 
 function handlePageVisibilityChange() {
@@ -1845,14 +1851,19 @@ function handlePageVisibilityChange() {
         saveScannedShippingRows();
       }
       saveScannedMoveRows();
+      if (typeof saveCurrentRoute === "function") {
+        saveCurrentRoute(getCurrentMobileRouteName());
+      }
     }
     stopShippingClock();
-    if (state.scannerInputMode === "hardware" && !elements.scannerScreen?.hidden) {
-      flushHardwareScannerView();
-      return;
-    }
-    if (!state.scannerCameraRequestPending) {
-      releaseScannerStream();
+    if (!elements.scannerScreen?.hidden) {
+      if (state.scannerInputMode === "hardware") {
+        flushHardwareScannerView();
+        return;
+      }
+      if (typeof stopScannerCamera === "function") {
+        stopScannerCamera();
+      }
     }
     return;
   }
@@ -1872,7 +1883,7 @@ function handlePageVisibilityChange() {
   if (!elements.scannerScreen?.hidden
     && state.scannerInputMode === "camera"
     && !getReusableScannerStream()) {
-    void startScannerCamera();
+    void startScannerCamera({ resumeRetry: true });
   }
 }
 
@@ -1882,8 +1893,17 @@ function handleMobilePageHide() {
       saveScannedShippingRows();
     }
     saveScannedMoveRows();
+    if (typeof saveCurrentRoute === "function") {
+      saveCurrentRoute(getCurrentMobileRouteName());
+    }
   }
-  releaseScannerStream();
+  if (!elements.scannerScreen?.hidden) {
+    if (state.scannerInputMode === "hardware") {
+      flushHardwareScannerView();
+    } else if (typeof stopScannerCamera === "function") {
+      stopScannerCamera();
+    }
+  }
 }
 
 function resumeShippingClock() {
@@ -1913,14 +1933,38 @@ function readPersistentSavedRoute() {
 }
 
 function restoreSavedRoute() {
+  let persistentState = null;
+  if (typeof PERSISTENT_ROUTE_KEY === "string") {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PERSISTENT_ROUTE_KEY) || "null");
+      const currentUserKey = getMobileCacheUserKey();
+      if (saved && (!saved.userKey || !currentUserKey || saved.userKey === currentUserKey)) {
+        persistentState = saved;
+      }
+    } catch (error) {
+      persistentState = null;
+    }
+  }
   const route = sessionStorage.getItem(ROUTE_KEY) || readPersistentSavedRoute();
+  const shouldReopenScanner = Boolean(
+    persistentState?.scannerOpen === true
+    && persistentState?.route === route
+    && typeof openScanner === "function"
+  );
   if (route === "shipping") {
     showShipping();
+    if (shouldReopenScanner) {
+      void openScanner();
+    }
     return;
   }
 
   if (route === "inventoryMove") {
     showInventoryMove();
+    if (shouldReopenScanner) {
+      state.selectedInventoryMoveAction = String(persistentState.moveAction || "");
+      void openScanner();
+    }
     return;
   }
 
@@ -1929,6 +1973,14 @@ function restoreSavedRoute() {
 
 function saveCurrentRoute(name) {
   if (name === "home" || name === "shipping" || name === "inventoryMove") {
+    const scannerOpen = Boolean(
+      (name === "shipping" || name === "inventoryMove")
+      && elements.scannerScreen
+      && !elements.scannerScreen.hidden
+    );
+    const moveAction = name === "inventoryMove" && scannerOpen
+      ? String(state.selectedInventoryMoveAction || "")
+      : "";
     try {
       sessionStorage.setItem(ROUTE_KEY, name);
     } catch (error) {
@@ -1938,7 +1990,9 @@ function saveCurrentRoute(name) {
       try {
         localStorage.setItem(PERSISTENT_ROUTE_KEY, JSON.stringify({
           userKey: getMobileCacheUserKey(),
-          route: name
+          route: name,
+          scannerOpen,
+          moveAction
         }));
       } catch (error) {
         // Ignore unavailable persistent storage.
@@ -6401,6 +6455,9 @@ function handleInventoryMoveActionChange(event) {
   }
 
   state.selectedInventoryMoveAction = action;
+  if (typeof saveCurrentRoute === "function") {
+    saveCurrentRoute(getCurrentMobileRouteName());
+  }
   renderScannerScannedList();
   updateScannerActionLabels();
   const actionLabel = INVENTORY_MOVE_SCAN_ACTIONS[action].label;
@@ -6417,6 +6474,9 @@ async function openScanner() {
   }
 
   elements.scannerScreen.hidden = false;
+  if (typeof saveCurrentRoute === "function") {
+    saveCurrentRoute(getCurrentMobileRouteName());
+  }
   if (typeof pushMobileHistoryStep === "function") {
     pushMobileHistoryStep("overlay", "scanner");
   }
@@ -6531,7 +6591,7 @@ function ensureQrDecoderLoaded() {
   return qrDecoderLoadPromise;
 }
 
-async function startScannerCamera() {
+async function startScannerCamera(options = {}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     showToast("카메라를 사용할 수 없어 외부 스캐너 모드로 전환합니다.");
     await setScannerInputMode("hardware");
@@ -6565,6 +6625,14 @@ async function startScannerCamera() {
   } catch (error) {
     if (cameraGeneration !== state.scannerCameraGeneration || document.hidden || elements.scannerScreen?.hidden || state.scannerInputMode !== "camera") return;
     stopScannerCamera();
+    if (options?.resumeRetry && !["NotAllowedError", "SecurityError"].includes(error?.name)) {
+      window.setTimeout(() => {
+        if (!document.hidden && !elements.scannerScreen?.hidden && state.scannerInputMode === "camera" && !getReusableScannerStream()) {
+          void startScannerCamera();
+        }
+      }, 350);
+      return;
+    }
     showToast("카메라를 열지 못해 외부 스캐너 모드로 전환합니다.");
     await setScannerInputMode("hardware");
   } finally {
@@ -7050,6 +7118,9 @@ async function closeScanner() {
   await finishHardwareScannerInput();
   if (session !== state.hardwareScannerSession) return;
   releaseScannerStream();
+  if (typeof saveCurrentRoute === "function") {
+    saveCurrentRoute(getCurrentMobileRouteName());
+  }
   flushScannerViewUpdates();
   if (typeof popMobileHistoryStepIf === "function") {
     popMobileHistoryStepIf("overlay", "scanner");
