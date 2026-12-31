@@ -2039,17 +2039,26 @@ function mutateInventory(action, payload, state, changes, now) {
       quantityMap,
       state.commonContainerOpenOrders || []
     );
-    if (payload.commonContainerPartialShipment === true || (status === "보관" && boxes.some(box => box.sourceBoxId))) {
+    const reopensCompleted = payload.allowReopenCompleted === true;
+    const restoresToPhysicalConfirm = payload.allowRestoreToPhysicalConfirm === true;
+    if (restoresToPhysicalConfirm && boxes.some(box => box.sourceBoxId)) {
+      throw new ValidationError("수량 출고로 분리된 기록은 출고 취소에서 처리해주세요.");
+    }
+    if (payload.commonContainerPartialShipment === true || (status === "보관" && !restoresToPhysicalConfirm && boxes.some(box => box.sourceBoxId))) {
       return applyQuantityShipping(state, boxes, payload, changes, parts, allocationPlans, completesWithInspection);
     }
     if (boxes.some(box => box.sourceBoxId)) throw new ValidationError("수량 출고 기록은 출고 취소로만 변경할 수 있습니다.");
-    const reopensCompleted = payload.allowReopenCompleted === true;
     if (reopensCompleted && (status !== "출고대기" || boxes.length !== 1)) {
       throw new ValidationError("QR로 확인한 출고 완료 박스 한 개만 출고대기로 변경할 수 있습니다.");
     }
+    if (restoresToPhysicalConfirm && (status !== "보관" || boxes.length !== 1)) {
+      throw new ValidationError("QR로 확인한 박스 한 개만 보관 및 실물 확인으로 복구할 수 있습니다.");
+    }
+    const restoreTargetStorage = restoresToPhysicalConfirm ? text(payload.targetStorage) : "";
+    if (restoreTargetStorage === "-") throw new ValidationError("유효한 보관 위치를 선택해주세요.");
     boxes.forEach((box) => {
       const currentStatus = normalizeStatus(box.rawStatus || box.status);
-      if (reopensCompleted) {
+      if (reopensCompleted || restoresToPhysicalConfirm) {
         const expected = payload.expectedCompletedBox;
         const quantity = quantityMap.get(integer(box.number));
         const matchesSnapshot = expected
@@ -2057,7 +2066,7 @@ function mutateInventory(action, payload, state, changes, now) {
           && Number(expected.quantity) === number(box.quantity)
           && text(expected.rawStatus) === text(box.rawStatus || box.status)
           && ["shippingUpdatedAt", "shippingDate", "shippingType"].every((key) => text(expected[key]) === text(box[key]));
-        if (!/^출고완료(?:\(|$)/.test(currentStatus) || /폐기/.test(currentStatus) || !matchesSnapshot) {
+        if (!/^출고완료(?:\(|$)/.test(currentStatus) || /폐기|입고취소/.test(currentStatus) || !matchesSnapshot) {
           throw new ShippingStateConflict(`${box.number}번 박스의 출고 상태가 변경되었습니다. QR을 다시 스캔해주세요.`);
         }
         if (!Number.isSafeInteger(quantity) || quantity <= 0 || (number(box.quantity) > 0 && quantity !== number(box.quantity))) {
@@ -2065,9 +2074,17 @@ function mutateInventory(action, payload, state, changes, now) {
         }
         const previousShipment = Object.fromEntries(["quantity", "status", "rawStatus", "shippingDate", "shippingTime", "shippingType", "transferCompany", "shipper", "shippingUpdatedAt", "inspectionDate", "inspectionTime", "inspector", "inspectionQuantity", "defectQuantity", "defectRate", "defectReason", "defectPhotoFolderUrl", "defectPhotoCount"].map((key) => [key, box[key] ?? ""]));
         box.shippingReopenHistory = [...(Array.isArray(box.shippingReopenHistory) ? box.shippingReopenHistory : []),
-          { ...previousShipment, reopenedAt: parts.timestamp, reopenedBy: text(payload.userName || "Admin"), reopenedQuantity: quantity }];
-        const auditNote = `[출고대기 재등록 ${parts.timestamp}] 이전 출고 ${text(box.shippingDate) || "-"} · ${text(box.shippingType) || "-"} · 처리자 ${text(payload.userName || "Admin")}`;
-        box.note = [text(box.note), auditNote].filter(Boolean).join("\n");
+          {
+            ...previousShipment,
+            reopenedAt: parts.timestamp,
+            reopenedBy: text(payload.userName || "Admin"),
+            reopenedQuantity: quantity,
+            ...(restoresToPhysicalConfirm ? { reopenMode: "physical-confirm" } : {})
+          }];
+        const auditNote = restoresToPhysicalConfirm
+          ? `[실물 확인 복구 ${parts.timestamp}] 이전 ${text(box.shippingType) || currentStatus} ${text(box.shippingDate) || "-"} · 처리자 ${text(payload.userName || "Admin")}`
+          : `[출고대기 재등록 ${parts.timestamp}] 이전 출고 ${text(box.shippingDate) || "-"} · ${text(box.shippingType) || "-"} · 처리자 ${text(payload.userName || "Admin")}`;
+        box.note = [text(box.note) && text(box.note) !== "-" ? text(box.note) : "", auditNote].filter(Boolean).join("\n");
       }
       if (status === "출고완료" && /출고완료|폐기/.test(currentStatus)) {
         throw new ShippingStateConflict(`${box.number}번 박스는 이미 출고되었거나 폐기되어 출고할 수 없습니다.`);
@@ -2081,7 +2098,7 @@ function mutateInventory(action, payload, state, changes, now) {
       if (status === "보류" && /출고완료|폐기/.test(currentStatus)) {
         throw new ValidationError(`${box.number}번 박스는 출고 보류로 변경할 수 없는 상태입니다.`);
       }
-      if (status === "보관" && currentStatus === "출고완료" && payload.allowCancelCompleted !== true) {
+      if (status === "보관" && currentStatus === "출고완료" && payload.allowCancelCompleted !== true && !restoresToPhysicalConfirm) {
         throw new ValidationError(`${box.number}번 박스의 출고 취소 권한을 확인해주세요.`);
       }
       if (status === "보관" && /폐기/.test(currentStatus)) {
@@ -2093,7 +2110,7 @@ function mutateInventory(action, payload, state, changes, now) {
           && (number(box.quantity) <= 0 || (changedQuantity !== undefined && changedQuantity !== number(box.quantity) && !allowsPendingEdit))) {
         throw new ShippingStateConflict("옮겨 담기 또는 부분출고 후 남은 수량을 다시 확인해주세요.");
       }
-      if (["출고대기", "출고완료"].includes(status) && changedQuantity !== undefined) {
+      if ((["출고대기", "출고완료"].includes(status) || restoresToPhysicalConfirm) && changedQuantity !== undefined) {
         if (changedQuantity !== number(box.quantity) && !allocationPlans.get(box.boxId) && Array.isArray(box.shippingAllocations) && box.shippingAllocations.length) {
           box.shippingAllocations = [];
         }
@@ -2119,6 +2136,13 @@ function mutateInventory(action, payload, state, changes, now) {
         box.transferCompany = "";
         box.shipper = "";
         clearShippingInspection(box);
+      }
+      if (restoresToPhysicalConfirm) {
+        box.lastInventoryCheckedAt = parts.timestamp;
+        box.inventoryConfirmationSource = "manual";
+        if (restoreTargetStorage) {
+          box.storage = restoreTargetStorage;
+        }
       }
       if (payload.autoShippingInspection) {
         box.inspectionDate = text(payload.inspectionDate || parts.date);
