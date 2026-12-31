@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  claimErpSyncRequest,
+  completeErpSyncRequest,
+  createErpSyncRequest,
+  getErpSyncRequestStatus,
   normalizeCompanyCode,
   normalizeIsoDate,
   parseIntegerQuantity,
@@ -173,4 +177,62 @@ test("upsertErpOrdersBatch preserves linked PO and marks removed rows inactive",
   assert.equal(read.orders.length, 1);
   assert.equal(read.orders[0].linkedPurchaseOrderRound, "JH-261230-001-01");
   assert.equal(read.syncRuns.length, 3);
+});
+
+test("ERP sync request lifecycle creates, claims, completes, and returns status", async () => {
+  const reqRows = [];
+  const databaseRows = async (path) => {
+    if (path.startsWith("seungjin_erp_sync_requests")) {
+      if (path.includes("status=in.(pending,running)")) {
+        return reqRows.filter((r) => r.status === "pending" || r.status === "running");
+      }
+      if (path.includes("status=eq.pending")) {
+        return reqRows.filter((r) => r.status === "pending");
+      }
+      if (path.includes("id=eq.")) {
+        const id = decodeURIComponent(path.split("id=eq.")[1].split("&")[0]);
+        return reqRows.filter((r) => r.id === id);
+      }
+    }
+    return [];
+  };
+  const databaseRequest = async (path, init = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (path === "seungjin_erp_sync_requests" && init.method === "POST") {
+      const row = { id: "req-1", ...body[0] };
+      reqRows.push(row);
+      return [row];
+    }
+    if (path.startsWith("seungjin_erp_sync_requests?id=eq.") && init.method === "PATCH") {
+      const id = decodeURIComponent(path.split("id=eq.")[1].split("&")[0]);
+      const row = reqRows.find((r) => r.id === id);
+      if (!row) return [];
+      Object.assign(row, body);
+      return [row];
+    }
+    return null;
+  };
+
+  const created = await createErpSyncRequest({
+    databaseRequest,
+    databaseRows,
+    payload: { companyCode: "all" },
+    requestedBy: "Admin"
+  });
+  assert.equal(created.requestId, "req-1");
+  assert.equal(created.status, "pending");
+
+  const claimed = await claimErpSyncRequest({ databaseRequest, databaseRows });
+  assert.equal(claimed.request.requestId, "req-1");
+
+  const completed = await completeErpSyncRequest({
+    databaseRequest,
+    payload: { requestId: "req-1", status: "done", summary: { counts: { jeonghun: 4, kr: 21, jangup: 46 } } }
+  });
+  assert.equal(completed.status, "done");
+
+  const status = await getErpSyncRequestStatus({ databaseRows, payload: { requestId: "req-1" } });
+  assert.equal(status.status, "done");
+  assert.equal(status.summary.counts.jangup, 46);
+  assert.ok(Array.isArray(status.orders));
 });

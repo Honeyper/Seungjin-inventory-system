@@ -96,7 +96,7 @@ test("발주등록은 기존 경로를 유지하고 수주현황은 통합 ERP �
   assert.match(sales, /<h1>수주현황<\/h1>/);
   assert.match(sales, /id="erpOrdersCompanyTabs"/);
   assert.match(sales, /id="erpOrdersTableBody"/);
-  assert.match(sales, /id="syncJeonghunErpButton"/);
+  assert.match(sales, /id="syncAllErpButton"/);
   const { context, pages, links, listRequests } = navigation();
   const [work, order] = context.sideMenus;
   for (const route of ["sales-orders", "purchase-orders", "sales-orders"]) {

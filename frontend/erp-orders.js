@@ -165,7 +165,7 @@
       search: document.querySelector("#erpOrdersSearch"),
       sortBy: document.querySelector("#erpOrdersSort"),
       tableHead: document.querySelector("#erpOrdersTableHead"),
-      syncJeonghunBtn: document.querySelector("#syncJeonghunErpButton"),
+      syncAllBtn: document.querySelector("#syncAllErpButton") || document.querySelector("#syncJeonghunErpButton"),
       refreshBtn: document.querySelector("#refreshErpOrdersButton"),
       statusBar: document.querySelector("#erpOrdersStatusBar"),
       tableBody: document.querySelector("#erpOrdersTableBody"),
@@ -408,7 +408,7 @@
           <tr>
             <td colspan="10" class="eo-empty">
               <strong>표시할 수주 항목이 없습니다.</strong>
-              상단의 ‘정훈 동기화’ 버튼 또는 Mac ERP 동기화 도구로 최신 수주를 불러와 주세요.
+              상단의 ‘전체 동기화’ 버튼으로 최신 수주를 불러와 주세요.
             </td>
           </tr>
         `;
@@ -540,26 +540,54 @@
       }
     }
 
-    async function syncJeonghun() {
+    async function syncAllErps() {
       if (state.syncing) return;
       state.syncing = true;
-      if (els.syncJeonghunBtn) {
-        els.syncJeonghunBtn.disabled = true;
-        els.syncJeonghunBtn.innerHTML = `<i class="ti ti-loader-2" aria-hidden="true"></i> 정훈 동기화 중...`;
+      if (els.syncAllBtn) {
+        els.syncAllBtn.disabled = true;
+        els.syncAllBtn.innerHTML = `<i class="ti ti-loader-2" aria-hidden="true"></i> 3개 업체 동기화 중...`;
       }
       try {
-        const data = await deps.requestApi("syncJeonghunErpOrders", {});
-        if (Array.isArray(data?.orders)) state.orders = data.orders;
-        if (Array.isArray(data?.syncRuns)) state.syncRuns = data.syncRuns;
-        state.loaded = true;
-        deps.showToast?.(`정훈 ERP 수주 ${formatNum(data?.fetchedCount || 0)}건을 동기화했습니다.`);
+        const req = await deps.requestApi("requestErpSync", { companyCode: "all" });
+        const requestId = req?.requestId;
+        if (!requestId) throw new Error("동기화 요청을 생성하지 못했습니다.");
+
+        let finished = null;
+        const deadline = Date.now() + 22000;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 1200));
+          const st = await deps.requestApi("getErpSyncRequestStatus", { requestId });
+          if (st?.status === "done") {
+            finished = st;
+            break;
+          }
+          if (st?.status === "error") {
+            throw new Error(st?.errorMessage || "ERP 동기화 중 오류가 발생했습니다.");
+          }
+        }
+
+        if (finished) {
+          if (Array.isArray(finished.orders)) state.orders = finished.orders;
+          if (Array.isArray(finished.syncRuns)) state.syncRuns = finished.syncRuns;
+          state.loaded = true;
+          const counts = finished.summary?.counts || {};
+          const parts = [
+            counts.jeonghun !== undefined ? `정훈 ${formatNum(counts.jeonghun)}건` : "",
+            counts.kr !== undefined ? `케이알 ${formatNum(counts.kr)}건` : "",
+            counts.jangup !== undefined ? `장업 ${formatNum(counts.jangup)}건` : ""
+          ].filter(Boolean);
+          deps.showToast?.(parts.length ? `전체 수주 동기화 완료 (${parts.join(" · ")})` : "전체 수주 동기화를 완료했습니다.");
+        } else {
+          await loadOrders({ force: true });
+          deps.showToast?.("동기화 요청을 전달했습니다. 백그라운드 동기화 완료 후 자동 반영됩니다.");
+        }
       } catch (err) {
-        deps.showToast?.(err?.message || "정훈 ERP 동기화에 실패했습니다.", "error");
+        deps.showToast?.(err?.message || "ERP 동기화에 실패했습니다.", "error");
       } finally {
         state.syncing = false;
-        if (els.syncJeonghunBtn) {
-          els.syncJeonghunBtn.disabled = false;
-          els.syncJeonghunBtn.innerHTML = `<i class="ti ti-arrows-exchange" aria-hidden="true"></i> 정훈 동기화`;
+        if (els.syncAllBtn) {
+          els.syncAllBtn.disabled = false;
+          els.syncAllBtn.innerHTML = `<i class="ti ti-arrows-exchange" aria-hidden="true"></i> 전체 동기화`;
         }
         renderTable();
       }
@@ -644,7 +672,7 @@
         renderTable();
       });
       els.refreshBtn?.addEventListener("click", () => void loadOrders({ force: true }));
-      els.syncJeonghunBtn?.addEventListener("click", () => void syncJeonghun());
+      els.syncAllBtn?.addEventListener("click", () => void syncAllErps());
 
       els.tableBody?.addEventListener("click", (event) => {
         const actionEl = event.target.closest("[data-eo-action]");

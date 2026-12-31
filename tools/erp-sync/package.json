@@ -1,0 +1,8 @@
+{
+  "name": "seungjin-erp-sync",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "tedious": "^18.6.1"
+  }
+}
